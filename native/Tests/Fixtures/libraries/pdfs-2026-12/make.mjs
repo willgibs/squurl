@@ -7,6 +7,7 @@
 // For `details-2026-12` parts of the pictures are pointed at, by the app and by an agent.
 // For `searches-2026-12` searches are kept, one of each condition there is.
 // For `descriptions-2026-12` an agent says what pictures show, and the app corrects it.
+// For `takes-2026-12` that too, and the board says what each of its pictures is for.
 // Everything is drawn here; nothing is downloaded. See README.md beside this file.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -265,7 +266,7 @@ try {
     };
   }
   let descriptions;
-  if (name.startsWith("descriptions-")) {
+  if (name.startsWith("descriptions-") || name.startsWith("takes-")) {
     await core.open("a", "Curator", "agent", ["read", "organize"]);
     const say = async (session, ...said) => {
       const { outcomes, activityId } = await core.call(
@@ -291,6 +292,20 @@ try {
       covered: "pottery",
       removed: { activity: removed, item: book, words: "A plain sheet of typewritten lines", word: "typewritten" },
     };
+  }
+  let undo;
+  if (name.startsWith("takes-")) {
+    const id = wall.board.id;
+    const places = (await core.call("boards.get", { id })).nodes;
+    const say = async (n, item) =>
+      (await core.call("boards.applyOps", { id, ops: [{ op: "set", id: places[n].id, set: { item } }] })).activityId;
+    const crop = { x: 0, y: 0, w: 0.5, h: 0.5 };
+    await say(0, { take: { kinds: ["type", "color"], words: "how the numerals sit" } });
+    await say(1, { crop, take: { kinds: ["not_this", "layout"] } });
+    await say(2, { take: { kinds: [], words: "Only the mood of it" } });
+    const { nodes } = await core.call("boards.get", { id });
+    // Taken away last, and the crop stays: its undo gets back all three.
+    undo = { activity: await say(1, { take: null }), board: id, nodes };
   }
   const { board, nodes } = await core.call("boards.get", { id: wall.board.id });
   const boards = [{ id: board.id, name: board.name, trashed: false, nodes }];
@@ -326,6 +341,7 @@ try {
     ...(details && { details }),
     ...(searches && { searches }),
     ...(descriptions && { descriptions }),
+    ...(undo && { undo }),
     migrations: sql(db, "SELECT identifier FROM grdb_migrations ORDER BY rowid").split("\n"),
   };
   // Checkpointed and empty, so the database alone is the library (SQLite makes them again).

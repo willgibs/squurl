@@ -4,7 +4,6 @@ description: >-
   words. It is a field of its own: a set replaces or takes away the whole of it and leaves the crop,
   an expect compares it, an undo of either leaves the other. What says nothing is refused, and so is
   a kind the contract does not have.
-mockOnly: true
 covers: [boards.applyOps, boards.get, history.undo]
 clients:
   agent: { kind: agent, scopes: [read, organize, canvas] }

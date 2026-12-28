@@ -42,6 +42,7 @@ enum Routes {
             Route.make(C.TagsUpdate.self, Handlers.tagsUpdate),
             Route.make(C.ItemsMedia.self, Handlers.itemsMedia),
             Route.make(C.ItemsImageText.self, Handlers.itemsImageText),
+            Route.make(C.ItemsPartColors.self, Handlers.itemsPartColors),
             Route.make(C.ItemsPages.self, PDFHandlers.pages),
             Route.make(C.ItemsPageText.self, PDFHandlers.pageText),
             Route.make(C.ItemsMatches.self, Handlers.itemsMatches),
@@ -88,7 +89,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = ["items.partColors"]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {

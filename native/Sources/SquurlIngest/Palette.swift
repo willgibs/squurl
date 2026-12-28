@@ -31,6 +31,23 @@ public enum AppearanceExtractor {
         return appearance
     }
 
+    /// The colors of a part of a picture, in fractions of it from its top left, or of all of it. Nil
+    /// for a file that cannot be read.
+    public static func palette(ofPreview url: URL, part: CGRect? = nil) -> [PaletteColor]? {
+        guard let whole = try? Rendering.thumbnail(of: url, maxPixel: 1536) else { return nil }
+        guard let part else { return extract(from: whole).palette }
+        let (width, height) = (Double(whole.width), Double(whole.height))
+        // A thin part at the far edge rounds past the last pixel: then it is that one.
+        let region = CGRect(
+            x: min((part.minX * width).rounded(), width - 1),
+            y: min((part.minY * height).rounded(), height - 1),
+            width: max(1, (part.width * width).rounded()),
+            height: max(1, (part.height * height).rounded())
+        ).intersection(CGRect(x: 0, y: 0, width: width, height: height))
+        guard !region.isEmpty, let cut = whole.cropping(to: region) else { return nil }
+        return extract(from: cut).palette
+    }
+
     /// The most vivid color that is really in the picture (`VividSpot`).
     static func vividSpot(in image: CGImage) -> VividSpot? {
         let sample = samplePixels(image, edge: VividSpot.sampleEdge)

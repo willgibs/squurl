@@ -59,7 +59,9 @@ import Testing
         #expect(things.count == 3 && things.allSatisfy { $0.count == 16 })
         try Schema.migrator().migrate(queue)
         let thingsAfter = try read("board_nodes")
-        #expect(thingsAfter == things)
+        // The things gained what they are there for, and none says so yet.
+        #expect(thingsAfter.map { $0.filter { $0.key != "take" } } == things)
+        #expect(thingsAfter.allSatisfy { $0["take"] == .null })
         // The boards gained who trashed them, and nobody has.
         let after = try read("boards")
         #expect(

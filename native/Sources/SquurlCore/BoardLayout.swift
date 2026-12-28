@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 
 /// Where the core puts things on a board (boards.create, boards.addItems, boards.arrange): the
 /// steps of packages/api/src/board-layout.ts, held by conformance/layout-pairs.json. Only
@@ -10,6 +11,8 @@ enum BoardLayout {
     struct Thing {
         var ratio: Double
         var area: Double
+        /// How long the caption is that stands under it: the layout keeps room for it.
+        var caption = 0
 
         /// An item as it arrives: its picture's shape, 4 by 3 while unmeasured.
         static func new(width: Double, height: Double) -> Thing {
@@ -56,6 +59,11 @@ enum BoardLayout {
     static let pageFoot = 0.144
     static let ratio: Double = 1.6
     private static let evenness: Double = 12
+    /// How often the room for captions is worked out from the widths that leaves the columns: most
+    /// often the second time is as the first. After so many turns none gets less again, so that it
+    /// ends.
+    private static let captionTurns = 40
+    private static let freeTurns = 8
     private static let least: Double = 8
     /// A gain smaller than this is none. Equal shapes make exact ties, and a thing without a picture
     /// takes its shape from its rounded box: without this a second time could break a tie the other
@@ -90,10 +98,20 @@ enum BoardLayout {
         case .rows:
             return rows(things, gap, ratio, within.map { .fill($0.w, near: $0.h) })
         case .columns:
-            let turned = things.map { Thing(ratio: 1 / $0.ratio, area: $0.area) }
-            return rows(turned, gap, 1 / ratio, within.map { .stack($0.w, near: $0.h) }).map {
-                Box(x: $0.y, y: $0.x, w: $0.h, h: $0.w)
+            let turned = things.map {
+                Thing(ratio: 1 / $0.ratio, area: $0.area, caption: $0.caption)
             }
+            return rows(
+                turned, gap, 1 / ratio, within.map { .stack($0.w, near: $0.h) }, turned: true
+            ).map { Box(x: $0.y, y: $0.x, w: $0.h, h: $0.w) }
+        }
+    }
+
+    /// The boxes with their captions.
+    private static func withCaptions(_ things: [Thing], _ boxes: [Box]) -> [Box] {
+        zip(things, boxes).map { thing, box in
+            let room = captionRoom(thing.caption, width: box.w)
+            return room > 0 ? Box(x: box.x, y: box.y, w: box.w, h: hundredth(box.h + room)) : box
         }
     }
 
@@ -113,9 +131,11 @@ enum BoardLayout {
         case stack(Double, near: Double)
     }
 
-    private static func rows(_ things: [Thing], _ gap: Double, _ outline: Double, _ fit: Fit?)
-        -> [Box]
-    {
+    /// Under a row there is room for the longest of its captions. With `turned` the rows are columns
+    /// on their side: there a caption is a part of the length, and each stands right after its picture.
+    private static func rows(
+        _ things: [Thing], _ gap: Double, _ outline: Double, _ fit: Fit?, turned: Bool = false
+    ) -> [Box] {
         let n = things.count
         var sums = [0.0]
         var area = 0.0
@@ -124,17 +144,58 @@ enum BoardLayout {
             area += thing.area
         }
         let total = sums[n]
+        let isSaid = things.contains { $0.caption > 0 }
+        // Rows broken at `at`, with the room their captions take from a row's length.
+        func laid(_ at: [Int]) -> Rows {
+            var out = Rows(
+                line: length(sums, at, gap, fit, area), after: [Double](repeating: 0, count: n),
+                extra: [Double](repeating: 0, count: at.count))
+            guard turned, isSaid else { return out }
+            // A narrower column can need another line for a caption, which makes the columns narrower.
+            for turn in 0..<captionTurns {
+                var next = out.after
+                for k in at.indices {
+                    let wide = high(sums, at, gap, out, k)
+                    for i in start(at, k)..<at[k] {
+                        let room = captionRoom(things[i].caption, width: wide)
+                        next[i] = turn < freeTurns ? room : max(out.after[i], room)
+                    }
+                }
+                if next == out.after { break }
+                out.after = next
+                for k in at.indices {
+                    var all = 0.0
+                    for i in start(at, k)..<at[k] { all += next[i] }
+                    out.extra[k] = all
+                }
+                out.line = length(sums, at, gap, fit, area, out.extra)
+            }
+            return out
+        }
+        // How much further the last picture ends than the rows alone say, for the captions.
+        func more(_ at: [Int], _ rows: Rows) -> Double {
+            if !isSaid { return 0 }
+            // A column ends with its caption, and none of the pictures need end there.
+            if turned { return -(at.map { rows.after[$0 - 1] }.min() ?? 0) }
+            var all = 0.0
+            for k in at.indices.dropLast() {
+                all += foot(things, sums, at, high(sums, at, gap, rows, k), k)
+            }
+            return all
+        }
         var ends = [n]
         var best = Double.infinity
         if let fit {
             for count in 1...n {
                 let tried = breaks(sums, count)
-                let line = length(sums, tried, gap, fit, area)
+                let rows = laid(tried)
+                let further = more(tried, rows)
                 let got: Double
                 let near: Double
                 switch fit {
-                case .fill(_, let n): (got, near) = (stacked(sums, tried, gap, line), n)
-                case .stack(_, let n): (got, near) = (line, n)
+                case .fill(_, let n):
+                    (got, near) = (stacked(sums, tried, gap, rows.line) + further, n)
+                case .stack(_, let n): (got, near) = (rows.line + further, n)
                 }
                 let cost = abs(got - near)
                 if cost < best { (best, ends) = (cost, tried) }
@@ -149,34 +210,67 @@ enum BoardLayout {
                 if cost < best - gain { (best, ends) = (cost, tried) }
             }
         }
-        let line = length(sums, ends, gap, fit, area)
+        let set = laid(ends)
         var out: [Box] = []
         var top = 0.0
-        var from = 0
-        for to in ends {
-            let start = sums[from]
-            let high = (line - gap * Double(to - from - 1)) / (sums[to] - start)
-            for i in from..<to {
-                let left = (sums[i] - start) * high + gap * Double(i - from)
-                let right = (sums[i + 1] - start) * high + gap * Double(i - from)
+        for k in ends.indices {
+            let from = start(ends, k)
+            let first = sums[from]
+            let high = high(sums, ends, gap, set, k)
+            var past = 0.0
+            for i in from..<ends[k] {
+                let left = (sums[i] - first) * high + gap * Double(i - from) + past
+                let right = (sums[i + 1] - first) * high + gap * Double(i - from) + past
                 out.append(box(left, top, right, top + high))
+                past += set.after[i]
             }
-            top += high + gap
-            from = to
+            top += high + gap + (turned ? 0 : foot(things, sums, ends, high, k))
         }
         return out
     }
 
+    /// How long rows are, the room after each thing in its row, and all of that in each row.
+    private struct Rows {
+        var line: Double
+        var after: [Double]
+        var extra: [Double]
+    }
+
+    private static func start(_ ends: [Int], _ k: Int) -> Int { k == 0 ? 0 : ends[k - 1] }
+
+    /// How high row `k` is.
+    private static func high(
+        _ sums: [Double], _ ends: [Int], _ gap: Double, _ rows: Rows, _ k: Int
+    ) -> Double {
+        let (from, to) = (start(ends, k), ends[k])
+        let room = rows.line - gap * Double(to - from - 1) - rows.extra[k]
+        return room / (sums[to] - sums[from])
+    }
+
+    /// The room under row `k`, so high: that of the longest of its captions.
+    private static func foot(
+        _ things: [Thing], _ sums: [Double], _ ends: [Int], _ high: Double, _ k: Int
+    ) -> Double {
+        var room = 0.0
+        for i in start(ends, k)..<ends[k] {
+            let wide = (sums[i + 1] - sums[i]) * high
+            room = max(room, captionRoom(things[i].caption, width: wide))
+        }
+        return room
+    }
+
+    /// `extra` is room in each row beside its gaps.
     private static func length(
-        _ sums: [Double], _ ends: [Int], _ gap: Double, _ fit: Fit?, _ area: Double
+        _ sums: [Double], _ ends: [Int], _ gap: Double, _ fit: Fit?, _ area: Double,
+        _ extra: [Double]? = nil
     )
         -> Double
     {
         var (p, q, r, low) = (0.0, 0.0, 0.0, 0.0)
         var from = 0
-        for to in ends {
+        for (k, to) in ends.enumerated() {
             let sum = sums[to] - sums[from]
-            let gaps = gap * Double(to - from - 1)
+            let gaps = gap * Double(to - from - 1) + (extra?[k] ?? 0)
             p += 1 / sum
             q += gaps / sum
             r += (gaps * gaps) / sum
@@ -276,6 +370,18 @@ enum BoardLayout {
         var count = 1
         var best = Double.infinity
         func up(_ a: Int, _ b: Int) -> Int { (a + b - 1) / b }
+        // The room for the captions of row `row` of `count`, where they have too little in their cells.
+        func foot(_ row: Int, _ count: Int, _ wide: Double, _ tall: Double) -> Double {
+            let (cells, longer) = (n / count, n % count)
+            let from = row * cells + min(row, longer)
+            var room = 0.0
+            for i in from..<(from + cells + (row < longer ? 1 : 0)) {
+                let w = min(wide, ratios[i] * tall)
+                room = max(
+                    room, captionRoom(things[i].caption, width: w) - (tall - w / ratios[i]) / 2)
+            }
+            return room
+        }
         if let within {
             for across in 1...n {
                 let tried = up(n, across)
@@ -283,7 +389,9 @@ enum BoardLayout {
                 let wide = (within.w - gap * Double(across - 1)) / Double(across)
                 if across > 1, wide < least { break }
                 let tall = max(wide, 1) / cell
-                let cost = abs(Double(tried) * tall + gap * Double(tried - 1) - within.h)
+                var feet = 0.0
+                for row in 0..<(tried - 1) { feet += foot(row, tried, cell * tall, tall) }
+                let cost = abs(Double(tried) * tall + gap * Double(tried - 1) + feet - within.h)
                 if cost < best { (best, count, high) = (cost, tried, tall) }
             }
         } else {
@@ -303,10 +411,11 @@ enum BoardLayout {
         let fewest = n / count
         let longer = n - fewest * count
         var i = 0
+        var past = 0.0
         for row in 0..<count {
             let cells = fewest + (row < longer ? 1 : 0)
             let share = (fill - gap * Double(cells - 1)) / Double(cells)
-            let middle = Double(row) * (high + gap) + high / 2
+            let middle = Double(row) * (high + gap) + high / 2 + past
             for k in 0..<cells {
                 let w = min(wide, ratios[i] * high)
                 let center = Double(k) * (share + gap) + share / 2
@@ -314,6 +423,7 @@ enum BoardLayout {
                 out.append(box(center - w / 2, middle - h / 2, center + w / 2, middle + h / 2))
                 i += 1
             }
+            past += foot(row, count, wide, high)
         }
         return out
     }
@@ -329,31 +439,7 @@ enum BoardLayout {
 
     /// The order things are read in where they are now, as indexes.
     static func readingOrder(_ name: Name, _ boxes: [Box]) -> [Int] {
-        struct Seen { var i: Int, start: Double, top: Double, high: Double, middle: Double }
-        let turned = name == .columns
-        var rest = boxes.enumerated().map { i, b in
-            turned
-                ? Seen(i: i, start: b.y, top: b.x, high: b.w, middle: b.x + b.w / 2)
-                : Seen(i: i, start: b.x, top: b.y, high: b.h, middle: b.y + b.h / 2)
-        }.sorted { ($0.middle, $0.start, $0.i) < ($1.middle, $1.start, $1.i) }
-        var out: [Int] = []
-        while let first = rest.first {
-            var row: [Seen] = []
-            var later: [Seen] = []
-            for thing in rest {
-                let shared =
-                    min(first.top + first.high, thing.top + thing.high) - max(first.top, thing.top)
-                if thing.i == first.i || shared * 2 >= min(first.high, thing.high) {
-                    row.append(thing)
-                } else {
-                    later.append(thing)
-                }
-            }
-            row.sort { ($0.start, $0.middle, $0.i) < ($1.start, $1.middle, $1.i) }
-            out += row.map(\.i)
-            rest = later
-        }
-        return out
+        BoardReading.order(boxes.map { ($0.x, $0.y, $0.w, $0.h) }, inColumns: name == .columns)
     }
 
     static func bounds(_ boxes: [Box]) -> Box? {
@@ -423,13 +509,17 @@ enum BoardLayout {
             guard let own = self.bounds(boxes) else { return boxes }
             let pictures = moved(
                 boxes, (corner.x - (frame == nil ? own.x : 0), corner.y - own.y))
-            return pictures + strip(colors, under: pictures, gap, frame)
+            return pictures + strip(colors, under: withCaptions(things, pictures), gap, frame)
+        }
+        /// What such boxes take with the captions under them.
+        func whole(_ boxes: [Box]) -> [Box] {
+            withCaptions(things, boxes) + boxes.dropFirst(things.count)
         }
         func done(_ boxes: [Box]) -> Placed {
             Placed(
                 boxes: Array(boxes.prefix(things.count)),
                 strip: Array(boxes.dropFirst(things.count)),
-                frameHeight: frame.flatMap { inFrame(boxes, $0, gap).frameHeight })
+                frameHeight: frame.flatMap { inFrame(whole(boxes), $0, gap).frameHeight })
         }
 
         let wide = laid(frame.map { (max($0.w - gap * 2, 1), bounds.h) })
@@ -438,13 +528,15 @@ enum BoardLayout {
         // pictures.
         let all = now + colors
         let widths = Set(clear.map { hundredth($0.x - gap - corner.x) }).sorted(by: >)
-        if !all.contains(where: { covers($0, stays) }) {
+        if !whole(all).contains(where: { covers($0, stays) }) {
             let longest = things.reduce(long.0) { max($0, max($1.ratio, 1 / $1.ratio)) }
             let near = alike * min(longest, long.1) / long.0
             if isAlike(wide, all, near) { return done(all) }
             // In a frame, whether few things fill its width can hang on how they were rounded: rows
             // are whole pixels long, which is worth a few hundredths of the area of a low one.
-            let less = things.map { Thing(ratio: $0.ratio, area: $0.area * 0.9) }
+            let less = things.map {
+                Thing(ratio: $0.ratio, area: $0.area * 0.9, caption: $0.caption)
+            }
             if let frame, !fills(less, gap, frame.w - gap * 2), isAlike(laid(nil), all, near) {
                 return done(all)
             }
@@ -453,7 +545,7 @@ enum BoardLayout {
                 if isAlike(laid((w, bounds.h)), all, near) { return done(all) }
             }
         }
-        guard let block = self.bounds(wide),
+        guard let block = self.bounds(whole(wide)),
             let most = self.bounds(Array(wide.prefix(things.count)))?.w
         else { return done(wide) }
         if !covers(block, clear) { return done(wide) }
@@ -473,7 +565,7 @@ enum BoardLayout {
             {
                 continue
             }
-            if let tried = self.bounds(boxes), !covers(tried, clear) { return done(boxes) }
+            if let tried = self.bounds(whole(boxes)), !covers(tried, clear) { return done(boxes) }
         }
         let to = clearCorner(block, clear, gap, down: frame != nil)
         return done(moved(wide, (to.x - block.x, to.y - block.y)))

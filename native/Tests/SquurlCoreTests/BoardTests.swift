@@ -72,6 +72,17 @@ import Testing
         #expect(!text.contains("itm_") && !text.contains("updated_at"))
         #expect(!text.contains("\"item_id\"") && !text.contains("\"z\""))
         #expect(text.contains("crop") && text.contains(#""columns":["data","x"]"#))
+        // Nor does that of what the picture is for name the crop.
+        let take: [String: Any] = ["item": ["take": ["kinds": ["mood"], "words": "wet clay"]]]
+        let said = try await app.send(
+            "boards.applyOps", ["id": board, "ops": [["op": "set", "id": place, "set": take]]])
+        let activity = try #require(said.result["activityId"] as? String)
+        let later = try await h.core.store.pool.read { db in
+            try String.fetchOne(
+                db, sql: "SELECT forward || inverse FROM activity WHERE id = ?",
+                arguments: [activity])
+        }
+        #expect(later?.contains(#""columns":["take"]"#) == true && later?.contains("crop") == false)
     }
 
     /// The board's own row is bookkeeping: in the feed, for sync, and in no journal.
@@ -454,9 +465,10 @@ import Testing
         #expect(same(try await nodes(app, board), after))
     }
 
-    /// A thing had no frame and its picture no crop when it was put there (or put back). One that
-    /// another client gave it since is their work, and taking the thing away would lose it.
-    @Test(arguments: ["frameId", "crop"], [false, true])
+    /// A thing had no frame, and its picture no crop and nothing it is for, when it was put there (or
+    /// put back). What another client gave it since is their work, and taking the thing away would
+    /// lose it.
+    @Test(arguments: ["frameId", "crop", "take"], [false, true])
     func anUndoNeverThrowsAwayAFrameOrACropGivenSince(_ field: String, _ putBack: Bool)
         async throws
     {
@@ -480,7 +492,11 @@ import Testing
         }
         let crop: [String: Any] = ["x": 0, "y": 0, "w": 1, "h": 0.5]
         let set: [String: Any] =
-            field == "crop" ? ["item": ["crop": crop]] : ["frameId": Self.id("F")]
+            switch field {
+            case "crop": ["item": ["crop": crop]]
+            case "take": ["item": ["take": ["kinds": ["type"], "words": "the numerals"]]]
+            default: ["frameId": Self.id("F")]
+            }
         let edit = try await agent.send(
             "boards.applyOps", ["id": board, "ops": [["op": "set", "id": place, "set": set]]])
         #expect(edit.ok, "\(edit.json)")
@@ -722,7 +738,7 @@ import Testing
         var ops: [[String: Any]] = []
         for _ in 0..<Int.random(in: 1...4, using: &random) {
             let id = ids.randomElement(using: &random)
-            switch (Int.random(in: 0..<7, using: &random), id) {
+            switch (Int.random(in: 0..<8, using: &random), id) {
             case (0, _):
                 ops.append(color(frame: Bool.random(using: &random) ? frames.first : nil))
             case (1, _):
@@ -739,6 +755,14 @@ import Testing
                 guard !frames.contains(id) else { continue }
                 let frame: Any = frames.randomElement(using: &random) ?? NSNull()
                 ops.append(["op": "set", "id": id, "set": ["frameId": frame]])
+            case (5, let id?):
+                let isPicture = there.contains { $0["id"] as? String == id && $0["item"] != nil }
+                guard isPicture else { continue }
+                let kinds = ["color", "type", "not_this"].filter { _ in
+                    Bool.random(using: &random)
+                }
+                let take: Any = kinds.isEmpty ? NSNull() : ["kinds": kinds, "words": "seen"]
+                ops.append(["op": "set", "id": id, "set": ["item": ["take": take]]])
             case (_, let id?):
                 let field = ["x", "y", "w", "z"].randomElement(using: &random) ?? "x"
                 let value = Int.random(in: 1...50, using: &random)

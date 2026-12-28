@@ -493,10 +493,11 @@ extension LibraryStore {
             case .insert(let table, var row):
                 var key = SQLRow()
                 for column in try Schema.keyColumns(table) { key[column] = row[column] ?? .null }
-                // A thing's row is recorded without what it had none of. A frame or a crop it was
-                // given since is an edit all the same.
+                // A thing's row is recorded without what it had none of. A frame, a crop or a word of
+                // what it is for that it was given since is an edit all the same.
                 if table == "board_nodes" {
-                    for column in ["parent_id", "item_id", "data"] where row[column] == nil {
+                    for column in ["parent_id", "item_id", "data", "take"] where row[column] == nil
+                    {
                         row[column] = .null
                     }
                 }

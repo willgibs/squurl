@@ -106,6 +106,7 @@ enum Schema {
         migrator.registerMigration("v21_details", migrate: v21Details)
         migrator.registerMigration("v22_searches", migrate: v22Searches)
         migrator.registerMigration("v23_descriptions", migrate: v23Descriptions)
+        migrator.registerMigration("v24_board_takes", migrate: v24BoardTakes)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

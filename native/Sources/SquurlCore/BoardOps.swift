@@ -59,9 +59,11 @@ enum BoardOps {
             issues.append(API.ValidationIssue(path: path, message: message))
         }
         func check(_ crop: API.BoardCrop?, _ path: @autoclosure () -> String) {
-            // A millionth over is rounding.
-            if let crop, crop.x + crop.w > 1.000001 || crop.y + crop.h > 1.000001 {
-                issue(path(), "a crop ends inside the picture")
+            if let crop, !crop.isInPicture { issue(path(), "a crop ends inside the picture") }
+        }
+        func check(_ take: API.BoardTake?, _ path: @autoclosure () -> String) {
+            if let take, take.kept == nil {
+                issue(path(), "names neither a kind nor words; null takes it away")
             }
         }
         for (index, op) in ops.enumerated() {
@@ -91,10 +93,14 @@ enum BoardOps {
                     issue("\(at).node.frameId", "a frame is never in a frame")
                 }
                 check(node.item?.crop, "\(at).node.item.crop")
+                check(node.item?.take, "\(at).node.item.take")
             case .set(let set):
                 if !set.set.namesSomething { issue("\(at).set", "names nothing to change") }
                 if case .set(let crop)? = set.set.item?.crop {
                     check(crop, "\(at).set.item.crop")
+                }
+                if case .set(let take)? = set.set.item?.take {
+                    check(take, "\(at).set.item.take")
                 }
             case .remove: break
             }
@@ -161,7 +167,9 @@ enum BoardOps {
                 id: input.id ?? draft.newID(), x: hundredth(input.x), y: hundredth(input.y),
                 w: hundredth(w), h: hundredth(h),
                 z: input.z ?? inFront(of: draft.top(in: input.frameId)), frameId: input.frameId,
-                item: input.item.map { API.BoardNodeItem(itemId: $0.itemId, crop: $0.crop) },
+                item: input.item.map {
+                    API.BoardNodeItem(itemId: $0.itemId, crop: $0.crop, take: $0.take?.kept)
+                },
                 text: input.text.map {
                     API.BoardNodeText(
                         text: $0.text, face: $0.face ?? .sans, size: $0.size ?? .m,
@@ -254,11 +262,16 @@ extension API.BoardNodePatch {
             case .set(let value)?: now == value
             }
         }
+        // Compared as the core keeps it.
+        func holds(_ want: API.Patch<API.BoardTake>?, _ now: API.BoardTake?) -> Bool {
+            if case .set(let take)? = want { return take.kept == now }
+            return same(want, now)
+        }
         let hundredth = BoardLayout.hundredth
         return same(x.map(hundredth), node.x) && same(y.map(hundredth), node.y)
             && same(w.map(hundredth), node.w) && same(h.map(hundredth), node.h)
             && same(z, node.z) && same(frameId, node.frameId)
-            && same(item?.crop, node.item?.crop)
+            && same(item?.crop, node.item?.crop) && holds(item?.take, node.item?.take)
             && same(text?.text, node.text?.text) && same(text?.face, node.text?.face)
             && same(text?.size, node.text?.size) && same(text?.bold, node.text?.bold)
             && same(text?.align, node.text?.align) && same(text?.muted, node.text?.muted)
@@ -277,6 +290,7 @@ extension API.BoardNodePatch {
         if let z { node.z = z }
         if let item, var now = node.item {
             now.crop = item.crop.applied(to: now.crop)
+            now.take = item.take.applied(to: now.take)?.kept
             node.item = now
         }
         if let text, var now = node.text {

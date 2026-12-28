@@ -16,6 +16,16 @@ import Testing
         var lying: [Lying]
         var carried: [Carried]
         var room: [Room]
+        var captions: [Caption]
+    }
+    struct Caption: Decodable {
+        var take: API.BoardTake
+        /// As it is kept, null when it says nothing.
+        var kept: API.BoardTake?
+        var caption: String
+        var letters: Int
+        /// Under pictures so wide.
+        var rooms: [[Double]]
     }
     struct Room: Decodable {
         var name: String
@@ -98,6 +108,8 @@ import Testing
         var order: String
         var frame: [Double]?
         var pictures: [[Double]?]
+        /// How long the captions under the pictures are, in letters.
+        var captions: [Int]?
         var now: [[Double]]
         var stays: [[Double]]?
         var beside: [[Double]]?
@@ -169,6 +181,19 @@ import Testing
         }
     }
 
+    @Test func captionsAreAsLongAsTheListSays() {
+        #expect(Self.pairs.captions.count >= 8)
+        for pair in Self.pairs.captions {
+            #expect(pair.take.kept == pair.kept)
+            let take = pair.kept ?? API.BoardTake(kinds: [])
+            #expect(take.caption == pair.caption)
+            #expect(take.captionLength == pair.letters)
+            for room in pair.rooms {
+                #expect(BoardLayout.captionRoom(pair.letters, width: room[0]) == room[1])
+            }
+        }
+    }
+
     @Test func whatIsBelowAFrameMakesRoomAsTheListSays() {
         #expect(Self.pairs.room.count >= 27)
         for pair in Self.pairs.room {
@@ -190,7 +215,8 @@ import Testing
         #expect(order == pair.reads, "\(pair.name)")
         let things = order.map { at -> BoardLayout.Thing in
             let ratio = pair.pictures[at].map { $0[0] / $0[1] } ?? now[at].w / now[at].h
-            return BoardLayout.Thing(ratio: ratio, area: now[at].w * now[at].h)
+            return BoardLayout.Thing(
+                ratio: ratio, area: now[at].w * now[at].h, caption: pair.captions?[at] ?? 0)
         }
         let placed = BoardLayout.placeAgain(
             layout, things, now: order.map { now[$0] }, gap: pair.gap,
