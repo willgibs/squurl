@@ -64,6 +64,12 @@
 }
 /* The question before another library is opened. A copy and the library it is a copy of stand first,
    with their dates under each other; what becomes of the open one comes after them. */
+.sq-another {
+  /* With a longer refusal than there is room for at a larger text, what does not fit is scrolled to:
+     its buttons are at the end. The window's edge stays 6 px away. */
+  max-height: calc(100% + 20px);
+  overflow-y: auto;
+}
 .sq-another:has(.sq-another-two) {
   display: flex;
   flex-direction: column;
