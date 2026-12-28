@@ -90,16 +90,16 @@ enum ShellSmoke {
     nonisolated static let revealSeconds = 20
 
     /// The most the run can take if every wait reaches its limit: three page waits (the interface
-    /// rendering, the CSP report, the changes event), ingest, the media card, the native event, the
-    /// pictures of a board and the service checks (pairing and the Inbox import).
+    /// rendering, the CSP report, the changes event), ingest, the media card, the native event, a
+    /// video that moves, the pictures of a board and the service checks (pairing and the Inbox import).
     /// The app's watchdog and the script's outer limit are both larger, so a slow run ends on the
     /// check that timed out, never on a bare "killed after N s". The order is `worstCaseSeconds` <
     /// `watchdogSeconds` < `limit=` in native/App/scripts/smoke.sh: raise them together
     /// (SmokeLimitsTests holds it).
     nonisolated static let worstCaseSeconds =
         3 * ceilingMilliseconds / 1000 + ingestSeconds
-        + 2 * ceilingMilliseconds / 1000 + boardPictureSeconds + ServiceSmoke.worstCaseSeconds
-        + diskSeconds + anotherSeconds
+        + 2 * ceilingMilliseconds / 1000 + movingSeconds + boardPictureSeconds
+        + ServiceSmoke.worstCaseSeconds + diskSeconds + anotherSeconds
     /// Three of them, each waited for this long.
     nonisolated static let boardPictureSeconds = 3 * onePictureSeconds
     nonisolated static let onePictureSeconds = 30
