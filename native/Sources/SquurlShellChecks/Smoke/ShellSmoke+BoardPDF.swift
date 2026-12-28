@@ -17,9 +17,13 @@ extension ShellSmoke {
             let app = try await library.openAppSession()
             defer { app.close() }
             let (board, photograph) = try await pagesBoard(app)
+            let known = try await ask(app, "items.get", ["ids": [photograph[0]]])
+            let maker = (known["items"] as? [[String: Any]])?.first?["author"] as? String
+            check(
+                "a picture has the maker its file names", maker == photographer, maker ?? "nobody")
             guard let id = BoardID(board) else { throw CocoaError(.coderInvalidValue) }
             let (drawn, file) = try await library.core.pdfForApp(
-                API.BoardsPdfParams(id: id, background: .dark)
+                API.BoardsPdfParams(id: id, background: .dark, credits: true)
             ) { _ in }
             let bytes = try Data(contentsOf: file)
             try? FileManager.default.removeItem(at: file)
@@ -27,8 +31,8 @@ extension ShellSmoke {
             let text = String(decoding: bytes, as: UTF8.self)
             let links = ["https://example.com/card", "https://example.com/words"]
             check(
-                "a board’s PDF has a page for each frame, and its links",
-                drawn.pages == 3 && drawn.bytes == bytes.count
+                "a board’s PDF has a page for each frame and one of credits, and its links",
+                drawn.pages == 4 && drawn.bytes == bytes.count
                     && links.allSatisfy { text.contains("/URI(\($0))") },
                 "\(drawn.pages) pages, \(drawn.bytes) bytes")
             // Its crop is 384 by 1200 of the photograph's 1600 by 1200, and its place cuts that to 480.
@@ -69,18 +73,18 @@ extension ShellSmoke {
             for _ in 0..<200 {
                 pages = try await ask(app, "items.pages", ["id": saved])
                 let read = try await ask(
-                    app, "items.pageText", ["id": saved, "pages": [1, 2, 3]])
+                    app, "items.pageText", ["id": saved, "pages": [1, 2, 3, 4]])
                 words = (read["texts"] as? [[String: Any]] ?? []).compactMap {
                     $0["text"] as? String
                 }
-                if pages["state"] as? String == "ready", words.count == 3 { break }
+                if pages["state"] as? String == "ready", words.count == 4 { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
             let first = words.first ?? ""
             let second = words.dropFirst().first ?? ""
             check(
                 "its words are text, in the order Present goes, each of them once",
-                pages["count"] as? Int == 3 && first.contains("Comes first")
+                pages["count"] as? Int == 4 && first.contains("Comes first")
                     && second.contains("Over a picture")
                     && second.components(separatedBy: "Over a picture").count == 2,
                 "\(words)")
@@ -88,8 +92,14 @@ extension ShellSmoke {
             check(
                 "a frame longer than a page can be is one page, drawn smaller, with its words",
                 text.contains("[0 0 720 14400]")
-                    && words.last?.contains("At the very end") == true,
-                "\(words.last ?? "no words")")
+                    && words.dropFirst(2).first?.contains("At the very end") == true,
+                "\(words.dropFirst(2).first ?? "no words")")
+            let credits = words.count == 4 ? words[3] : ""
+            check(
+                "the last page says who made what, once each, and where it is from",
+                credits.components(separatedBy: photographer).count == 2
+                    && credits.contains("example.com") && credits.contains("Credits"),
+                credits)
             for (command, params) in [
                 ("boards.trash", ["ids": [board]]), ("boards.deleteForever", ["ids": [board]]),
                 ("items.trash", ["ids": photograph + [saved]]),
@@ -103,6 +113,7 @@ extension ShellSmoke {
     /// The words a picture's place is found by among the bytes of a file.
     private static let datum = Data("SmokePlace".utf8)
     private static let photographed = photograph()
+    private static let photographer = "Lena Orsund"
 
     /// Every JPEG in the PDF, as anyone could take it out.
     private static func jpegs(in bytes: Data) -> [Data] {
@@ -186,7 +197,7 @@ extension ShellSmoke {
         return (board, ids)
     }
 
-    /// Grain, which is packed as a photograph is, from a camera that says its name and where it was.
+    /// Grain, which is packed as a photograph is, from a camera that says its name, whose it is and where it was.
     private static func photograph() -> Data {
         let (width, height) = (1600, 1200)
         guard
@@ -207,7 +218,9 @@ extension ShellSmoke {
                 data, UTType.jpeg.identifier as CFString, 1, nil)
         else { return Data() }
         let details: [CFString: Any] = [
-            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "SmokeCam"],
+            kCGImagePropertyTIFFDictionary: [
+                kCGImagePropertyTIFFModel: "SmokeCam", kCGImagePropertyTIFFArtist: photographer,
+            ],
             kCGImagePropertyGPSDictionary: [
                 kCGImagePropertyGPSLatitude: 10.5, kCGImagePropertyGPSLatitudeRef: "N",
                 kCGImagePropertyGPSLongitude: 20.25, kCGImagePropertyGPSLongitudeRef: "E",

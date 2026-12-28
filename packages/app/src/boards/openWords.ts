@@ -79,8 +79,17 @@ export const makingPDF = (drawn: { done: number; of: number } | null): string =>
 export const outsideFrames = (count: number): string =>
   `${plural(count, "thing")} outside the frames ${count === 1 ? "is" : "are"} not in the PDF.`;
 
+/** What the credits will not say, before the PDF is saved. */
+export function withoutMaker(without: number, of: number, listed: number): string {
+  if (listed === 0) return "Nothing on these pages has a maker or a site.";
+  if (without === of) return "Nothing on these pages has a maker.";
+  return without > 0
+    ? `${without.toLocaleString()} of ${plural(of, "item")} ${without === 1 ? "has" : "have"} no maker.`
+    : "";
+}
+
 export const tooManyPages = (pages: number, most: number): string =>
-  `A PDF has ${most} pages at most, and this board has ${pages} frames.`;
+  `A PDF has ${most} pages at most, and this one would have ${pages}.`;
 
 export const boardWait = (board: Board, now: number): string =>
   daysLeft(board.trashedAt, now) ?? "In the Trash";

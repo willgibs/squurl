@@ -23,6 +23,15 @@ import {
 import { cleanUntrustedText } from "@squurl/ui";
 import type { MediaUse } from "../host.ts";
 import { httpAddress, linkAddress } from "../shell/address.ts";
+import {
+  type CreditsPage,
+  creditPages,
+  creditsGround,
+  creditsOf,
+  creditsSize,
+  creditsTitle,
+  drawCredits,
+} from "./credits.ts";
 import { boardDrawing } from "./draw.tsx";
 import {
   addressesOf,
@@ -34,12 +43,20 @@ import {
 } from "./still.ts";
 import { linksIn } from "./wordLinks.ts";
 
-export type PagesBoard = Pick<StillBoard, "nodes" | "items" | "records" | "missing" | "background">;
+export interface PagesBoard
+  extends Pick<StillBoard, "nodes" | "items" | "records" | "missing" | "background"> {
+  /** After the board's own pages those that say who made what is on them (credits.ts). */
+  credits?: boolean;
+}
 
 /** Pixels in a picture for one of the board's px, and along a page: what a large screen shows. */
 const SHARP = { least: 1, usual: 2, most: 4, page: 3200 };
 /** All pictures of a board together, in pixels. Past it each has fewer: a file has to go by mail. */
 const PIXELS_MOST = 120e6;
+
+/** The same for the pictures beside their credits: the longest side they need, and for one of its px. */
+const CREDIT_PIXELS = 600;
+const CREDIT_SHARP = 3;
 
 export interface PageLink extends Box {
   url: string;
@@ -97,8 +114,18 @@ export function layPages(
   el.className = "sq-still";
   host.append(flatShades(), el);
 
+  const last = looks.at(-1)?.still;
+  const credits = board.credits
+    ? creditPages(host, creditsOf(pages, (id) => records.get(id)).list, {
+        width: last?.width ?? 1280,
+        height: last?.height ?? 800,
+      })
+    : [];
+
   let shown: BoardPicture | null = null;
   const lay = async (at: number): Promise<LaidPage> => {
+    const after = credits[at - pages.length];
+    if (after) return layCredits(after);
     const [page, look] = [pages[at], looks[at]];
     if (!page || !look) throw new Error(`no page ${at}`);
     shown?.destroy();
@@ -144,8 +171,44 @@ export function layPages(
     });
     return { width, height, links };
   };
-  const titles = pages.map((p) => cleanUntrustedText(p.frame?.frame?.title ?? "").trim());
-  return { titles, lay };
+  const layCredits = async (page: CreditsPage): Promise<LaidPage> => {
+    shown?.destroy();
+    shown = null;
+    creditsGround(el, board.background);
+    const { width, height } = creditsSize(page);
+    el.style.width = `${width}px`;
+    el.style.height = `${height}px`;
+    const loaded = await loadPictures(
+      page.list.map(({ id }) => ({ item: { itemId: id } })),
+      () => CREDIT_PIXELS,
+      (id, needed) => {
+        const record = records.get(id);
+        return record ? addressesOf(record, needed, missing.has(id), mediaUrl) : [];
+      },
+    );
+    const sheet = document.createElement("div");
+    el.replaceChildren(sheet);
+    drawCredits(sheet, page, (id) => loaded.get(id)?.src);
+    await cutPictures(el, CREDIT_SHARP / page.look.unit);
+    const base = el.getBoundingClientRect();
+    const links = [...sheet.querySelectorAll<HTMLElement>("[data-url]")].map((site) => {
+      const r = site.getBoundingClientRect();
+      return {
+        url: site.dataset.url ?? "",
+        x: r.x - base.x,
+        y: r.y - base.y,
+        w: r.width,
+        h: r.height,
+      };
+    });
+    return { width, height, links };
+  };
+  // A page of the whole board needs a name only beside those of its credits.
+  const whole = credits.length > 0 ? "Board" : "";
+  const titles = pages.map((p) =>
+    p.frame ? cleanUntrustedText(p.frame.frame?.title ?? "").trim() : whole,
+  );
+  return { titles: [...titles, ...credits.map(creditsTitle)], lay };
 }
 
 interface Look {

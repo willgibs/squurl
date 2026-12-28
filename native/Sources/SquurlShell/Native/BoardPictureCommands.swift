@@ -66,6 +66,7 @@ extension ShellPayload {
         static let ending = "pdf"
         var id: String
         var background: String
+        var credits: Bool
         var name: String
         var version: String
 
@@ -73,7 +74,7 @@ extension ShellPayload {
             guard let id = BoardID(id),
                 let background = API.BoardPageBackground(rawValue: background)
             else { throw BridgeError.badRequest("not a PDF of a board") }
-            return API.BoardsPdfParams(id: id, background: background)
+            return API.BoardsPdfParams(id: id, background: background, credits: credits)
         }
     }
 
