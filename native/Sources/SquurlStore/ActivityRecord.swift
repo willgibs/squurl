@@ -139,6 +139,7 @@ enum ActivitySentence {
         case "items.sheet":
             let sheets = read.calls == 1 ? "a contact sheet" : "\(read.calls) contact sheets"
             return "Looked at \(items(read.items)) on \(sheets)"
+        case "view.get": return "Asked what is selected or open\(times)"
         case "items.pages":
             return read.calls == 1
                 ? "Looked up the pages of a PDF"

@@ -22,6 +22,8 @@ public final class Core: Sendable {
     /// or the unified log.
     let log: @Sendable (String) -> Void
     let queries = QueryCursors()
+    /// What is open and selected in the window.
+    let view = WindowView()
     /// Sends `changes` and `agent.activity` events in commit order.
     let announcer: Announcer
     /// Gathers ingest's events into `media.ready`, sent through `announcer`.
@@ -634,6 +636,7 @@ public final class Core: Sendable {
         let subscriber = subscribers.withLock { $0.removeValue(forKey: token) }
         subscriber?.events.finish()
         eventDrops.withLock { _ = $0.removeValue(forKey: token) }
+        view.closed(token)
     }
 
     /// Whether the session's stream dropped an event since the last ask.

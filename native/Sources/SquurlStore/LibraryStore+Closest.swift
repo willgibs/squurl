@@ -98,7 +98,8 @@ extension LibraryStore {
         let found = searchClause([PhraseQuery(phrase, whole: whole)])
         let fit = whole ? wholeFit(phrase) : fit([phrase])
         // As in `matching`: beside another list of items, each of them is asked.
-        let asked = matching.source == "items" && filter.batch == nil ? found.sql : "+\(found.sql)"
+        let asked =
+            matching.source == "items" && !filter.isOfChanges ? found.sql : "+\(found.sql)"
         let rows = try Row.fetchCursor(
             db,
             sql: """
