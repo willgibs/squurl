@@ -61,6 +61,27 @@ async function drawn(page: Page, below = 6): Promise<Buffer> {
   return page.screenshot({ clip, animations: "disabled" });
 }
 
+/** The lines of what comes before the cut, and the line on which what is past it begins. */
+const ends = (page: Page) =>
+  name(page).evaluate((el) => {
+    const { top } = el.getBoundingClientRect();
+    const line = Number.parseFloat(getComputedStyle(el).lineHeight);
+    const past = el.querySelector(".sq-shell-head-past");
+    if (!past) return "nothing is past it";
+    const range = document.createRange();
+    const linesOf = () => {
+      const middles = [...range.getClientRects()].filter((r) => r.height > 0 && r.width > 0);
+      const all = middles.map((r) => Math.floor((r.top + r.height / 2 - top) / line) + 1);
+      return [Math.min(...all), Math.max(...all)];
+    };
+    range.setStart(el, 0);
+    range.setEndBefore(past);
+    const before = linesOf();
+    range.setStartBefore(past);
+    range.setEnd(el, el.childNodes.length);
+    return { before, from: linesOf()[0] };
+  });
+
 test("the ring of the way up is whole: above a stack, a change, a collection", async ({ page }) => {
   const way = name(page).locator("a, button");
   const looks = async (what: string) => {
@@ -116,26 +137,20 @@ for (const [script, own] of Object.entries(TALL))
     expect((await drawn(page, -16)).equals(upper), "the lines before it stand as they did").toBe(
       true,
     );
-    const ends = await name(page).evaluate((el) => {
-      const { top } = el.getBoundingClientRect();
-      const line = Number.parseFloat(getComputedStyle(el).lineHeight);
-      const past = el.querySelector(".sq-shell-head-past");
-      if (!past) return "nothing is past it";
-      const range = document.createRange();
-      const linesOf = () => {
-        const middles = [...range.getClientRects()].filter((r) => r.height > 0 && r.width > 0);
-        const all = middles.map((r) => Math.floor((r.top + r.height / 2 - top) / line) + 1);
-        return [Math.min(...all), Math.max(...all)];
-      };
-      range.setStart(el, 0);
-      range.setEndBefore(past);
-      const before = linesOf();
-      range.setStartBefore(past);
-      range.setEnd(el, el.childNodes.length);
-      return { before, from: linesOf()[0] };
-    });
-    expect(ends).toEqual({ before: [1, 3], from: 4 });
+    expect(await ends(page)).toEqual({ before: [1, 3], from: 4 });
   });
+
+// Thai has no spaces to break at: where a word ends is worked out from the words around it.
+test("the third line ends at the cut in every width, after any other", async ({ page }) => {
+  await inside(page, { up: TALL.Thai, own: TALL.Thai });
+  const css = await page.addStyleTag({ content: "/* set below */" });
+  for (let width = 340; width > 220; width -= 6) {
+    await css.evaluate((el, width) => {
+      el.textContent = `.sq-shell-head { right: auto; width: ${width}px } .sq-shell-head-past { top: 0 }`;
+    }, width);
+    await expect.poll(() => ends(page), `${width} px`).toEqual({ before: [1, 3], from: 4 });
+  }
+});
 
 test("a name of three lines or fewer is all in its place, also after a longer one", async ({
   page,
