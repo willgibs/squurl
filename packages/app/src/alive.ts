@@ -7,17 +7,17 @@ import { type Ink, inkOver } from "@squurl/canvas/ink";
 import { stillMotion } from "./collections/stillMotion.ts";
 
 /** How long the pointer rests before a card plays. */
-const REST_MS = 280;
+export const REST_MS = 280;
 /** Moved further than this in that time, it is only passing. */
-const PASSING_PX = 48;
+export const PASSING_PX = 48;
 /** A press that moves so far is a drag (the grid's own measure). */
-const DRAG_PX = 4;
+export const DRAG_PX = 4;
 /** How long the still takes to come back (alive.css). */
 const LEAVE_MS = 240;
 /** A video that has played for so long shows, also when no frame of it was reported. */
 const SURELY_MS = 200;
 /** How often a card that plays is looked for under the pointer. */
-const LOOK_MS = 250;
+export const LOOK_MS = 250;
 
 const CARD = "[data-plays]";
 

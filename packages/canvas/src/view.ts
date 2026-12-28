@@ -1758,6 +1758,13 @@ export class BoardView {
     return n ? { n } : {};
   }
 
+  /** The thing in front at a point of the window; null on the bare board, and where something of the
+   * window's own lies over it. */
+  thingAt(e: { clientX: number; clientY: number }): NodeID | null {
+    if (!this.root.contains(document.elementFromPoint(e.clientX, e.clientY))) return null;
+    return this.#under(this.#local(e), null).n?.id ?? null;
+  }
+
   /** Whether a press there would be on the bare board, with nothing in hand to put down. */
   isBare(e: { clientX: number; clientY: number; target: EventTarget | null }): boolean {
     if (this.#tool !== "select" || this.#space.down) return false;
