@@ -257,6 +257,7 @@ describe("state mapping", () => {
   test("added and duplicate are saved", () => {
     const saved = { kind: "saved", queued: false };
     expect(stateFromSave(ok({ status: "added", index: 0, id: "itm_1" }), id)).toEqual(saved);
+    // An app from before contract 1.1.0 does not say where it is.
     expect(stateFromSave(ok({ status: "duplicate", index: 0, id: "itm_1" }), id)).toEqual({
       ...saved,
       there: true,

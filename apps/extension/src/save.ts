@@ -1,4 +1,12 @@
 // The save flow, independent of Chrome: a `send` function stands in for the native port.
+import {
+  type After,
+  type Asked,
+  amended,
+  type Places,
+  placesFrom,
+  withAnswer,
+} from "./after-save.ts";
 import { type CaptureFn, takePicture } from "./capture.ts";
 import { type PageCamera, pagePicture } from "./page-picture.ts";
 import {
@@ -8,6 +16,7 @@ import {
   buildSave,
   type Chosen,
   type ClickInfo,
+  nextRequestId,
   type Picture,
   type SaveKind,
   STATUS_REQUEST,
@@ -78,6 +87,27 @@ export async function askHost(
 export const REPLY_TIMEOUT_MS = 30_000;
 /** A video may take the app all of its own 30 seconds; its answer comes after them. */
 export const VIDEO_TIMEOUT_MS = 45_000;
+
+/** The collections of the library and where new saves go; nothing where the app gives no answer. */
+export async function askPlaces(
+  send: Send,
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+): Promise<Places | undefined> {
+  const request = { v: 1, id: nextRequestId(), command: "collections.list", params: {} };
+  return placesFrom(await withTimeout(send, request, timeoutMs).catch(() => undefined));
+}
+
+/** One thing said of a save. Never rejects. */
+export async function amendSave(
+  send: Send,
+  after: After,
+  params: Asked,
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+): Promise<After> {
+  const request = { v: 1, id: nextRequestId(), command: "items.amendSave", params };
+  const reply = await withTimeout(send, request, timeoutMs).catch(() => undefined);
+  return withAnswer(after, params, amended(reply));
+}
 
 /**
  * `send`, with the extension's own version added to every message it carries (`extensionVersion`,

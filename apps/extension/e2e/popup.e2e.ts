@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, chromium, expect, test, type Worker } from "@playwright/test";
+import type { After, Places } from "../src/after-save.ts";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
 import type { LastSave, Reading } from "../src/last-save.ts";
 
@@ -35,6 +36,16 @@ const record = (over: Partial<LastSave>): LastSave => ({
 
 const ITEM = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
 const PAGE = "https://journal.example.org/spring-type";
+const [SHOW, TYPE] = ["col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "col_01JD3R5V8Q2W6Y9Z0A1B2C3D5E"] as const;
+const LONG = "Trade show stand, autumn, everything for the second hall";
+const places: Places = {
+  list: [
+    { id: SHOW, name: "Trade Show" },
+    { id: TYPE, name: LONG },
+  ],
+};
+/** In the Inbox, without a note. */
+const inbox: After = { items: [ITEM], note: "" };
 const pageSave = (over: Partial<LastSave>) =>
   record({
     kind: "page",
@@ -58,18 +69,58 @@ const STATES: Record<
     reading?: Reading;
   }
 > = {
-  saved: { last: record({ item: ITEM }), connection: "connected" },
-  captured: { last: pageSave({ kind: "capture", thumb: "THUMB" }), connection: "connected" },
+  saved: { last: record({ item: ITEM, after: inbox }), connection: "connected" },
+  "saved-by-older-app": { last: record({ item: ITEM }), connection: "connected" },
+  "saved-to-collection": {
+    last: pageSave({ after: { ...inbox, place: { id: SHOW, name: "Trade Show" } } }),
+    connection: "connected",
+  },
+  "there-with-note": {
+    last: pageSave({
+      after: {
+        ...inbox,
+        there: [TYPE],
+        note: "The two weights on the cover, and how the grid opens up on the second spread. Ask who set it.",
+        said: { of: "note" },
+      },
+    }),
+    connection: "connected",
+  },
+  "note-changed": {
+    last: pageSave({
+      after: {
+        ...inbox,
+        note: "The two weights on the cover",
+        said: { of: "note", problem: "changed" },
+      },
+    }),
+    connection: "connected",
+  },
+  "there-in-trash": {
+    last: pageSave({ after: { items: [ITEM], there: null, away: "trash" } }),
+    connection: "connected",
+  },
+  "saved-then-closed": {
+    last: pageSave({ after: { ...inbox, place: { id: SHOW, name: "Trade Show" } } }),
+    connection: "closed",
+  },
+  captured: {
+    last: pageSave({ kind: "capture", thumb: "THUMB", after: inbox }),
+    connection: "connected",
+  },
   reading: {
     reading: { name: "Spring type specimens", done: 4, of: 12, thumb: "THUMB" },
     connection: "connected",
   },
   "captured-first-screens": {
-    last: pageSave({ kind: "whole", thumb: "THUMB", extent: { screens: 20 } }),
+    last: pageSave({ kind: "whole", thumb: "THUMB", extent: { screens: 20 }, after: inbox }),
     connection: "connected",
   },
-  "saved-page": { last: pageSave({}), connection: "connected" },
-  "saved-page-picture": { last: pageSave({ thumb: "THUMB" }), connection: "connected" },
+  "saved-page": { last: pageSave({ after: inbox }), connection: "connected" },
+  "saved-page-picture": {
+    last: pageSave({ thumb: "THUMB", after: inbox }),
+    connection: "connected",
+  },
   "closed-waiting": { connection: "closed", waiting: 3 },
   "own-page": { connection: "connected", own: true },
   saving: { last: record({ phase: "saving" }), connection: "connected" },
@@ -97,6 +148,10 @@ const STATES: Record<
     last: pageSave({
       kind: "pictures",
       reason: "not_fetchable",
+      after: {
+        items: Array.from({ length: 9 }, (_, n) => `itm_01JD3R5V8Q2W6Y9Z0A1B2C3D${n}F`),
+        place: { id: SHOW, name: "Trade Show" },
+      },
       chosen: {
         what: "picture",
         marks: "ssdsssssssff",
@@ -111,6 +166,7 @@ const STATES: Record<
       name: "journal.example.org/harbor-posters",
       address: IMAGE.pageUrl,
       retry: { info: { linkUrl: IMAGE.pageUrl, pageUrl: IMAGE.pageUrl } },
+      after: inbox,
     }),
     connection: "connected",
   },
@@ -144,6 +200,7 @@ for (const [name, state] of Object.entries(STATES)) {
       if (state.waiting !== undefined) items["waiting"] = state.waiting;
       if (state.last !== undefined) items["lastSave"] = state.last;
       if (state.reading !== undefined) items["reading"] = state.reading;
+      if (state.last?.after !== undefined) items["places"] = places;
       await worker.evaluate(async (items: Record<string, unknown>) => {
         const last = (items["lastSave"] ?? items["reading"]) as { thumb?: string } | undefined;
         // The capture's small picture, drawn here the way the worker makes one (a JPEG).
@@ -182,7 +239,7 @@ for (const [name, state] of Object.entries(STATES)) {
       }
       if (state.last?.reason === "streams") {
         // Neither a second try nor its address helps with a stream.
-        await expect(page.locator("#body button")).toHaveCount(0);
+        await expect(page.locator("#actions button")).toHaveCount(0);
       } else if (state.last?.phase === "failed") {
         // Focus lands on the first button, and every control has a name.
         await expect(page.getByRole("button", { name: "Try Again" })).toBeFocused();

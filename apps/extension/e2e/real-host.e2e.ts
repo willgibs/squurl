@@ -504,11 +504,67 @@ test("the popup after a save says Saved, with the thing's name and site", async 
     await menuClick(dev, "image", { srcUrl: IMAGE, pageUrl: "https://example.com/work" }),
   ).toEqual(saved);
   const page = await openPopup();
-  await expect(page.locator("h1")).toHaveText("Saved");
+  // This image was saved before, by the menu.
+  await expect(page.locator("h1")).toHaveText("Already in Inbox");
   await expect(page.locator("#status")).toHaveText("Connected");
   await expect(page.locator(".it")).toContainText("image.png");
   await expect(page.locator(".it")).toContainText("example.com · image");
   await page.close();
+});
+
+test("the popup says where a save went, lets it go elsewhere, and keeps a line on why", async () => {
+  const live = service as Service;
+  const { collection: show } = await live.app("collections.create", { name: "Trade Show" });
+  const { collection: type } = await live.app("collections.create", { name: "Type" });
+  await live.app("collections.saveHere", { id: show.id });
+  const linkUrl = "https://example.com/why";
+  expect(await menuClick(dev, "link", { linkUrl, pageUrl: "https://example.com/" })).toEqual(saved);
+  const id = String((await lastSave(dev))["item"]);
+  const item = async () => (await live.app("items.get", { ids: [id] })).items[0];
+  expect((await item()).collectionIds).toEqual([show.id]);
+
+  const page = await openPopup();
+  const place = page.getByRole("combobox");
+  const note = page.getByRole("textbox");
+  await expect(page.getByLabel("Saved to")).toHaveValue(show.id);
+  // Opened after the save, the panel leaves the caret where it is.
+  await expect(note).not.toBeFocused();
+  await note.fill("The two weights on the cover");
+  await note.press("Enter");
+  await expect.poll(async () => (await item()).note).toBe("The two weights on the cover");
+  await expect(page.locator("#note-mark")).toHaveText("✓");
+
+  await place.selectOption({ label: "Type" });
+  await expect.poll(async () => (await item()).collectionIds).toEqual([type.id]);
+  await expect(page.getByLabel("Saved to")).toHaveValue(type.id);
+
+  // Escape gives up what was written; what is written when the panel closes is kept.
+  await note.fill("no");
+  await note.press("Escape");
+  await expect(note).toHaveValue("The two weights on the cover");
+  await note.fill("The two weights, and the grid");
+  await page.close();
+  await expect.poll(async () => (await item()).note).toBe("The two weights, and the grid");
+  expect((await live.app("items.query", { filter: { text: "grid" } })).rows).toHaveLength(1);
+
+  // Saved again, the note that it has stands there, and a newer one is never written over.
+  expect(await menuClick(dev, "link", { linkUrl, pageUrl: "https://example.com/" })).toEqual(saved);
+  const again = await openPopup();
+  const line = again.getByRole("textbox");
+  await expect(line).toHaveValue("The two weights, and the grid");
+  await expect(again.getByLabel("Now also in")).toHaveValue(show.id);
+  await live.app("items.update", { id, note: "Changed in Squurl" });
+  await line.fill("Changed in Chrome");
+  await line.press("Enter");
+  await expect(again.locator("#note-said")).not.toBeEmpty();
+  await expect(line).toHaveValue("Changed in Chrome");
+  expect((await item()).note).toBe("Changed in Squurl");
+  await again.close();
+
+  // As it was, for the tests that follow.
+  await live.app("collections.delete", { id: show.id });
+  await live.app("collections.delete", { id: type.id });
+  await live.app("items.trash", { ids: [id] });
 });
 
 test("a failed save shows ! until the popup is opened, which explains it", async () => {
@@ -679,7 +735,18 @@ test("(e) Save this page saves the tab's own address, title and picture, as the 
   // with the same item, and the last save reads the same but for its own id and moment, and for
   // the small picture, since the link keeps the one it has.
   const fromMenu = await pageFromMenu("/saved-page");
-  const same = ({ id: _id, at: _at, thumb: _thumb, ...rest }: Record<string, unknown>) => rest;
+  // The second time it is there already, which the popup is told.
+  expect([last["after"], fromMenu["after"]]).toEqual([
+    { items: [last["item"]], note: "" },
+    { items: [last["item"]], there: [], note: "" },
+  ]);
+  const same = ({
+    id: _id,
+    at: _at,
+    thumb: _thumb,
+    after: _after,
+    ...rest
+  }: Record<string, unknown>) => rest;
   expect(fromMenu["id"]).not.toBe(last["id"]);
   expect(same(fromMenu)).toEqual(same(last));
   expect(fromMenu["thumb"]).toBeUndefined();

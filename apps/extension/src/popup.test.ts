@@ -46,7 +46,7 @@ describe("what the popup shows for each result of a save", () => {
     const view = after({ kind: "saved", queued: false });
     expect(view.status).toEqual({ text: "Connected", on: true });
     expect(view.title).toBe("Saved");
-    expect(view.lines).toEqual(["It is in your Inbox in Squurl."]);
+    expect(view.lines).toEqual([]);
     expect(view.row).toEqual({ name: "harbor-poster.png", detail: "journal.example.org · image" });
     expect(view.actions).toEqual([]);
     expect(view.foot).toBe("To save one image, video or link, right-click it.");
@@ -71,7 +71,7 @@ describe("what the popup shows for each result of a save", () => {
     const view = after({ kind: "saved", queued: true }, "connected");
     expect(view.status).toEqual({ text: "Connected", on: true });
     expect(view.title).toBe("Saved for later");
-    expect(view.lines).toEqual(["Squurl is open. It adds this to your Inbox by itself."]);
+    expect(view.lines).toEqual(["Squurl is open. It adds this by itself."]);
   });
 
   test("kept while its library is missing: nobody is told to wait for a Squurl that is open", () => {

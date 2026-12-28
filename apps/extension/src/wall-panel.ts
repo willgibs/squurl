@@ -78,7 +78,9 @@ export async function openWall(
     }
     const { marks, again } = last.chosen;
     const why = again.map((one) => whyFailed(one.reason));
-    tell({ going: { marks, saving, says: saving ? "" : tally(marks), why } });
+    tell({
+      going: { marks, saving, says: saving ? "" : tally(marks, last.after?.place?.name), why },
+    });
   };
 
   const show = async (scrolled: boolean) => {

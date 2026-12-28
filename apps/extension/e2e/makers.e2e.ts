@@ -31,8 +31,11 @@ process.stdin.on("data", (chunk) => {
   parts = Buffer.concat([parts, chunk]);
   if (parts.length < 4 || parts.length < 4 + parts.readUInt32LE(0)) return;
   const msg = JSON.parse(parts.subarray(4).toString("utf8"));
-  if (msg.command) fs.appendFileSync(path.join(__dirname, "requests"), JSON.stringify(msg) + "\\n");
-  const answer = msg.command
+  const isSave = msg.command === "items.add";
+  if (isSave) fs.appendFileSync(path.join(__dirname, "requests"), JSON.stringify(msg) + "\\n");
+  const answer = msg.command === "collections.list"
+    ? { status: "ok", id: msg.id, result: { collections: [] } }
+    : isSave
     ? { status: "ok", id: msg.id, result: { outcomes: msg.params.inputs.map((_, index) => ({ status: "added", index, id: "itm_01JD3V0000000000000000000A" })) } }
     : { host: "status", app: "running", paired: true, spooled: 0 };
   const body = Buffer.from(JSON.stringify(answer));

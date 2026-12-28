@@ -126,6 +126,117 @@ body {
 .bd {
   padding: 14px;
 }
+/* Nothing for the eye. */
+.bd:not(:has(> :not(.heard))) {
+  padding: 0;
+}
+/* Where the save went stands in place of the title, and is its own menu. */
+.to {
+  padding: 14px 14px 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.to label {
+  flex: none;
+}
+.pick {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.pick svg {
+  position: absolute;
+  right: 6px;
+  color: var(--sec);
+  pointer-events: none;
+}
+select {
+  appearance: none;
+  field-sizing: content;
+  max-width: 100%;
+  height: 24px;
+  margin: -2px 0;
+  padding: 0 20px 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--ctl);
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+select:hover:enabled {
+  background: var(--cur);
+}
+/* Squurl is closed: a name, and nothing to choose. */
+select:disabled {
+  padding: 0;
+  background: none;
+  opacity: 1;
+}
+select:disabled + svg {
+  display: none;
+}
+.to:not([hidden]) + .bd:has(> :not(.heard)) {
+  padding-top: 6px;
+}
+.to:not([hidden]) + .bd > .heard + .it {
+  margin-top: 6px;
+}
+/* One line on why: it grows with what is written. */
+.why {
+  padding: 0 14px 14px;
+}
+.why[hidden],
+.to[hidden],
+.bt[hidden] {
+  display: none;
+}
+.bd:has(> :not(.heard)):has(+ .why:not([hidden])) {
+  padding-bottom: 8px;
+}
+.field {
+  position: relative;
+}
+textarea {
+  display: block;
+  box-sizing: border-box;
+  field-sizing: content;
+  width: 100%;
+  max-height: 104px;
+  padding: 7px 28px 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--outline);
+  color: inherit;
+  font: inherit;
+  line-height: 18px;
+  resize: none;
+}
+textarea::placeholder {
+  color: var(--sec);
+  opacity: 1;
+}
+.mark-end {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  line-height: 18px;
+  color: var(--sec);
+}
+.why p {
+  margin: 4px 0 0 10px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.why p:empty {
+  display: none;
+}
 h1 {
   margin: 0 0 4px;
   font-size: 15px;
@@ -199,7 +310,7 @@ ol {
 .bt {
   display: flex;
   gap: 8px;
-  margin-top: 14px;
+  padding: 0 14px 14px;
 }
 button {
   height: 28px;
@@ -217,10 +328,16 @@ button.ol {
   background: transparent;
   box-shadow: inset 0 0 0 0.5px var(--outline);
 }
-button:focus {
+button:focus,
+select:focus,
+textarea:focus {
   outline: none;
 }
-button:focus-visible {
+textarea:focus {
+  box-shadow: inset 0 0 0 1px var(--sec);
+}
+button:focus-visible,
+select:focus-visible {
   box-shadow:
     0 0 0 1px var(--focus-gap),
     0 0 0 3px var(--focus-line);
@@ -259,4 +376,14 @@ button:focus-visible {
   display: block;
   width: 100%;
   border: 0;
+}
+/* Said to a screen reader; the same words stand above it for the eye. */
+.heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

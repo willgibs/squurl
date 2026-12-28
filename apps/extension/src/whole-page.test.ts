@@ -172,7 +172,7 @@ describe("what the panel says", () => {
     viewFor({ last: whole(extent, phase), connection: "connected" }).lines;
 
   test("how much of the page the picture holds", () => {
-    expect(lines()).toEqual(["A picture of the whole page is in your Inbox."]);
+    expect(lines()).toEqual([]);
     expect(lines({ screens: 20 })).toEqual(["Saved the first 20 screens. The page goes on."]);
     expect(lines({ screens: 1 })).toEqual(["Saved the first screen. The page goes on."]);
     expect(lines({ only: "part" })).toEqual([

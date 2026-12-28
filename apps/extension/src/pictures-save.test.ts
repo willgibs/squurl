@@ -147,13 +147,13 @@ describe("what the panel says", () => {
   });
 
   test.each<[string, (State | undefined)[], string, string[], string[]]>([
-    ["all", [saved, saved], "Saved 2 pictures", ["They are in your Inbox in Squurl."], ["show"]],
-    ["one", [saved], "Saved 1 picture", ["It is in your Inbox in Squurl."], ["show"]],
+    ["all", [saved, saved], "Saved 2 pictures", [], ["show"]],
+    ["one", [saved], "Saved 1 picture", [], ["show"]],
     [
       "some were there",
       [saved, there, saved],
       "Saved 3 pictures",
-      ["They are in your Inbox in Squurl.", "1 of them was in Squurl already."],
+      ["1 of them was in Squurl already."],
       ["show"],
     ],
     [
@@ -168,7 +168,6 @@ describe("what the panel says", () => {
       [saved, failed, failed],
       "Saved 1 of 3 pictures",
       [
-        "It is in your Inbox in Squurl.",
         "2 could not be saved. The site did not send them. They may need you to be signed in, or they may have moved.",
       ],
       ["show", "retry"],
@@ -178,7 +177,7 @@ describe("what the panel says", () => {
       "stopped",
       [saved, undefined],
       "Saved 1 of 2 pictures",
-      ["It is in your Inbox in Squurl.", "Stopped before the rest."],
+      ["Stopped before the rest."],
       ["show"],
     ],
     ["stopped at once", [undefined], "Nothing was saved", ["Stopped before the first one."], []],
@@ -186,7 +185,7 @@ describe("what the panel says", () => {
       "kept for later",
       [queued, queued],
       "Saved for later",
-      ["Squurl is open. It adds these to your Inbox by itself."],
+      ["Squurl is open. It adds these by itself."],
       ["open"],
     ],
   ])("%s", (_, states, title, lines, actions) => {

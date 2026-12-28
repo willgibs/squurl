@@ -44,6 +44,8 @@ process.stdin.on("data", (chunk) => {
   let answer;
   if (msg.host === "status") {
     answer = { host: "status", app: mode === "closed" ? "closed" : "running", paired: true, spooled: 0 };
+  } else if (msg.command === "collections.list") {
+    answer = { status: "ok", id: msg.id, result: { collections: [] } };
   } else {
     fs.appendFileSync(at("requests"), JSON.stringify(msg) + "\\n");
     if (mode === "closed") answer = { host: "queued", id: msg.id, entry: "e", why: "closed" };
