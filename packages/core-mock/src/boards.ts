@@ -28,7 +28,7 @@ import {
   roomUnder,
   sizeOf,
 } from "@squurl/api/board-layout";
-import { keptTake } from "@squurl/api/board-take";
+import { captionLength, captionRoom, keptTake } from "@squurl/api/board-take";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import { isPage } from "@squurl/api/page-card";
 import type {
@@ -104,12 +104,13 @@ function shapeOf(lib: MockLibrary, itemId: ItemID, crop: BoardCrop | undefined):
 /** What boards.arrange lays out: an item in its picture's shape, else the box's own. */
 function thingOf(lib: MockLibrary, n: BoardNodeRow): LayoutThing {
   const row = n.itemId ? lib.tables.item.get(n.itemId) : undefined;
-  if (row && isPage(row)) return { ...newPage(row.width, row.height), area: n.w * n.h };
+  if (row && isPage(row))
+    return { ...newPage(row.width, row.height), area: n.w * n.h, ...captionOf(n) };
   const { width, height } = row ? lib.sizeOf(row) : { width: 0, height: 0 };
   const crop = n.item?.crop;
   const ratio =
     width > 0 && height > 0 ? (width * (crop?.w ?? 1)) / (height * (crop?.h ?? 1)) : n.w / n.h;
-  return { ratio, area: n.w * n.h };
+  return { ratio, area: n.w * n.h, ...captionOf(n) };
 }
 
 /** What a picture is for, as a row keeps it: nothing for null. */
@@ -117,6 +118,15 @@ const takeOf = (take: BoardTake | null | undefined): { take?: BoardTake } => {
   const kept = take && keptTake(take);
   return kept ? { take: kept } : {};
 };
+const captionOf = ({ itemId, take }: BoardNodeRow): { caption?: number } =>
+  itemId && take ? { caption: captionLength(take) } : {};
+
+/** The box of a thing with the caption under it. */
+function reachOf(n: BoardNodeRow): LayoutBox {
+  const box = boxOf(n);
+  const room = captionRoom(captionOf(n).caption ?? 0, n.w);
+  return room > 0 ? { ...box, h: hundredth(n.h + room) } : box;
+}
 
 function topOf(lib: MockLibrary, id: BoardID, frameId: NodeID | undefined): number {
   let top = 0;
@@ -435,8 +445,8 @@ function growFrame(
     others.map((n, i) => {
       const { x, y, w } = n;
       const title = { x, y: y - BOARD_TITLE_ROOM, w, h: BOARD_TITLE_ROOM };
-      const out = (held[i] as BoardNodeRow[]).filter((own) => !isInside(own, n));
-      return [boxOf(n), ...(n.frame?.title ? [title] : []), ...out.map(boxOf)];
+      const out = (held[i] as BoardNodeRow[]).map(reachOf).filter((own) => !isInside(own, n));
+      return [reachOf(n), ...(n.frame?.title ? [title] : []), ...out];
     }),
     arrows.map((n) => ({
       ends: endsOf(n),
@@ -573,7 +583,8 @@ function around(all: readonly BoardNodeRow[], things: readonly BoardNodeRow[]): 
       } else out.beside.push(box);
     } else {
       const title = node.frame?.title ? BOARD_TITLE_ROOM : 0;
-      out.stays.push({ ...box, y: box.y - title, h: box.h + title });
+      const reach = reachOf(node);
+      out.stays.push({ ...reach, y: reach.y - title, h: reach.h + title });
     }
   }
   return out;
@@ -788,9 +799,9 @@ export const boardHandlers: {
       gap,
       {
         at: p.at && { x: hundredth(p.at.x), y: hundredth(p.at.y) },
-        bounds: boundsOf(nodes),
+        bounds: boundsOf(nodes.map(reachOf)),
         frame: frame ? boxOf(frame) : undefined,
-        held: boundsOf(nodes.filter((n) => n.frameId && n.frameId === p.frameId)),
+        held: boundsOf(nodes.filter((n) => n.frameId && n.frameId === p.frameId).map(reachOf)),
       },
     );
     const added = newPlaces(lib, p.id, found, placed, p.frameId);

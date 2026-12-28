@@ -6,7 +6,8 @@ import Synchronization
 // How a board's things are stored, and what a write did to a board (packages/api/README.md,
 // "Boards"). A row is a box, an order and two references; `data` is the JSON of what the thing is
 // (the contract's `text`, `color`, `arrow` or `frame`, or an item's `crop`), one value to an undo.
-// `item_id` has a column of its own, so taking back a crop names no item.
+// `item_id` has a column of its own, so taking back a crop names no item; and so has `take`, what a
+// picture is on the board for, so that undoing one of the two says nothing of the other.
 
 /// A row of `board_nodes`. What it is stays JSON until someone asks (`node`): moving one thing on
 /// a board of thousands reads them all and needs none of it.
@@ -17,14 +18,16 @@ struct BoardThing {
     var item: ItemID?
     var x, y, w, h, z: Double
     var data: String?
+    /// What an item is there for, as JSON.
+    var take: String?
     /// `data` was left out of the row because it is long.
     var isLong = false
 
-    static let columns = "id, parent_id, kind, item_id, x, y, w, h, z, data"
+    static let columns = "id, parent_id, kind, item_id, x, y, w, h, z, data, take"
     /// SQLite answers `octet_length` from a row's first bytes, without reading the value.
     static let columnsWithoutLongWords = """
         id, parent_id, kind, item_id, x, y, w, h, z, \
-        CASE WHEN octet_length(data) <= 2000 THEN data END, octet_length(data) > 2000
+        CASE WHEN octet_length(data) <= 2000 THEN data END, take, octet_length(data) > 2000
         """
 
     /// From a row whose first columns are `columns`, read by position: by name costs a search each.
@@ -35,7 +38,8 @@ struct BoardThing {
         item = (row[3] as String?).map(ItemID.init(unchecked:))
         (x, y, w, h, z) = (row[4], row[5], row[6], row[7], row[8])
         data = row[9]
-        if row.count > 10 { isLong = row[10] ?? false }
+        take = row[10]
+        if row.count > 11 { isLong = row[11] ?? false }
     }
 
     var isFrame: Bool { kind == Kind.frame.rawValue }
@@ -46,13 +50,15 @@ struct BoardThing {
     /// cannot be read, has its box and none of the five.
     func node() -> API.BoardNode {
         var node = API.BoardNode(id: id, x: x, y: y, w: w, h: h, z: z, frameId: frame)
-        func read<T: Decodable>(_ type: T.Type) -> T? {
-            data.flatMap { try? JSONDecoder().decode(type, from: Data($0.utf8)) }
+        func read<T: Decodable>(_ type: T.Type, from json: String?) -> T? {
+            json.flatMap { try? JSONDecoder().decode(type, from: Data($0.utf8)) }
         }
+        func read<T: Decodable>(_ type: T.Type) -> T? { read(type, from: data) }
         switch Kind(rawValue: kind) {
         case .item:
             node.item = API.BoardNodeItem(
-                itemId: item, crop: read(API.BoardNodeItem.self)?.crop)
+                itemId: item, crop: read(API.BoardNodeItem.self)?.crop,
+                take: read(API.BoardTake.self, from: take))
         case .text: node.text = read(API.BoardNodeText.self)
         case .color: node.color = read(API.BoardNodeColor.self)
         case .arrow: node.arrow = read(API.BoardNodeArrow.self)
@@ -76,13 +82,19 @@ struct BoardThing {
         return words?.text.unicodeScalars.count ?? 0
     }
 
+    private static func json(_ value: some Encodable) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return String(decoding: try encoder.encode(value), as: UTF8.self)
+    }
+
+    /// The `take` column of a thing.
+    static func take(of node: API.BoardNode) throws -> String? {
+        try node.item?.take.map(json)
+    }
+
     /// The `kind` and `data` columns of a thing; nil for a kind this build does not know.
     static func content(of node: API.BoardNode) throws -> (kind: Kind, data: String?)? {
-        func json(_ value: some Encodable) throws -> String {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            return String(decoding: try encoder.encode(value), as: UTF8.self)
-        }
         if let item = node.item {
             return (.item, try item.crop.map { try json(API.BoardNodeItem(crop: $0)) })
         }

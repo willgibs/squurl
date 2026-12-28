@@ -206,14 +206,15 @@ enum BoardHandlers {
         guard draft.count + found.count <= API.Limits.boardNodesMax else { throw BoardOps.full() }
         guard !found.isEmpty else { return ([], missing) }
 
-        let there = draft.boxes
+        let takes = draft.takes()
+        let there = draft.boxes.map { ($0.frameId, BoardLayout.Box($0, takes[$0.id])) }
         let placed = BoardLayout.placeNew(
             BoardLayout.Name(layout), found.map { BoardLayout.Thing($0) }, gap: gap,
             at: at.map { (BoardLayout.hundredth($0.x), BoardLayout.hundredth($0.y)) },
-            bounds: BoardLayout.bounds(there.map(BoardLayout.Box.init)),
+            bounds: BoardLayout.bounds(there.map(\.1)),
             frame: frame.map(BoardLayout.Box.init),
             held: id.flatMap { id in
-                BoardLayout.bounds(there.filter { $0.frameId == id }.map(BoardLayout.Box.init))
+                BoardLayout.bounds(there.filter { $0.0 == id }.map(\.1))
             })
         try check(placed)
         var top = draft.top(in: id)
@@ -357,8 +358,9 @@ enum BoardHandlers {
             if mine.isEmpty {
                 let titled = node.frame.map { !$0.title.isEmpty } ?? false
                 let title = titled ? BoardLayout.titleRoom : 0
+                let reach = BoardLayout.Box(node, node.item?.itemId == nil ? nil : node.item?.take)
                 out.stays.append(
-                    BoardLayout.Box(x: box.x, y: box.y - title, w: box.w, h: box.h + title))
+                    BoardLayout.Box(x: reach.x, y: reach.y - title, w: reach.w, h: reach.h + title))
             } else if node.arrow != nil {
                 out.over.append((node, nil))
             } else {
@@ -398,6 +400,7 @@ enum BoardHandlers {
         guard let frame, let height, height != frame.h else { return [] }
         let all = draft.boxes.paintOrder()
         let told = draft.arrowsAndFrames()
+        let takes = draft.takes()
         let arrows = all.compactMap { spot in told[spot.id].flatMap { $0.arrow == nil ? nil : $0 } }
         let plain = all.filter { told[$0.id]?.arrow == nil }
         let others = plain.filter { $0.frameId == nil && $0.id != frame.id }
@@ -411,12 +414,13 @@ enum BoardHandlers {
             under: BoardLayout.Box(frame), grownTo: height,
             others.indices.map { i -> [BoardLayout.Box] in
                 let box = BoardLayout.Box(others[i])
-                var boxes = [box]
+                var boxes = [BoardLayout.Box(others[i], takes[others[i].id])]
                 if let title = told[others[i].id]?.frame?.title, !title.isEmpty {
                     let room = BoardLayout.titleRoom
                     boxes.append(BoardLayout.Box(x: box.x, y: box.y - room, w: box.w, h: room))
                 }
-                return boxes + held[i].map(BoardLayout.Box.init).filter { !$0.isIn(box) }
+                return boxes
+                    + held[i].map { BoardLayout.Box($0, takes[$0.id]) }.filter { !$0.isIn(box) }
             },
             arrows.map { node -> BoardLayout.Line in
                 BoardLayout.Line(
@@ -512,6 +516,14 @@ extension BoardLayout.Box {
     init(_ node: API.BoardNode) { self.init(BoardSpot(node)) }
     init(_ spot: BoardSpot) { self.init(x: spot.x, y: spot.y, w: spot.w, h: spot.h) }
 
+    /// The same with the caption that says what its picture is for.
+    init(_ node: API.BoardNode, _ take: API.BoardTake?) { self.init(BoardSpot(node), take) }
+    init(_ spot: BoardSpot, _ take: API.BoardTake?) {
+        self.init(spot)
+        guard let take else { return }
+        h = BoardLayout.hundredth(h + BoardLayout.captionRoom(take.captionLength, width: w))
+    }
+
     func isIn(_ b: Self) -> Bool {
         x >= b.x && y >= b.y && x + w <= b.x + b.w && y + h <= b.y + b.h
     }
@@ -548,6 +560,7 @@ extension BoardLayout.Thing {
             // hundredth is the least a box keeps.
             ratio = max(node.w, 0.01) / max(node.h, 0.01)
         }
-        self.init(ratio: ratio, area: node.w * node.h)
+        let take = node.item?.itemId == nil ? nil : node.item?.take
+        self.init(ratio: ratio, area: node.w * node.h, caption: take?.captionLength ?? 0)
     }
 }

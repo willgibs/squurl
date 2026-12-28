@@ -1,0 +1,294 @@
+{
+  "items": [
+    "itm_01MAY12DRE6313HFZ2ABHKNW9W",
+    "itm_01MAY12DRH54NFPV5N8SR1JZA9",
+    "itm_01MAY12DRH54NFPV5N8SR1JZAA",
+    "itm_01MAY12DRJ9GKJ9AH5TVQAHMF3",
+    "itm_01MAY12DRJ9GKJ9AH5TVQAHMF4",
+    "itm_01MAY12DRJ9GKJ9AH5TVQAHMF5",
+    "itm_01MAY12DRJ9GKJ9AH5TVQAHMF6",
+    "itm_01MAY12DRK2S84C5RMBB51JX0R",
+    "itm_01MAY12DRK2S84C5RMBB51JX0S"
+  ],
+  "collections": [
+    "col_01MAY12DRV84CHWXW5AJ0MEXWE",
+    "col_01MAY12DRXBEKC26S1M0W93XWY"
+  ],
+  "tags": [
+    "tag_01MAY12DS42B7WG01RYM8ZR423"
+  ],
+  "activity": [
+    "act_01MAY12DRNEG34XX5AEJVPZDWQ",
+    "act_01MAY12DRV84CHWXW5AJ0MEXWF",
+    "act_01MAY12DRXBEKC26S1M0W93XWZ",
+    "act_01MAY12DRZBWZ16MJJY4Q8W3H4",
+    "act_01MAY12DS16DYJN0ZH3GTBJRYA",
+    "act_01MAY12DS3E55Q45GN1TSHHEWA",
+    "act_01MAY12DS57B05QRRK7KMN4EX6",
+    "act_01MAY12E079JHES4CM739DKD09",
+    "act_01MAY12E0A8433FTJWMAWS2ZH1",
+    "act_01MAY12E0B3P557QSYA9WBJMRM",
+    "act_01MAY12E0EDZYSK3FGQ0Q16HF3",
+    "act_01MAY12E0H21BB65V5X440N164",
+    "act_01MAY12E0J1HNYE5DB1G7HYVZ2",
+    "act_01MAY12E0J1HNYE5DB1G7HYVZ4",
+    "act_01MAY12E0Q65WKDY0BZD6XBGSQ",
+    "act_01MAY12E0RBK9KF3W59YWSH5DB",
+    "act_01MAY12E0SDDZ0QVSWCXQ73GXQ",
+    "act_01MAY12E0TAHFHPC2FDA3NVZXE"
+  ],
+  "nested": {
+    "col_01MAY12DRXBEKC26S1M0W93XWY": "col_01MAY12DRV84CHWXW5AJ0MEXWE"
+  },
+  "trashed": [
+    "itm_01MAY12DRH54NFPV5N8SR1JZAA"
+  ],
+  "hidden": [
+    "itm_01MAY12DRJ9GKJ9AH5TVQAHMF5"
+  ],
+  "search": {
+    "text": "kiln",
+    "finds": [
+      "itm_01MAY12DRH54NFPV5N8SR1JZA9"
+    ]
+  },
+  "boards": [
+    {
+      "id": "brd_01MAY12DS57B05QRRK7KMN4EX5",
+      "name": "Studio pages",
+      "trashed": false,
+      "nodes": [
+        {
+          "h": 363.11,
+          "id": "nod_01MAY12DS57B05QRRK7KMN4EX7",
+          "item": {
+            "itemId": "itm_01MAY12DRH54NFPV5N8SR1JZA9",
+            "take": {
+              "kinds": [
+                "color",
+                "type"
+              ],
+              "words": "how the numerals sit"
+            }
+          },
+          "w": 314.45,
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAY12DS57B05QRRK7KMN4EX8",
+          "item": {
+            "crop": {
+              "h": 0.5,
+              "w": 0.5,
+              "x": 0,
+              "y": 0
+            },
+            "itemId": "itm_01MAY12DRE6313HFZ2ABHKNW9W"
+          },
+          "w": 363.1,
+          "x": 330.45,
+          "y": 0,
+          "z": 2
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAY12DS57B05QRRK7KMN4EX9",
+          "item": {
+            "itemId": "itm_01MAY12DRJ9GKJ9AH5TVQAHMF3",
+            "take": {
+              "kinds": [],
+              "words": "Only the mood of it"
+            }
+          },
+          "w": 314.45,
+          "x": 709.55,
+          "y": 0,
+          "z": 3
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "itm_01MAY12DRH54NFPV5N8SR1JZA9",
+      "side": 64
+    },
+    {
+      "id": "itm_01MAY12DRH54NFPV5N8SR1JZAA",
+      "side": 40
+    }
+  ],
+  "pdfs": [
+    {
+      "id": "itm_01MAY12DRJ9GKJ9AH5TVQAHMF6",
+      "count": 4,
+      "word": "straw",
+      "page": 2
+    },
+    {
+      "id": "itm_01MAY12DRK2S84C5RMBB51JX0R",
+      "count": 1,
+      "word": "loom",
+      "page": 1
+    },
+    {
+      "id": "itm_01MAY12DRK2S84C5RMBB51JX0S",
+      "count": 0
+    }
+  ],
+  "takenAway": {
+    "activity": "act_01MAY12E079JHES4CM739DKD09",
+    "id": "itm_01MAY12DRJ9GKJ9AH5TVQAHMF3",
+    "side": 56
+  },
+  "descriptions": {
+    "kept": [
+      {
+        "item": "itm_01MAY12DRE6313HFZ2ABHKNW9W",
+        "description": {
+          "language": "en",
+          "madeBy": {
+            "clientId": "cli_01MAY12E0C7M6KNEJA7EDN7081",
+            "clientKind": "agent",
+            "clientName": "Curator"
+          },
+          "origin": "agent",
+          "words": "Bands of indigo over a brick red ground, printed on rough paper",
+          "writtenAt": "2026-12-28T09:52:54.799Z"
+        }
+      },
+      {
+        "item": "itm_01MAY12DRH54NFPV5N8SR1JZA9",
+        "description": {
+          "language": "en",
+          "madeBy": {
+            "clientId": "cli_01MAY12DQ513RD8WCQRYPWV4CX",
+            "clientKind": "app",
+            "clientName": "Fixture"
+          },
+          "origin": "user",
+          "words": "The studio where we bought the blue bowls",
+          "writtenAt": "2026-12-28T09:52:54.801Z"
+        }
+      },
+      {
+        "item": "itm_01MAY12DRH54NFPV5N8SR1JZAA",
+        "description": {
+          "language": "en",
+          "madeBy": {
+            "clientId": "cli_01MAY12DQ513RD8WCQRYPWV4CX",
+            "clientKind": "app",
+            "clientName": "Fixture"
+          },
+          "origin": "user",
+          "words": "Kept in the Trash with its item",
+          "writtenAt": "2026-12-28T09:52:54.802Z"
+        }
+      }
+    ],
+    "search": {
+      "text": "bowl",
+      "finds": [
+        "itm_01MAY12DRH54NFPV5N8SR1JZA9"
+      ]
+    },
+    "covered": "pottery",
+    "removed": {
+      "activity": "act_01MAY12E0J1HNYE5DB1G7HYVZ4",
+      "item": "itm_01MAY12DRJ9GKJ9AH5TVQAHMF6",
+      "words": "A plain sheet of typewritten lines",
+      "word": "typewritten"
+    }
+  },
+  "undo": {
+    "activity": "act_01MAY12E0TAHFHPC2FDA3NVZXE",
+    "board": "brd_01MAY12DS57B05QRRK7KMN4EX5",
+    "nodes": [
+      {
+        "h": 363.11,
+        "id": "nod_01MAY12DS57B05QRRK7KMN4EX7",
+        "item": {
+          "itemId": "itm_01MAY12DRH54NFPV5N8SR1JZA9",
+          "take": {
+            "kinds": [
+              "color",
+              "type"
+            ],
+            "words": "how the numerals sit"
+          }
+        },
+        "w": 314.45,
+        "x": 0,
+        "y": 0,
+        "z": 1
+      },
+      {
+        "h": 363.11,
+        "id": "nod_01MAY12DS57B05QRRK7KMN4EX8",
+        "item": {
+          "crop": {
+            "h": 0.5,
+            "w": 0.5,
+            "x": 0,
+            "y": 0
+          },
+          "itemId": "itm_01MAY12DRE6313HFZ2ABHKNW9W",
+          "take": {
+            "kinds": [
+              "layout",
+              "not_this"
+            ]
+          }
+        },
+        "w": 363.1,
+        "x": 330.45,
+        "y": 0,
+        "z": 2
+      },
+      {
+        "h": 363.11,
+        "id": "nod_01MAY12DS57B05QRRK7KMN4EX9",
+        "item": {
+          "itemId": "itm_01MAY12DRJ9GKJ9AH5TVQAHMF3",
+          "take": {
+            "kinds": [],
+            "words": "Only the mood of it"
+          }
+        },
+        "w": 314.45,
+        "x": 709.55,
+        "y": 0,
+        "z": 3
+      }
+    ]
+  },
+  "migrations": [
+    "v1",
+    "v2",
+    "v3",
+    "v4_ingest",
+    "v5_bus",
+    "v6_link_url",
+    "v7_source_search",
+    "v8_tag_search",
+    "v9_analysis",
+    "v10_trash",
+    "v11_activity_record",
+    "v12_activity_reads",
+    "v13_who_and_twins",
+    "v14_search_scripts",
+    "v15_search_composed",
+    "v16_boards",
+    "v17_link_pictures",
+    "v18_incoming",
+    "v19_pdf_pages",
+    "v20_original_reads",
+    "v21_details",
+    "v22_searches",
+    "v23_descriptions",
+    "v24_board_takes"
+  ]
+}

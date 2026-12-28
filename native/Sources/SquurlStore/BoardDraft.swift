@@ -71,6 +71,18 @@ public struct BoardDraft {
         return found
     }
 
+    /// What the pictures on the board are there for, of those that say it: each has a caption under it.
+    /// An empty place has none.
+    public mutating func takes() -> [NodeID: API.BoardTake] {
+        var found: [NodeID: API.BoardTake] = [:]
+        for at in entries.indices where entries[at].isThere && entries[at].thing.item != nil {
+            guard entries[at].thing.take != nil || entries[at].node != nil else { continue }
+            let id = entries[at].thing.id
+            if let take = thing(id)?.item?.take { found[id] = take }
+        }
+        return found
+    }
+
     /// Whether an id is taken, here or on another board.
     public func isTaken(_ id: NodeID) throws -> Bool {
         if let at = index[id] { return entries[at].isThere }
@@ -241,6 +253,9 @@ public struct BoardDraft {
             if let node = entries[at].node, let data = try BoardThing.content(of: node)?.data {
                 row["data"] = .text(data)
             }
+            if let node = entries[at].node, let take = try BoardThing.take(of: node) {
+                row["take"] = .text(take)
+            }
             try tx.insert("board_nodes", row)
         }
 
@@ -271,6 +286,11 @@ public struct BoardDraft {
                 || node.arrow != was.arrow || node.frame != was.frame
         {
             set["data"] = .of(try BoardThing.content(of: node)?.data)
+        }
+        if let node = entries[at].node, let was = entries[at].original,
+            node.item?.take != was.item?.take
+        {
+            set["take"] = .of(try BoardThing.take(of: node))
         }
         return set
     }
@@ -315,15 +335,16 @@ extension BoardThing.Kind {
 }
 
 extension BoardThing {
-    /// The row of a thing. `data` is only what its row held before: `BoardDraft` writes what
-    /// `node` says it is.
-    init(_ node: API.BoardNode, kind: String, data: String? = nil) {
+    /// The row of a thing. `data` and `take` are only what its row held before: `BoardDraft` writes
+    /// what `node` says.
+    init(_ node: API.BoardNode, kind: String, data: String? = nil, take: String? = nil) {
         id = node.id
         frame = node.frameId
         self.kind = kind
         item = node.item?.itemId
         (x, y, w, h, z) = (node.x, node.y, node.w, node.h, node.z)
         self.data = data
+        self.take = take
     }
 }
 

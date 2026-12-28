@@ -317,6 +317,9 @@ extension API.ItemsSheetResult: RecordedRead {
     }
 }
 extension API.ItemsImageTextResult: RecordedRead { var readItems: Int { texts.count } }
+extension API.ItemsPartColorsResult: RecordedRead {
+    var readItems: Int { parts.count { $0.state == .ready } }
+}
 extension API.ItemsPagesResult: RecordedRead { var readItems: Int { 1 } }
 extension API.ItemsPageTextResult: RecordedRead { var readItems: Int { texts.count } }
 extension API.ItemsMatchesResult: RecordedRead { var readItems: Int { matches.count } }

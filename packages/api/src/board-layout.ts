@@ -9,6 +9,7 @@
 // cells. A layout keeps the pictures' order, never cuts one, fills its width in every row, and
 // keeps the pictures' area, so arranging twice changes nothing.
 
+import { captionRoom } from "./board-take.ts";
 import { isPage, PAGE_FOOT, PAGE_LOW, PAGE_TALL } from "./page-card.ts";
 
 export type BoardLayoutName = "rows" | "columns" | "grid";
@@ -17,6 +18,8 @@ export type BoardLayoutName = "rows" | "columns" | "grid";
 export interface LayoutThing {
   ratio: number;
   area: number;
+  /** How long the caption is that stands under it (`captionLength`): the layout keeps room for it. */
+  caption?: number;
 }
 export interface LayoutBox {
   x: number;
@@ -33,6 +36,12 @@ export const BOARD_NEW_ITEM_AREA = 120_000;
 export const BOARD_LAYOUT_RATIO = 1.6;
 /** How much more alike rows count than the outline does. */
 const EVENNESS = 12;
+/**
+ * How often the room for captions is worked out from the widths that leaves the columns: most often
+ * the second time is as the first. After so many turns none gets less again, so that it ends.
+ */
+const CAPTION_TURNS = 40;
+const FREE_TURNS = 8;
 /** No row is lower than this, nor a cell narrower, unless the width leaves no choice. */
 const LEAST = 8;
 /** The least part of its width a layout is narrowed to, to keep off what stays. */
@@ -107,14 +116,26 @@ export function layoutBoxes(
   if (layout === "rows") {
     return rows(things, gap, BOARD_LAYOUT_RATIO, within && { fill: within.w, near: within.h });
   }
-  const turned = things.map(({ ratio, area }) => ({ ratio: 1 / ratio, area }));
+  const turned = things.map(({ ratio, ...thing }) => ({ ...thing, ratio: 1 / ratio }));
   const boxes = rows(
     turned,
     gap,
     1 / BOARD_LAYOUT_RATIO,
     within && { stack: within.w, near: within.h },
+    true,
   );
   return boxes.map(({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w }));
+}
+
+/** The room for a thing's caption, under a picture so wide. */
+const under = ({ caption = 0 }: LayoutThing, width: number): number => captionRoom(caption, width);
+
+/** The boxes with their captions. */
+function withCaptions(things: readonly LayoutThing[], boxes: readonly LayoutBox[]): LayoutBox[] {
+  return boxes.map((b, i) => {
+    const room = under(things[i] as LayoutThing, b.w);
+    return room > 0 ? { ...b, h: hundredth(b.h + room) } : b;
+  });
 }
 
 /** Whether one row of all the things could be `width` long without over twice the area they take. */
@@ -135,12 +156,17 @@ function fills(things: readonly LayoutThing[], gap: number, width: number): bool
  */
 type Fit = { fill: number; near: number } | { stack: number; near: number };
 
-/** Rows that all fill one length, broken where they come out most alike. */
+/**
+ * Rows that all fill one length, broken where they come out most alike. Under a row there is room
+ * for the longest of its captions. With `turned` the rows are columns on their side: there a
+ * caption is a part of the length, and each stands right after its picture.
+ */
 function rows(
   things: readonly LayoutThing[],
   gap: number,
   outline: number,
   fit: Fit | undefined,
+  turned = false,
 ): LayoutBox[] {
   const n = things.length;
   const sums = [0];
@@ -151,6 +177,38 @@ function rows(
     area += thing.area;
   }
   const total = sums[n] as number;
+  const isSaid = things.some(({ caption = 0 }) => caption > 0);
+  /** Rows broken at `at`, with the room their captions take from a row's length. */
+  const laid = (at: number[]): Rows => {
+    const out: Rows = { line: length(sums, at, gap, fit, area), after: [], extra: [] };
+    // A narrower column can need another line for a caption, which makes the columns narrower.
+    for (let turn = 0; turned && isSaid && turn < CAPTION_TURNS; turn++) {
+      const next = eachIn(at, (i, k) => {
+        const room = under(things[i] as LayoutThing, highOf(sums, at, gap, out, k));
+        return turn < FREE_TURNS ? room : Math.max(out.after[i] ?? 0, room);
+      });
+      if (next.every((room, i) => room === (out.after[i] ?? 0))) break;
+      out.after = next;
+      out.extra = at.map((to, k) => {
+        let all = 0;
+        for (let i = startOf(at, k); i < to; i++) all += next[i] as number;
+        return all;
+      });
+      out.line = length(sums, at, gap, fit, area, out.extra);
+    }
+    return out;
+  };
+  /** How much further the last picture ends than the rows alone say, for the captions. */
+  const more = (at: number[], rows: Rows): number => {
+    if (!isSaid) return 0;
+    // A column ends with its caption, and none of the pictures need end there.
+    if (turned) return -Math.min(...at.map((to) => rows.after[to - 1] ?? 0));
+    let all = 0;
+    for (let k = 0; k < at.length - 1; k++) {
+      all += footOf(things, sums, at, highOf(sums, at, gap, rows, k), k);
+    }
+    return all;
+  };
 
   let ends = [n];
   let best = Number.POSITIVE_INFINITY;
@@ -168,8 +226,9 @@ function rows(
   } else {
     for (let count = 1; count <= n; count++) {
       const tried = breaks(sums, count);
-      const line = length(sums, tried, gap, fit, area);
-      const got = "fill" in fit ? stacked(sums, tried, gap, line) : line;
+      const rows = laid(tried);
+      const { line } = rows;
+      const got = ("fill" in fit ? stacked(sums, tried, gap, line) : line) + more(tried, rows);
       const cost = Math.abs(got - fit.near);
       if (cost < best) {
         best = cost;
@@ -180,31 +239,75 @@ function rows(
     }
   }
 
-  const line = length(sums, ends, gap, fit, area);
+  const set = laid(ends);
   const out: LayoutBox[] = [];
   let top = 0;
-  for (let k = 0, from = 0; k < ends.length; k++) {
-    const to = ends[k] as number;
+  for (let k = 0; k < ends.length; k++) {
+    const [from, to] = [startOf(ends, k), ends[k] as number];
     const start = sums[from] as number;
-    const high = (line - gap * (to - from - 1)) / ((sums[to] as number) - start);
+    const high = highOf(sums, ends, gap, set, k);
+    let past = 0;
     for (let i = from; i < to; i++) {
-      const left = ((sums[i] as number) - start) * high + gap * (i - from);
-      const right = ((sums[i + 1] as number) - start) * high + gap * (i - from);
+      const left = ((sums[i] as number) - start) * high + gap * (i - from) + past;
+      const right = ((sums[i + 1] as number) - start) * high + gap * (i - from) + past;
       out.push(box(left, top, right, top + high));
+      past += set.after[i] ?? 0;
     }
-    top += high + gap;
-    from = to;
+    top += high + gap + (turned ? 0 : footOf(things, sums, ends, high, k));
   }
   return out;
 }
 
-/** How long every row is: `fill`, or what makes the rows stand `stack` high or keep `area`. */
+/** How long rows are, the room after each thing in its row, and all of that in each row. */
+interface Rows {
+  line: number;
+  after: number[];
+  extra: number[];
+}
+
+const startOf = (ends: number[], k: number): number => (k === 0 ? 0 : (ends[k - 1] as number));
+
+/** A number for each thing, from its place and its row's. */
+const eachIn = (ends: number[], of: (i: number, k: number) => number): number[] =>
+  ends.flatMap((to, k) => {
+    const from = startOf(ends, k);
+    return Array.from({ length: to - from }, (_, i) => of(from + i, k));
+  });
+
+/** How high row `k` is. */
+function highOf(sums: number[], ends: number[], gap: number, rows: Rows, k: number): number {
+  const [from, to] = [startOf(ends, k), ends[k] as number];
+  const room = rows.line - gap * (to - from - 1) - (rows.extra[k] ?? 0);
+  return room / ((sums[to] as number) - (sums[from] as number));
+}
+
+/** The room under row `k`, so high: that of the longest of its captions. */
+function footOf(
+  things: readonly LayoutThing[],
+  sums: number[],
+  ends: number[],
+  high: number,
+  k: number,
+): number {
+  let room = 0;
+  for (let i = startOf(ends, k); i < (ends[k] as number); i++) {
+    const wide = ((sums[i + 1] as number) - (sums[i] as number)) * high;
+    room = Math.max(room, under(things[i] as LayoutThing, wide));
+  }
+  return room;
+}
+
+/**
+ * How long every row is: `fill`, or what makes the rows stand `stack` high or keep `area`. `extra`
+ * is room in each row beside its gaps.
+ */
 function length(
   sums: number[],
   ends: number[],
   gap: number,
   fit: Fit | undefined,
   area: number,
+  extra: readonly number[] = [],
 ): number {
   // A row L long whose ratios add up to S, with gaps g, is (L - g) / S high and covers (L - g)² / S.
   let p = 0; // sum of 1 / S
@@ -214,7 +317,7 @@ function length(
   for (let k = 0, from = 0; k < ends.length; k++) {
     const to = ends[k] as number;
     const sum = (sums[to] as number) - (sums[from] as number);
-    const gaps = gap * (to - from - 1);
+    const gaps = gap * (to - from - 1) + (extra[k] ?? 0);
     p += 1 / sum;
     q += gaps / sum;
     r += (gaps * gaps) / sum;
@@ -320,6 +423,18 @@ function grid(
     area += (things[i] as LayoutThing).area;
   }
   let high = Math.max(1, Math.floor(Math.sqrt(area / covered) + 0.5));
+  /** The room for the captions of row `row` of `count`, where they have too little in their cells. */
+  const foot = (row: number, count: number, wide: number, tall: number): number => {
+    const [cells, longer] = [Math.floor(n / count), n % count];
+    const from = row * cells + Math.min(row, longer);
+    let room = 0;
+    for (let i = from; i < from + cells + (row < longer ? 1 : 0); i++) {
+      const ratio = ratios[i] as number;
+      const w = Math.min(wide, ratio * tall);
+      room = Math.max(room, under(things[i] as LayoutThing, w) - (tall - w / ratio) / 2);
+    }
+    return room;
+  };
   let count = 1;
   let best = Number.POSITIVE_INFINITY;
   if (within === undefined) {
@@ -342,7 +457,9 @@ function grid(
       const wide = (within.w - gap * (across - 1)) / across;
       if (across > 1 && wide < LEAST) break;
       const tall = Math.max(wide, 1) / cell;
-      const cost = Math.abs(tried * tall + gap * (tried - 1) - within.h);
+      let feet = 0;
+      for (let row = 0; row < tried - 1; row++) feet += foot(row, tried, cell * tall, tall);
+      const cost = Math.abs(tried * tall + gap * (tried - 1) + feet - within.h);
       if (cost < best) {
         best = cost;
         count = tried;
@@ -357,10 +474,11 @@ function grid(
   const out: LayoutBox[] = [];
   const least = Math.floor(n / count);
   const longer = n - least * count;
+  let past = 0;
   for (let row = 0, i = 0; row < count; row++) {
     const cells = least + (row < longer ? 1 : 0);
     const share = (fill - gap * (cells - 1)) / cells;
-    const middle = row * (high + gap) + high / 2;
+    const middle = row * (high + gap) + high / 2 + past;
     for (let k = 0; k < cells; k++, i++) {
       const ratio = ratios[i] as number;
       const w = Math.min(wide, ratio * high);
@@ -368,6 +486,7 @@ function grid(
       const h = w / ratio;
       out.push(box(center - w / 2, middle - h / 2, center + w / 2, middle + h / 2));
     }
+    past += foot(row, count, wide, high);
   }
   return out;
 }
@@ -513,10 +632,15 @@ export function placeAgain(
     const boxes = layoutBoxes(layout, things, gap, inside);
     const { x, y } = boundsOf(boxes) as LayoutBox;
     const pictures = moved(boxes, { x: corner.x - (frame ? 0 : x), y: corner.y - y });
-    return [...pictures, ...strip(colors, pictures, gap, frame)];
+    return [...pictures, ...strip(colors, withCaptions(things, pictures), gap, frame)];
   };
+  /** What such boxes take with the captions under them. */
+  const whole = (boxes: LayoutBox[]): LayoutBox[] => [
+    ...withCaptions(things, boxes.slice(0, n)),
+    ...boxes.slice(n),
+  ];
   const done = (boxes: LayoutBox[]): Placed => ({
-    ...(frame ? inFrame(boxes, frame, gap) : {}),
+    ...(frame ? inFrame(whole(boxes), frame, gap) : {}),
     boxes: boxes.slice(0, n),
     ...(colors.length > 0 ? { strip: boxes.slice(n) } : {}),
   });
@@ -528,13 +652,13 @@ export function placeAgain(
   // Laid out already: it changes nothing. Beside something that stays it may be narrower than it
   // would be, and then ends a gap before it; a grid ends there with its cells, not its pictures.
   const all = [...now, ...colors];
-  if (!all.some((b) => covers(b, stays))) {
+  if (!whole(all).some((b) => covers(b, stays))) {
     const longest = Math.max(LONG[0], ...things.map(({ ratio }) => Math.max(ratio, 1 / ratio)));
     const near = (ALIKE * Math.min(longest, LONG[1])) / LONG[0];
     if (alike(wide, all, near)) return done(all);
     // In a frame, whether few things fill its width can hang on how they were rounded: rows are
     // whole pixels long, which is worth a few hundredths of the area of a low one.
-    const less = things.map(({ ratio, area }) => ({ ratio, area: area * 0.9 }));
+    const less = things.map((thing) => ({ ...thing, area: thing.area * 0.9 }));
     if (frame && !fills(less, gap, frame.w - gap * 2) && alike(laid(), all, near)) return done(all);
     const most = layout === "grid" ? bounds.w / NARROWEST : bounds.w + near;
     for (const w of widths) {
@@ -542,7 +666,7 @@ export function placeAgain(
       if (alike(laid({ w, h: bounds.h }), all, near)) return done(all);
     }
   }
-  const block = boundsOf(wide) as LayoutBox;
+  const block = boundsOf(whole(wide)) as LayoutBox;
   if (!covers(block, clear)) return done(wide);
 
   // The height that keeps the area the pictures take, with the gaps between them.
@@ -557,7 +681,7 @@ export function placeAgain(
     const boxes = laid({ w, h });
     // Too narrow for the smallest a picture may be, with the gaps: it does not end where it should.
     if ((boundsOf(boxes.slice(0, n)) as LayoutBox).w > w + SLIGHT) continue;
-    if (!covers(boundsOf(boxes) as LayoutBox, clear)) return done(boxes);
+    if (!covers(boundsOf(whole(boxes)) as LayoutBox, clear)) return done(boxes);
   }
   const to = clearCorner(block, clear, gap, frame !== undefined);
   return done(moved(wide, { x: to.x - block.x, y: to.y - block.y }));

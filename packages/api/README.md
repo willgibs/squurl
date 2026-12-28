@@ -1396,6 +1396,11 @@ give, to the hundredth. In every layout each picture is whole, in order, no side
 - `grid`: equal cells, the shape of the middle picture, each picture in the middle of its own. When
   the things do not divide evenly the last rows hold one fewer, spread over the same width.
 
+What a picture is for has its room under it: a row begins below the longest of the captions before it,
+in `columns` each thing below its neighbor's. How high a caption comes out is reckoned from how long it
+is (`src/board-take.ts`), never measured. It counts wherever a thing's box does here, in what a block
+keeps clear of and in how high a frame has to be, and it is no part of the box itself.
+
 On the board itself a layout keeps the area its things take and comes out about 1.6 times as wide as
 high; in a frame it fills the frame's width, a gap from each edge, and the frame grows down when it
 must (never up or narrower). Few things that would have to double their area to do that keep their
@@ -1476,7 +1481,8 @@ which is of the same order but not the same size.
 **A board's picture.** `boards.picture` draws a board as a PNG, as the board looks at rest: no
 controls, no selection, no labels of the app's own, and an item in the Trash like any other. The
 whole board has some room around it. With `frameId` the picture is that frame alone, as a page: edge
-to edge, without its title, and what reaches out of it is cut. `background` is the board's ground (a
+to edge, without its title, and what reaches out of it is cut; it is longer than the frame where a
+caption of one of its pictures ends below it. `background` is the board's ground (a
 frame's surface) in light or dark, and plain ink follows it; `none` has the light inks and nothing
 behind them. No side is longer than `maxSide` or `BOARD_PICTURE_MAX_SIDE` (8,192), and `scale` says
 what was used. An empty board is CONFLICT `board_empty`; an empty frame is an empty page.
@@ -1493,7 +1499,7 @@ service that syncs the library's folder copies it like any other file there.
 
 **A board's PDF.** `boards.pdf` draws a board to be handed to someone (contract 1.1.0): a page for each
 frame with something in it, in the order Present shows them and holding what it shows there. A page
-has its frame's shape, a point for each of the board's px; one longer than 14,400 is drawn smaller. A
+has its frame's shape (longer by a caption that ends below it), a point for each of the board's px; one longer than 14,400 is drawn smaller. A
 board without such frames is one page with everything on it. What lies outside every frame is on no
 page. Items in the Trash and hidden ones are shown like any other, as in the picture. Words are text,
 in `background` light or dark. `pages` says how many there are, `bytes` how large the file is.
