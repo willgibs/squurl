@@ -83,6 +83,46 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* CutName: the way to a deep folder gives room before the folder's own name does. */
+.sq-cut-name {
+  display: flex;
+  min-width: 0;
+}
+.sq-cut-name > span,
+.sq-cut-name-way > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+/* One line high. Its words stand on that line as long as about four letters of them fit; else they
+   wrap to a second one, which is out of sight, and leave the first to the "…" before them. */
+.sq-cut-name > .sq-cut-name-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: 1lh;
+}
+.sq-cut-name-way::before {
+  content: "…";
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the one above is for a WebKit without this form */
+  content: "…" / "";
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.sq-cut-name-way > span {
+  flex: 1000000 1 3.1em;
+  max-width: max-content;
+}
+/* `--sq-cut-left` is what the "…" leaves empty before it (CutName.tsx). */
+.sq-cut-name > .sq-cut-name-own {
+  position: relative;
+  left: calc(-1 * var(--sq-cut-left, 0px));
+  flex-shrink: 0;
+  max-width: calc(100% - 1.1em);
+}
 .sq-collection-parent {
   flex: 0 10 auto;
   min-width: 48px;

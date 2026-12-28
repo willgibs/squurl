@@ -7,9 +7,19 @@ import { cleanUntrustedText } from "@squurl/ui";
 /** The contract's limit on a name, in code points (`CollectionName`). */
 export const NAME_MAX = 200;
 
-/** A name for a heading, a menu row, a toast or an accessible label (cut to 40 characters). */
+/** What a name for a heading, a menu row, a toast or an accessible label is cut to. */
+const SHORT = 40;
+
+/**
+ * A name cut to 40 characters. Of a deep folder's way ("Logos / Old / 2019") its last name stays, by
+ * which it differs from those beside it.
+ */
 export function displayName(c: Pick<Collection, "name">): string {
-  return cleanUntrustedText(c.name) || "Untitled";
+  const whole = cleanUntrustedText(c.name, NAME_MAX);
+  const at = whole.lastIndexOf(" / ");
+  if (at < 0 || whole.length <= SHORT) return cleanUntrustedText(whole, SHORT) || "Untitled";
+  const last = cleanUntrustedText(whole.slice(at + 3), SHORT - 12);
+  return `${cleanUntrustedText(whole.slice(0, at), SHORT - 3 - last.length)} / ${last}`;
 }
 
 /** The whole name where the layout cuts it (a card or a rail row ellipsizes with CSS). */

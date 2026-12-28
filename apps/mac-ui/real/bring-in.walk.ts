@@ -92,7 +92,9 @@ test("a folder and an Eagle library come in as they were counted, and one Undo e
   makeGivenFolders(given);
   const eagle = await drop(squurl, join(given, "Work.library"));
   await expect(eagle).toContainText("Work");
+  // Four pictures, and the five collections of its own that are looked for below.
   expect(numbers(await eagle.textContent())[0]).toBe(4);
+  await expect(eagle).toContainText("5 collections");
   await eagle.getByRole("checkbox").click();
   await ours(eagle, "button", "bringIn").click();
   await shows(squurl, 8);

@@ -13,9 +13,9 @@ import {
   useState,
 } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
+import { CutName } from "../collections/CutName.tsx";
 import { displayName, fullName, typedName } from "../collections/names.ts";
 import { focusIsFree } from "../shell/focus.ts";
-import { marked } from "../shell/marked.tsx";
 import { type PickOption, usePickList } from "../shell/PickList.tsx";
 import { PickListBox } from "../shell/PickListBox.tsx";
 import { railOrder } from "../shell/Rail.tsx";
@@ -116,7 +116,9 @@ function Actions({
       onClick={(e) => e.detail <= 1 && session.add(offer.id)}
     >
       <CollectionPicture id={offer.id} />
-      <span className="sq-sort-offer-name">{fullName(offer)}</span>
+      <span className="sq-sort-offer-name">
+        <CutName name={fullName(offer)} />
+      </span>
       {RETURN}
     </Button>
   ) : null;
@@ -258,7 +260,7 @@ function FindField({
     key: c.id,
     ...(group ? { group } : {}),
     lead: <CollectionPicture id={c.id} />,
-    label: marked(fullName(c), text),
+    label: <CutName name={fullName(c)} typed={text} />,
     name: displayName(c),
     ...(current.collections.includes(c.id)
       ? { selected: true, trail: <Icon icon={Check} size={14} /> }

@@ -35,6 +35,7 @@ import type { MediaOf } from "../shell/media.ts";
 import { collectionDot, plural } from "../shell/messages.ts";
 import { pageTile, pageWidthAt, WORDS_MEDIUM } from "../shell/pageTile.tsx";
 import { CARD_WIDTH } from "../shell/views.ts";
+import { CutName } from "./CutName.tsx";
 import { NameField } from "./NameField.tsx";
 import { displayName, fullName } from "./names.ts";
 import { colorName } from "./palette.ts";
@@ -168,7 +169,9 @@ function ShelfImpl(p: ShelfProps): ReactElement {
             ) : null}
             {parent ? <span className="sq-collection-parent">{displayName(parent)}</span> : null}
             {parent ? <span className="sq-collection-slash">/</span> : null}
-            <span className="sq-collection-title">{name}</span>
+            <span className="sq-collection-title">
+              <CutName name={name} />
+            </span>
             {p.mark ? (
               // An agent app changed it: the dot of its row in the sidebar.
               <span

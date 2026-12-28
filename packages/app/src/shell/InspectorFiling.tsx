@@ -8,7 +8,8 @@ import { AgentMark, Icon, Tag } from "@squurl/ui";
 import { Plus } from "lucide-react";
 import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
-import { displayName } from "../collections/names.ts";
+import { CutName } from "../collections/CutName.tsx";
+import { displayName, fullName } from "../collections/names.ts";
 import { PointedAsking } from "../pointed/PointedList.tsx";
 import type { usePointedOn } from "../pointed/state.ts";
 import { onResize } from "../resize.ts";
@@ -147,7 +148,9 @@ export function InspectorFiling({
                 removeLabel={`Remove from ${displayName(c)}`}
               >
                 <CollectionPicture id={c.id} className="sq-inspector-mark" />
-                <span className="sq-shell-chip-text">{displayName(c)}</span>
+                <span className="sq-shell-chip-text">
+                  <CutName name={fullName(c)} />
+                </span>
               </Tag>
             </li>
           ))}

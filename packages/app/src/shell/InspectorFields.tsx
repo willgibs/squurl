@@ -6,7 +6,8 @@ import { Icon } from "@squurl/ui";
 import { Check, Search, Tag as TagGlyph } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
-import { displayName } from "../collections/names.ts";
+import { CutName } from "../collections/CutName.tsx";
+import { displayName, fullName } from "../collections/names.ts";
 import { tagName } from "./labels.ts";
 import { marked } from "./marked.tsx";
 import { type PickOption, usePickList } from "./PickList.tsx";
@@ -168,14 +169,14 @@ export function CollectionField({
   const list = usePickList();
   const typed = text.trim().toLowerCase();
   const options: PickOption[] = all
-    .filter((c) => !typed || displayName(c).toLowerCase().includes(typed))
+    .filter((c) => !typed || fullName(c).toLowerCase().includes(typed))
     .map((c) => {
       // The item's own are ticked, and choosing one again takes the item out.
       const ticked = item.collectionIds.includes(c.id);
       return {
         key: c.id,
         lead: <CollectionPicture id={c.id} />,
-        label: marked(displayName(c), text),
+        label: <CutName name={fullName(c)} typed={text} />,
         name: displayName(c),
         selected: ticked,
         trail: ticked ? <Icon icon={Check} size={14} /> : undefined,
