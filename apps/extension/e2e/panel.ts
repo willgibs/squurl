@@ -59,7 +59,12 @@ export class Panel {
   }
 
   /** A press on what `expression` finds, given as the source of a function of the panel's page. */
-  async pressOn(expression: string, modifiers = 0): Promise<void> {
+  pressOn = (expression: string, modifiers = 0) =>
+    this.point(expression, ["mouseMoved", "mousePressed", "mouseReleased"], modifiers);
+  /** The pointer goes to what `expression` finds and rests there. */
+  moveTo = (expression: string) => this.point(expression, ["mouseMoved"]);
+
+  private async point(expression: string, types: string[], modifiers = 0): Promise<void> {
     const at = (await this.ask(`(() => {
       const found = (${expression})();
       if (!found) return null;
@@ -68,9 +73,9 @@ export class Panel {
       const frame = found.ownerDocument === document ? { x: 0, y: 0 } : document.querySelector("iframe").getBoundingClientRect();
       return [frame.x + box.x + box.width / 2, frame.y + box.y + box.height / 2];
     })()`)) as [number, number] | null;
-    if (at === null) throw new Error(`nothing to press: ${expression}`);
+    if (at === null) throw new Error(`nothing to point at: ${expression}`);
     const [x, y] = at;
-    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+    for (const type of types) {
       const button = type === "mouseMoved" ? "none" : "left";
       const clickCount = type === "mouseMoved" ? 0 : 1;
       await this.send("Input.dispatchMouseEvent", { type, x, y, button, clickCount, modifiers });

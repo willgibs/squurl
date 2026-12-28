@@ -395,6 +395,11 @@ wall.addEventListener("click", (event) => {
   goTo(index, false);
   press(index, event.shiftKey);
 });
+/** The tile the keys stand on as the pointer leaves one, or the pointer as the focus does. */
+function stays(left: string, used: boolean): Element | null {
+  if (left === "pointerout") return used ? document.activeElement : null;
+  return used ? null : wall.querySelector(".tile:hover");
+}
 for (const [name, on] of [
   ["pointerover", true],
   ["pointerout", false],
@@ -406,8 +411,9 @@ for (const [name, on] of [
     const other = (event as PointerEvent | FocusEvent).relatedTarget;
     if (tile === undefined || indexOf(other) === tiles.indexOf(tile)) return;
     // The keys' own tile has its name shown only while the keys are used.
-    if (name === "focusin" && !document.body.classList.contains("keys")) return;
-    tellAbout(on ? tile : undefined);
+    const used = document.body.classList.contains("keys");
+    if (name === "focusin" && !used) return;
+    tellAbout(on ? tile : tiles[indexOf(stays(name, used))]);
     play(tile, on);
   });
 }
