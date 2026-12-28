@@ -728,7 +728,7 @@ button.sq-first-days-way:hover {
 }
 .sq-shell-head-past {
   position: relative;
-  top: var(--sq-head-past, 2lh);
+  top: 2lh;
 }
 .sq-shell-head-parent {
   font-weight: var(--sq-weight-regular);

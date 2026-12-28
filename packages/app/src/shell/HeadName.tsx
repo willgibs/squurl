@@ -6,16 +6,20 @@ import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } 
 import { onResize } from "../resize.ts";
 
 const LINES = 3;
-/** Where shell.css has it from: how much further down. */
-const DOWN = "--sq-head-past";
+const PAST = "sq-shell-head-past";
 
 /** Where in the words of `name` its fourth line begins; null when it has none. */
 function fourthLine(name: HTMLElement): number | null {
   if (name.scrollHeight <= name.clientHeight) return null;
-  // What was moved for other words or another width is back in its line while this looks.
-  name.style.setProperty(DOWN, "0px");
+  // A copy without the cut made for other words or another width: words set apart break elsewhere.
+  const whole = name.cloneNode(true) as HTMLElement;
+  for (const past of whole.querySelectorAll(`.${PAST}`)) past.replaceWith(...past.childNodes);
+  whole.querySelector("br")?.remove();
+  whole.normalize();
+  whole.style.cssText = `position: absolute; visibility: hidden; width: ${name.getBoundingClientRect().width}px`;
+  name.after(whole);
   const range = document.createRange();
-  range.setStart(name, 0);
+  range.setStart(whole, 0);
   const isPast = (text: Node, end: number) => {
     range.setEnd(text, end);
     const tops: number[] = [];
@@ -23,7 +27,7 @@ function fourthLine(name: HTMLElement): number | null {
       if (height > 0 && !tops.some((t) => Math.abs(t - top) < height / 2)) tops.push(top);
     return tops.length > LINES;
   };
-  const texts = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(whole, NodeFilter.SHOW_TEXT);
   let before = 0;
   let found: number | null = null;
   for (let text = texts.nextNode(); text && found === null; text = texts.nextNode()) {
@@ -40,7 +44,7 @@ function fourthLine(name: HTMLElement): number | null {
     }
     before += words.length;
   }
-  name.style.removeProperty(DOWN);
+  whole.remove();
   return found;
 }
 
@@ -67,7 +71,9 @@ export function HeadName(p: {
     return (
       <>
         {words.slice(0, seen)}
-        <span className="sq-shell-head-past">{words.slice(seen)}</span>
+        {/* The third line ends here, also where the words apart would break elsewhere (Thai). */}
+        {past !== null && past >= from ? <br aria-hidden /> : null}
+        <span className={PAST}>{words.slice(seen)}</span>
       </>
     );
   };
