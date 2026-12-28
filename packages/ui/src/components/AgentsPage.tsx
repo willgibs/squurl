@@ -460,6 +460,12 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
                 ))}
               </PairedList>
             )}
+            {apps.length > 0 && !agentsPaused ? (
+              <p className="sq-agents-sub sq-agents-say">
+                An app can ask what you have selected or open. Tell your agent: “Make the header
+                like the ones I have selected.”
+              </p>
+            ) : null}
           </Section>
           {revoked.length > 0 ? (
             <Section title="Revoked">
@@ -770,7 +776,7 @@ function Section({
   title: string;
   /** A button at the right of the heading. */
   action?: ReactElement | undefined;
-  children: ReactElement | ReactElement[];
+  children: ReactNode;
 }) {
   const id = useId();
   const heading = (

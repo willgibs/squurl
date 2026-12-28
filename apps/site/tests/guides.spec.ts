@@ -66,10 +66,14 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
   ]);
   await expect(main.locator(".guide-ask span")).toHaveText([
     "Needs Read",
+    "Needs Read",
     "Needs Organize",
     "Needs Organize",
     "Needs Organize",
   ]);
+  await expect(main.locator(".guide-ask").first()).toHaveText(
+    "“Make the header like the ones I have selected in Squurl.”Needs Read",
+  );
   await expect(main.locator(".guide-ask").last()).toHaveText(
     "“Tag everything in my Inbox that has hand-drawn lettering as lettering.”Needs Organize",
   );
