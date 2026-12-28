@@ -295,6 +295,49 @@ extension CLI {
             : "Read as \(colors.count == 1 ? "a color" : "colors"): \(colors.joined(separator: ", "))."
     }
 
+    // MARK: selected
+
+    /// `view.get`, then `items.get` for the records: `search`'s line per item, in the order the
+    /// window shows them. With nothing selected, the item that is open large. What else there is to
+    /// say stands on stderr. With `--json`, the core's result as it is.
+    func selected(limit: Int) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            let view = try await call("view.get", ["limit": limit])
+            if output.json {
+                printJSON(view)
+                return 0
+            }
+            var ids = view["itemIds"] as? [String] ?? []
+            let total = (view["total"] as? NSNumber)?.intValue ?? 0
+            let open = view["itemId"] as? String
+            if total == 0, let open { ids = [open] }
+            let records = try await records(ids)
+            for id in ids {
+                if let item = records[id] { say(Self.fields(item).joined(separator: "\t")) }
+            }
+            if !output.quiet, let line = Self.selectedLine(view, open: open, total: total) {
+                output.err(line)
+            }
+            return 0
+        }
+    }
+
+    /// What the lines themselves do not say, or nil.
+    static func selectedLine(_ view: [String: Any], open: String?, total: Int) -> String? {
+        if view["window"] as? Bool != true { return "Squurl has no window open." }
+        if total == 0 {
+            return open == nil ? "Nothing is selected." : "Nothing is selected; this item is open."
+        }
+        let nodes = (view["nodes"] as? [Any])?.count
+        if let nodes {
+            return "\(total) \(total == 1 ? "thing is" : "things are") selected on a board"
+                + (nodes < total ? "; these are the items of the first \(nodes)." : ".")
+        }
+        let shown = (view["itemIds"] as? [Any])?.count ?? 0
+        return shown < total ? "\(total) items are selected; these are the first \(shown)." : nil
+    }
+
     // MARK: colors
 
     /// `library.colors`: one line per color, the most common first, `#1f6feb<TAB>128`. An

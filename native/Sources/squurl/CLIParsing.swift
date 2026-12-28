@@ -225,6 +225,24 @@ struct Similar: AsyncParsableCommand {
     }
 }
 
+struct Selected: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract:
+            "Print what is selected in Squurl’s window: one line per item, with its id, kind and title."
+    )
+
+    @Option(name: .long, help: "At most this many items (1 to 500). Default 100.")
+    var limit = 100
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        guard (1...500).contains(limit) else { throw ValidationError("--limit must be 1 to 500") }
+    }
+
+    func run() async throws { throw ExitCode(await global.cli().selected(limit: limit)) }
+}
+
 struct Show: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Print items as key: value lines, with the path of the file when there is one.")
