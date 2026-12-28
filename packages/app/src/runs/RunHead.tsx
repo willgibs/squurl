@@ -13,6 +13,7 @@ import {
 import { TAKE_APART } from "../collections/itemMenuRows.ts";
 import type { GridHandle } from "../grid/index.ts";
 import { onResize } from "../resize.ts";
+import { HeadName } from "../shell/HeadName.tsx";
 import { useGridScroll } from "../shell/headScroll.ts";
 import { onlyFirstReturn } from "../shell/keys.ts";
 import { cleanName } from "../shell/labels.ts";
@@ -53,15 +54,18 @@ export function RunHead(p: {
   };
   return (
     <header ref={head} className="sq-shell-head" data-run="">
-      <h1 className="sq-shell-head-name">
-        <span className="sq-shell-head-parent">
-          <button type="button" className="sq-unbutton" tabIndex={0} onClick={thenGrid(p.onBack)}>
-            Inbox
-          </button>
-          {" / "}
-        </span>
+      <HeadName
+        up={{
+          name: "Inbox",
+          way: (words) => (
+            <button type="button" className="sq-unbutton" tabIndex={0} onClick={thenGrid(p.onBack)}>
+              {words}
+            </button>
+          ),
+        }}
+      >
         {cleanName(run.app) || "Screenshots"}
-      </h1>
+      </HeadName>
       <div className="sq-shell-head-facts">
         <span>{facts.join(" · ")}</span>
         <Button

@@ -19,6 +19,7 @@ import {
 import { onResize } from "../resize.ts";
 import { undoRefused } from "./agentDid.ts";
 import { useActivity } from "./agentStores.ts";
+import { HeadName } from "./HeadName.tsx";
 import { useGridScroll } from "./headScroll.ts";
 import { onlyFirstReturn } from "./keys.ts";
 import { agentName } from "./messages.ts";
@@ -111,15 +112,23 @@ export function ActivityHead(p: ActivityHeadProps): ReactElement {
   ];
   return (
     <header ref={head} className="sq-shell-head">
-      <h1 className="sq-shell-head-name">
-        <span className="sq-shell-head-parent">
-          <button type="button" className="sq-unbutton" tabIndex={0} onClick={() => onBack(c.row)}>
-            Activity
-          </button>
-          {" / "}
-        </span>
+      <HeadName
+        up={{
+          name: "Activity",
+          way: (words) => (
+            <button
+              type="button"
+              className="sq-unbutton"
+              tabIndex={0}
+              onClick={() => onBack(c.row)}
+            >
+              {words}
+            </button>
+          ),
+        }}
+      >
         {c.words}
-      </h1>
+      </HeadName>
       <div className="sq-shell-head-facts">
         <span>{facts.join(" · ")}</span>
         {undone ? (

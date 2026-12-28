@@ -142,8 +142,14 @@ export async function lacks(page: Page, known: Set<string>): Promise<Lacks> {
         for (let up = lit.p.parentElement; up && up !== document.body; up = up.parentElement) {
           const s = getComputedStyle(up);
           if (s.position === "fixed") break;
-          if (!/hidden|clip|auto|scroll/.test(`${s.overflowX} ${s.overflowY}`)) continue;
-          const u = up.getBoundingClientRect();
+          const inset = /^inset\(([-\d.px ]+)\)$/.exec(s.clipPath)?.[1];
+          if (!inset && !/hidden|clip|auto|scroll/.test(`${s.overflowX} ${s.overflowY}`)) continue;
+          const box = up.getBoundingClientRect();
+          // One to four lengths, as a margin has them; below zero they are room outside its box.
+          const [t = 0, e = t, b = t, l = e] = (inset ?? "").split(" ").map(Number.parseFloat);
+          const u = inset
+            ? { top: box.top + t, right: box.right - e, bottom: box.bottom - b, left: box.left + l }
+            : box;
           const seen = r.right > u.left && r.left < u.right && r.bottom > u.top && r.top < u.bottom;
           const cut = [r.left - u.left, u.right - r.right, r.top - u.top, u.bottom - r.bottom];
           // Scrolled half out of view it is cut with its control.

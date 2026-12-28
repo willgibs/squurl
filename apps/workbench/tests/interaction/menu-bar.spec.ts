@@ -38,6 +38,15 @@ async function open(page: Page) {
   await expect.poll(() => item(page, "library.add")).toBe("Add…:true");
 }
 
+test("File > Open opens the card chosen last, as Return on it does", async ({ page }) => {
+  await open(page);
+  expect(await item(page, "item.openFocused")).toBe("Open:false");
+  await cards(page).nth(1).click();
+  await expect.poll(() => item(page, "item.openFocused")).toBe("Open:true");
+  await choose(page, "item.openFocused");
+  await expect(page.locator(".sq-morph")).toBeVisible();
+});
+
 test("every page item is described once the page has loaded, enabled exactly when it can run", async ({
   page,
 }) => {

@@ -14,6 +14,7 @@ import {
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
+import { HeadName } from "./HeadName.tsx";
 import { useGridScroll } from "./headScroll.ts";
 import { plural } from "./messages.ts";
 import { itemsShown } from "./partWords.ts";
@@ -65,25 +66,28 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
   const shown = all ? inside : inside.slice(0, INSIDE_FIRST);
   return (
     <header ref={head} className="sq-shell-head" data-shelf={c.id}>
-      <h1 className="sq-shell-head-name">
-        {parent ? (
-          // The way up, and where a collection inside another is, as its shelf says it.
-          <span className="sq-shell-head-parent">
-            <a
-              href={`#${collectionView(parent.id)}`}
-              draggable={false}
-              onClick={(e) => {
-                e.preventDefault();
-                p.onOpen(parent);
-              }}
-            >
-              {displayName(parent)}
-            </a>
-            {" / "}
-          </span>
-        ) : null}
+      <HeadName
+        up={
+          // Where a collection inside another is, as its shelf says it.
+          parent && {
+            name: displayName(parent),
+            way: (words) => (
+              <a
+                href={`#${collectionView(parent.id)}`}
+                draggable={false}
+                onClick={(e) => {
+                  e.preventDefault();
+                  p.onOpen(parent);
+                }}
+              >
+                {words}
+              </a>
+            ),
+          }
+        }
+      >
         {fullName(c)}
-      </h1>
+      </HeadName>
       <div className="sq-shell-head-facts">
         {/* An empty collection's page says so in its middle; "0 items" would say it twice. */}
         {c.itemCount > 0 || p.narrowed ? <span>{facts}</span> : null}
