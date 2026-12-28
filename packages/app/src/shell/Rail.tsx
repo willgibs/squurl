@@ -39,7 +39,7 @@ import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
 import { SearchMark } from "../searches/SearchMark.tsx";
-import { collectionDot, plural } from "./messages.ts";
+import { collectionDot, plural, SAVES_HERE } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
@@ -75,6 +75,8 @@ export interface RailProps {
   /** Rediscover, which lies over the views: its row, whether it is open, and what opens it. */
   rediscover: { row: boolean; on: boolean; open(): void };
   collections: readonly Collection[];
+  /** The one that new items go to, which has a sign. */
+  savesTo: CollectionID | null;
   inboxCount: number | null;
   /** Hidden stands at the foot: something is hidden, or saves are being dragged. */
   hiddenBin: boolean;
@@ -348,19 +350,28 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                 {railOrder(props.collections).map((c, i) => {
                   const id = collectionView(c.id);
                   const mark = props.marks?.get(c.id);
-                  const name = mark ? (
-                    <>
-                      <span className="sq-shell-rail-name">{fullName(c)}</span>
-                      <span
-                        className="sq-shell-rail-dot"
-                        role="img"
-                        aria-label={collectionDot(mark.clientName, mark.working)}
-                        data-working={mark.working ? "" : undefined}
-                      />
-                    </>
-                  ) : (
-                    fullName(c)
-                  );
+                  const saves = props.savesTo === c.id && !sort;
+                  const name =
+                    mark || saves ? (
+                      <>
+                        <span className="sq-shell-rail-name">{fullName(c)}</span>
+                        {saves ? (
+                          <span className="sq-shell-rail-saves" role="img" aria-label={SAVES_HERE}>
+                            <Icon icon={Inbox} size={14} />
+                          </span>
+                        ) : null}
+                        {mark ? (
+                          <span
+                            className="sq-shell-rail-dot"
+                            role="img"
+                            aria-label={collectionDot(mark.clientName, mark.working)}
+                            data-working={mark.working ? "" : undefined}
+                          />
+                        ) : null}
+                      </>
+                    ) : (
+                      fullName(c)
+                    );
                   const icon = <CollectionPicture id={c.id} />;
                   if (sort) {
                     const inIt = sort.has.includes(c.id);

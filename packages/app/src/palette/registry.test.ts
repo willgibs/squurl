@@ -164,6 +164,7 @@ describe("windowCommands", () => {
       newCollection: vi.fn(),
       newBoard: vi.fn(),
       search: { can: () => true, changed: false, keep: vi.fn(), keepAsNew: vi.fn() },
+      saveHere: { can: () => false, on: () => false, run: () => undefined },
       selected: () => 2,
       inTrash: () => false,
       clearSelection: vi.fn(),

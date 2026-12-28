@@ -34,6 +34,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | Keep as Picture | Everything, as it stands there, as one picture to save, copy, share or drag out | export, screenshot, poster |
 | Inbox | Items in no collection | unsorted (except as a scope's value) |
 | collection | A named group; one can hold others | folder, board |
+| Save New Items Here | On a collection: what is saved without saying where goes there until told otherwise. "New items go to Trade Show" says it, and its end is Stop | default, target, destination, current or active collection |
 | board | A canvas where items, words and colors are arranged | canvas, moodboard, space |
 | thing | What stands on a board: an item, words, a color, an arrow or a frame | object, element; node is the API's word |
 | frame | On a board, a named area. In a video, one of its pictures: "Frame 31 of 48", "Keep Frame" | artboard, section; still (a video's picture on its card, never said) |

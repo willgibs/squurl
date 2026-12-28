@@ -114,7 +114,7 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
         </h1>
         <p className="sq-agents-lede">
           Save images, links and pages from your browser with the Squurl extension. They arrive in
-          your Inbox.
+          your library.
         </p>
       </header>
       {(props.notices ?? []).map((n) => (

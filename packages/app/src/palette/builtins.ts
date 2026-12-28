@@ -12,6 +12,7 @@ import {
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
+  Inbox,
   LayoutDashboard,
   ListFilter,
   PanelRight,
@@ -54,6 +55,8 @@ export interface WindowCommandActions {
   search: { can(): boolean; changed: boolean; keep(): void; keepAsNew(): void };
   /** Saves the collection that is open as one file; absent where the host writes none. */
   saveCollection?: { can(): boolean; run(): void } | undefined;
+  /** New items go to the collection that shows, or in the Inbox to it again. */
+  saveHere: { can(): boolean; on(): boolean; run(): void };
   /** How many saves are selected, and whether the Trash is shown (where ⌫ trashes nothing). */
   selected(): number;
   inTrash(): boolean;
@@ -135,6 +138,15 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       available: () => a.search.can() && a.search.changed,
       run: a.search.keepAsNew,
       order: 90.8,
+    },
+    {
+      id: "collection.saveHere",
+      label: a.saveHere.on() ? "Stop Saving New Items Here" : "Save New Items Here",
+      keywords: ["current", "project", "inbox", "default", "add", "collect"],
+      icon: Inbox,
+      available: () => a.inLibrary() && a.saveHere.can(),
+      run: a.saveHere.run,
+      order: 90.85,
     },
     {
       id: "collection.saveFile",

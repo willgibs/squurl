@@ -9,7 +9,9 @@ import type {
   ApiError,
   BatchID,
   CollectionID,
+  CollectionRef,
   ItemID,
+  ItemsAddResult,
   UndoTarget,
 } from "@squurl/api/types";
 import { type CoreClient, newBatchId } from "@squurl/core-client";
@@ -43,8 +45,10 @@ export interface AddReport {
   activityIds: ActivityID[];
   /** What takes the whole add back in one call; absent when nothing was written. */
   undo?: UndoTarget;
-  /** Duplicates put into the collection afterwards (`collections.addItems`); 0 without one. */
+  /** Duplicates that are in the collection now; absent without one. */
   filed?: number;
+  /** The collection that everything went to: the one that was named, or that takes new items. */
+  into?: CollectionRef;
 }
 
 /** An address to save, with the name a drag gave it. */
@@ -171,6 +175,7 @@ export async function addPaths(
       }));
       const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
       if (res.activityId) report.activityIds.push(res.activityId);
+      placed(report, res);
       for (const o of res.outcomes) {
         const given = group[o.index];
         const name = baseName(given?.path ?? "");
@@ -209,6 +214,7 @@ export async function addFiles(
       const inputs = sent.map((b) => b.input);
       const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
       if (res.activityId) report.activityIds.push(res.activityId);
+      placed(report, res);
       for (const o of res.outcomes) {
         const given = sent[o.index];
         const name = given?.file.name ?? "";
@@ -285,6 +291,7 @@ export async function addLinks(
       }));
       const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
       if (res.activityId) report.activityIds.push(res.activityId);
+      placed(report, res);
       for (const o of res.outcomes) {
         const [at, link] = group[o.index] ?? [];
         const n = name(link);
@@ -301,6 +308,16 @@ export async function addLinks(
     }
   }
   return finish(client, report, batchId, options.collectionId);
+}
+
+/** Notes where an add put things: without a collection of its own, the core says which took them. */
+function placed(report: AddReport, { collection, outcomes }: ItemsAddResult): void {
+  if (!collection) return;
+  report.into = collection;
+  report.filed ??= 0;
+  for (const o of outcomes)
+    if (o.status === "duplicate" && (o.filed || o.collectionIds?.includes(collection.id)))
+      report.filed++;
 }
 
 const into = (o: AddOptions) => (o.collectionId ? { collectionId: o.collectionId } : {});

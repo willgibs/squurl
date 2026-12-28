@@ -164,6 +164,16 @@ const seenCounts: Check<Record<string, number> | null> = (v) => {
     : undefined;
 };
 
+interface Named {
+  id: string;
+  name: string;
+}
+const named: Check<Named | null> = (v) => {
+  if (v === null) return null;
+  if (!isRecord(v) || id(v.id) === undefined || typeof v.name !== "string") return undefined;
+  return { id: v.id as string, name: v.name };
+};
+
 const itemIds: Check<ItemID[]> = (v) =>
   Array.isArray(v) && v.every((i) => id(i) !== undefined) ? (v as ItemID[]) : undefined;
 
@@ -294,6 +304,8 @@ export const PREFERENCES = {
    * Squurl was closed is said once; null before the first look. Per library: `perLibrary`.
    */
   arrivalsSeen: entry<Record<string, number> | null>("inbox.arrivalsSeen", seenCounts, null),
+  /** The collection that new items go to, as it was last seen: `perLibrary`. */
+  savesTo: entry<Named | null>("saves.to", named, null),
   /**
    * Rediscover's set for the day, how far the person has come in it, and what they met lately. A
    * part that cannot be read is dropped and the rest kept. Per library: `perLibrary`.

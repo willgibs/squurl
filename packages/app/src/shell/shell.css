@@ -762,6 +762,34 @@ button.sq-first-days-way:hover {
 .sq-shell-head-facts > .sq-button {
   pointer-events: auto;
 }
+/* Where new items go, in a collection's head and in the Inbox's line: said as quietly as the count. */
+.sq-saves {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 20px;
+}
+.sq-saves > .sq-icon {
+  flex-shrink: 0;
+}
+.sq-saves-words {
+  flex-shrink: 0;
+  margin-right: -2px;
+}
+.sq-saves-to {
+  flex-shrink: 1;
+  color: var(--sq-text-primary);
+  font-weight: var(--sq-weight-medium);
+}
+.sq-saves .sq-saves-stop {
+  flex-shrink: 0;
+  margin-left: 6px;
+  color: var(--sq-text-secondary);
+}
+.sq-saves .sq-saves-stop:hover {
+  color: var(--sq-text-primary);
+}
 /* The collections inside follow the count on its line, and wrap as words do. */
 .sq-shell-head-inside {
   display: contents;
@@ -885,20 +913,25 @@ button.sq-first-days-way:hover {
 
 /* Round 12, board 1, w7 and w8: a collection an agent app changed. The name gives way, the dot
    stays at the row's end: Ember while the app works (§11), neutral until the collection is opened. */
-.sq-shell-rail .sq-rail-label:has(> .sq-shell-rail-dot) {
+.sq-shell-rail .sq-rail-label:has(> .sq-shell-rail-name) {
   display: flex;
   flex: 1;
   align-items: center;
   gap: var(--sq-space-2);
 }
 .sq-shell-rail-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sq-shell-rail-saves {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--sq-text-secondary);
+}
 .sq-shell-rail-dot {
   flex-shrink: 0;
-  margin-left: auto;
   width: 6px;
   height: 6px;
   border-radius: 3px;

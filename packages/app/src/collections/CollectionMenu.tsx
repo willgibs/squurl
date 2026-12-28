@@ -30,6 +30,8 @@ export function CollectionMenu({
   count,
   finalFocus,
   onOpen,
+  saves,
+  onSaves,
   onRename,
   onColor,
   onResetCover,
@@ -47,8 +49,14 @@ export function CollectionMenu({
   index: number;
   count: number;
   finalFocus(how: unknown, movedOn: boolean): HTMLElement | null;
-  onOpen(): void;
-  onRename(): void;
+  /** Absent on its own page. */
+  onOpen: (() => void) | undefined;
+  /** New items go to it. */
+  saves: boolean;
+  /** Turns that on, or off again. */
+  onSaves(): void;
+  /** Absent where there is no row to write the name in. */
+  onRename: (() => void) | undefined;
   onColor(): void;
   onResetCover(): void;
   /** A board of everything in it; absent for an empty one. */
@@ -75,10 +83,16 @@ export function CollectionMenu({
       label={`Actions for ${displayName(c)}`}
       finalFocus={finalFocus}
     >
-      <MenuItem onClick={onOpen}>Open</MenuItem>
-      <MenuItem {...key("F2")} takesFocus onClick={onRename}>
-        Rename
+      {onOpen ? <MenuItem onClick={onOpen}>Open</MenuItem> : null}
+      <MenuItem end={tick(saves)} checked={saves} checkbox onClick={onSaves}>
+        Save New Items Here
       </MenuItem>
+      {onOpen || onRename ? <MenuSeparator /> : null}
+      {onRename ? (
+        <MenuItem {...key("F2")} takesFocus onClick={onRename}>
+          Rename
+        </MenuItem>
+      ) : null}
       <MenuItem takesFocus onClick={onColor}>
         Color…
       </MenuItem>

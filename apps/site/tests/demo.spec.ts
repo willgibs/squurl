@@ -170,3 +170,38 @@ test.describe("in the home page's window", () => {
     expect(toggle?.x).toBeGreaterThan((lights?.x ?? 0) + (lights?.width ?? 0) + 8);
   });
 });
+
+test("a collection told to takes what is pasted, and says so, until it is told to stop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const paste = (url: string) =>
+    page.evaluate((url) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", url);
+      document.body.dispatchEvent(
+        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+      );
+    }, url);
+  const said = (text: string) => page.locator(".sq-toast").filter({ hasText: text });
+  const row = page.getByRole("menuitemcheckbox", { name: "Save New Items Here" });
+  const spirals = rail(page).getByRole("link", { name: /^Spirals/ });
+
+  await spirals.click({ button: "right" });
+  await row.click();
+  await paste("https://example.org/spiral");
+  await expect(said("Added a link to Spirals")).toBeVisible();
+  await rail(page)
+    .getByRole("link", { name: /^Inbox/ })
+    .click();
+  const line = page.locator("main").getByText("New items go to Spirals");
+  await expect(line).toBeVisible();
+
+  await spirals.click({ button: "right" });
+  await expect(row).toBeChecked();
+  await row.click();
+  await expect(line).toHaveCount(0);
+  await paste("https://example.org/inbox");
+  await expect(said("Added a link").filter({ hasNotText: "Spirals" })).toBeVisible();
+});

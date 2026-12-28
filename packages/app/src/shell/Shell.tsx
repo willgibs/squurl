@@ -906,7 +906,9 @@ export function Shell({
     [realHost, real, showOwn, openSave, leaveSort],
   );
   const ownId = samples.session ? undefined : snap?.info?.id;
-  const showArrived = useEvent((ids: readonly ItemID[]) => showOwn("inbox", { select: ids }));
+  const showArrived = useEvent((ids: readonly ItemID[], into: CollectionID | null) =>
+    showOwn(into ? collectionView(into) : "inbox", { select: ids }),
+  );
   const dragOut = useDragOut({
     grid,
     selection,
@@ -1075,8 +1077,11 @@ export function Shell({
     undo,
     notice,
   });
+  const savesTo = collections.find((c) => c.id === snap?.savesTo) ?? null;
+  const endSaves = () => void collectionsPage.saveHere(null);
   const rowMenu = useRowMenu({
     collections,
+    savesTo: savesTo?.id ?? null,
     ctl: collectionsPage,
     searches: snap?.searches ?? NO_SEARCHES,
     kept,
@@ -1323,6 +1328,18 @@ export function Shell({
           !rediscover.on && !everything.open && !sorting && (openCollection?.itemCount ?? 0) > 0,
         run: () => openCollection && setSaving({ id: openCollection.id, shelf: null }),
       },
+      saveHere: {
+        // In the Inbox it is what has them come there again.
+        can: () =>
+          !rediscover.on &&
+          !sorting &&
+          (openCollection !== null || (view === "inbox" && !!savesTo)),
+        on: () => openCollection !== null && openCollection.id === savesTo?.id,
+        run: () =>
+          void collectionsPage.saveHere(
+            openCollection && openCollection.id !== savesTo?.id ? openCollection : null,
+          ),
+      },
       selected: () => chosen,
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
@@ -1381,6 +1398,9 @@ export function Shell({
       },
       "everything.see": { checked: everything.open },
       "search.keep": { on: kept.changed },
+      "collection.saveHere": {
+        checked: openCollection !== null && openCollection.id === savesTo?.id,
+      },
       "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
       "selection.hide": { on: view === "hidden" },
@@ -1595,7 +1615,9 @@ export function Shell({
         collection={openCollection}
         collections={collections}
         kept={kept}
-        onSearchMenu={rowMenu.onPage}
+        onMenu={rowMenu.onPage}
+        savesTo={savesTo}
+        onSavesEnd={endSaves}
         agentLine={openId ? changed.line : null}
         change={changePage}
         problem={problem}
@@ -1621,6 +1643,7 @@ export function Shell({
       ) : (
         <Asked.CollectionsView
           collections={collections}
+          savesTo={savesTo?.id ?? null}
           searches={snap?.searches ?? NO_SEARCHES}
           kept={kept}
           goTo={goToShelf}
@@ -1807,6 +1830,7 @@ export function Shell({
             onView={showRow}
             rediscover={railRediscover}
             collections={collections}
+            savesTo={savesTo?.id ?? null}
             inboxCount={sort.view?.left ?? snap?.inboxCount ?? null}
             sort={sort.rail}
             hiddenBin={
@@ -2130,8 +2154,18 @@ export function Shell({
               ownId={ownId}
               toasts={toasts}
               undo={undo}
+              into={samples.session ? null : savesTo}
               onShow={showArrived}
             />
+            {ownId && snap?.status === "ready" ? (
+              <After.SavesNotice
+                library={store}
+                libraryId={ownId}
+                collections={collections}
+                savesTo={savesTo}
+                toast={toast}
+              />
+            ) : null}
             <After.UpdateNotice
               host={host}
               toasts={toasts}

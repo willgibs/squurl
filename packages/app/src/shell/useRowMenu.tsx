@@ -14,8 +14,8 @@ import { collectionView, searchView, type ViewId } from "./views.ts";
 export interface RowMenus {
   /** Opens the menu of a row in the sidebar. */
   open(of: RailItem, anchor: RailMenuAnchor): void;
-  /** The same menu beside the name of the kept search that shows. */
-  onPage(of: KeptSearch, anchor: RailMenuAnchor): void;
+  /** The same menu beside the name of the kept search or the collection that shows. */
+  onPage(of: KeptSearch | Collection, anchor: RailMenuAnchor): void;
   /** A new board of everything in a collection, or of what a search finds now. */
   newBoard(of: Shelved): void;
   /** The row whose menu is open. */
@@ -28,6 +28,7 @@ export interface RowMenus {
 /** The menus of the sidebar's rows (RowMenu.tsx), and the field that renames one in its place. */
 export function useRowMenu(o: {
   collections: readonly Collection[];
+  savesTo: CollectionID | null;
   ctl: CollectionsController;
   searches: readonly KeptSearch[];
   kept: KeptSearches;
@@ -71,6 +72,7 @@ export function useRowMenu(o: {
         at={at}
         onClose={() => setAt(null)}
         collections={o.collections}
+        savesTo={o.savesTo}
         ctl={ctl}
         searches={o.searches}
         kept={kept}

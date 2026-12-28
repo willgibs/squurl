@@ -280,6 +280,27 @@ describe("the words of a save by hand", () => {
     });
   });
 
+  it("without a place of its own it names the collection that new items go to", () => {
+    const shown = { id: INTERIORS.id, name: "Trade Show" };
+    expect(addedToasts(report({ added: ids(1), into: shown, undo }), null, null)?.title).toBe(
+      "Added 1 item to Trade Show",
+    );
+    const link = report({ added: ids(1), into: shown });
+    expect(addedToasts(null, link, null)?.title).toBe("Added a link to Trade Show");
+    // One that was there and is in the collection now counts with the new ones.
+    const duplicates = [
+      { id: "itm_1" as ItemID, name: "a.png", trashed: false, hidden: false },
+      { id: "itm_2" as ItemID, name: "b.png", trashed: true, hidden: false },
+    ];
+    expect(addedToasts(report({ duplicates, filed: 1, into: shown }), null, null)).toEqual({
+      title: "Added 1 item to Trade Show",
+      description: ["b.png is already in the Trash"],
+    });
+    expect(addedToasts(report({ added: ids(2), into: shown }), null, null, true)?.title).toBe(
+      "Added 2 items to Trade Show in your library",
+    );
+  });
+
   it("into a collection says only the duplicates left in the Trash", () => {
     const files = report({
       duplicates: [

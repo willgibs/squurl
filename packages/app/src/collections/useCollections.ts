@@ -28,6 +28,8 @@ export interface CollectionActs {
   nest(c: Collection, parent: Collection | null): Promise<void>;
   /** Moves `c` to `toIndex` in `shown` (the order on screen). */
   move(c: Collection, shown: readonly Collection[], toIndex: number): Promise<void>;
+  /** Has new saves go to `c`, or to the Inbox again for null. */
+  saveHere(c: Collection | null): Promise<void>;
   /** Deletes `c` and the collections inside it (`all` is the list it is in). */
   remove(c: Collection, all: readonly Collection[]): Promise<void>;
 }
@@ -105,6 +107,7 @@ export function useCollections({
       setCover: ask("setCover"),
       nest: ask("nest"),
       move: ask("move"),
+      saveHere: ask("saveHere"),
       remove: ask("remove"),
     };
   }, [client, store, toast]);

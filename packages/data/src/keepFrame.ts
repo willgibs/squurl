@@ -1,7 +1,7 @@
 // A frame of a video, or of an animated picture, kept as a picture of its own: an `items.add` like
 // any other, with what tells where it is from. All of it is one batch, so one Undo takes it back.
 
-import type { Item, ItemID, UndoTarget } from "@squurl/api/types";
+import type { CollectionRef, Item, ItemID, UndoTarget } from "@squurl/api/types";
 import { type CoreClient, newBatchId } from "@squurl/core-client";
 import { addToCollection } from "./actions.ts";
 import { toBase64 } from "./ingest.ts";
@@ -16,7 +16,7 @@ export interface FramePicture {
 }
 
 export type KeptFrame =
-  | { status: "added"; id: ItemID; undo?: UndoTarget }
+  | { status: "added"; id: ItemID; undo?: UndoTarget; into?: CollectionRef }
   /** The library has this very frame. */
   | { status: "duplicate"; id: ItemID; trashed: boolean; hidden: boolean };
 
@@ -32,7 +32,7 @@ export async function keepFrame(
 ): Promise<KeptFrame> {
   const batchId = newBatchId();
   const [first, ...others] = from.collectionIds;
-  const { outcomes, activityId } = await client.call(
+  const { outcomes, activityId, collection } = await client.call(
     "items.add",
     {
       inputs: [
@@ -55,7 +55,9 @@ export async function keepFrame(
   if (!became) throw new Error("nothing was added");
   if (became.status === "failed") throw new Error(became.error.message);
   const { id } = became;
-  if (became.status === "duplicate")
+  // One that was there and went to the collection that takes new items is kept as a new one is.
+  const isNew = became.status === "added" || became.filed;
+  if (became.status === "duplicate" && !isNew)
     return { status: "duplicate", id, trashed: became.trashed, hidden: became.hidden };
   const back = undoOf(batchId, activityId ? [activityId] : []);
   if (from.hiddenAt !== undefined) {
@@ -69,5 +71,6 @@ export async function keepFrame(
   }
   // Left out of one of them (it was deleted meanwhile), it is kept all the same.
   for (const other of others) await addToCollection(client, other, [id], batchId).catch(() => {});
-  return { status: "added", id, ...back };
+  // The video's own collections go without saying.
+  return { status: "added", id, ...back, ...(collection && !first ? { into: collection } : {}) };
 }

@@ -1,7 +1,7 @@
 // Pictures that came by themselves, from a watched folder or the iPhone: one quiet toast per run
 // (arrivals.ts), with Show. What arrived while Squurl was closed is said once as the library opens,
 // from the counts kept at the last look.
-import type { ItemID } from "@squurl/api/types";
+import type { CollectionID, CollectionRef, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
@@ -16,8 +16,10 @@ export function ArrivalNotices(o: {
   ownId: string | undefined;
   toasts: Toasts;
   undo: UndoLog;
-  /** Show: the Inbox, with these selected (none for what arrived while Squurl was closed). */
-  onShow(ids: readonly ItemID[]): void;
+  /** Where new items go in that library, while it is not the Inbox. */
+  into: CollectionRef | null;
+  /** Show: a collection, or the Inbox, with these selected (none for what arrived while Squurl was closed). */
+  onShow(ids: readonly ItemID[], into: CollectionID | null): void;
 }): null {
   const { real, ownId, toasts, undo } = o;
   // Kept while the samples show in its place: what arrives meanwhile is still said.
@@ -34,6 +36,7 @@ export function ArrivalNotices(o: {
     store(counts);
   });
   const show = useEffectEvent(o.onShow);
+  const place = useEffectEvent(() => o.into ?? undefined);
   const { offering, onOfferGone } = undo;
 
   useEffect(() => {
@@ -73,7 +76,7 @@ export function ArrivalNotices(o: {
         });
         said();
       },
-      open: (ids) => show(ids),
+      open: (ids, into) => show(ids, into),
     });
     const look = async () => {
       const r = await real.call("inbox.folders", {}).catch(() => null);
@@ -82,7 +85,7 @@ export function ArrivalNotices(o: {
       // The look's counts hold every arrival so far, said or not.
       unsaid = {};
       keep(seenCounts(r.folders));
-      if (n) run.closed(n);
+      if (n) run.closed(n, place());
     };
     void look();
     const offs = [

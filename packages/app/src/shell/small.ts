@@ -31,6 +31,7 @@ export { OpenCopyQuestion } from "./OpenCopyQuestion.tsx";
 export { PictureCaption } from "./PictureCaption.tsx";
 export { RowMenu, RowName } from "./RowMenu.tsx";
 export { slideRail } from "./railSlide.ts";
+export { SavesElsewhere } from "./SavesSigns.tsx";
 export { SearchList } from "./SearchList.tsx";
 export { saveMakers } from "./saveMaker.ts";
 export { ShelfFlight } from "./shelfFlight.ts";

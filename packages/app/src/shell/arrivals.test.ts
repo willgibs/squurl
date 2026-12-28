@@ -1,4 +1,4 @@
-import type { ItemID } from "@squurl/api/types";
+import type { CollectionID, ItemID } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import {
   type Arrival,
@@ -31,6 +31,7 @@ function fakeWindow() {
     toasts: new Map<string, { title: string; onShow: () => void; gone: () => void }>(),
     shows: [] as string[],
     opened: [] as (readonly ItemID[])[],
+    places: [] as (CollectionID | null)[],
   };
   const run = createArrivalRun({
     visible: () => w.visible,
@@ -39,7 +40,10 @@ function fakeWindow() {
       w.toasts.set(id, { title, onShow, gone });
       w.shows.push(`${id}: ${title}`);
     },
-    open: (ids) => w.opened.push(ids),
+    open: (ids, into) => {
+      w.opened.push(ids);
+      w.places.push(into);
+    },
   });
   return { w, run };
 }
@@ -54,6 +58,28 @@ describe("the arrival toast's words", () => {
 });
 
 describe("a run of arrivals", () => {
+  it("names the collection they went to, and Show opens it", () => {
+    const { w, run } = fakeWindow();
+    const show = { id: "col_show" as CollectionID, name: "Trade Show" };
+    run.arrived({ ...shots(2), collection: show });
+    expect(w.shows).toEqual(["arrivals-1: 2 pictures arrived in Trade Show from Screenshots"]);
+    w.toasts.get("arrivals-1")?.onShow();
+    expect(w.places).toEqual([show.id]);
+    // Once some went elsewhere as well, no one place is named.
+    run.arrived(phone(1));
+    expect(w.shows.at(-1)).toBe("arrivals-1: 3 pictures arrived");
+    w.toasts.get("arrivals-1")?.onShow();
+    expect(w.places.at(-1)).toBeNull();
+  });
+
+  it("says where they went while Squurl was closed", () => {
+    const { w, run } = fakeWindow();
+    run.closed(40, { id: "col_show" as CollectionID, name: "Trade Show" });
+    expect(w.shows).toEqual([
+      "arrivals-1: 40 pictures arrived in Trade Show while Squurl was closed",
+    ]);
+  });
+
   it("is one toast that counts up, and Show opens the run's items", () => {
     const { w, run } = fakeWindow();
     run.arrived(phone(1, 0));
