@@ -121,4 +121,41 @@ private final class OwnThread: TaskExecutor {
         await core.stop()
         try await core.store.close()
     }
+
+    /// Which app is in front is listened to only while a folder is watched and a library is open.
+    @Test func theFrontAppIsHeardOnlyWhileFoldersAreWatched() async throws {
+        let (folder, core) = try Self.open()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let front = Heard()
+        var host = try Self.host(folder)
+        host.frontApps = front
+        let composition = try await ServiceComposition(core: core, host: host)
+        #expect(front.isOn.withLock { $0 } == false)
+        let drop = folder.appending(path: "Drop", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: drop, withIntermediateDirectories: true)
+        let request = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "id": "1", "command": "inbox.addFolder",
+            "params": ["path": drop.path(percentEncoded: false)],
+        ])
+        _ = await composition.service.handle(request, caller: .app(id: core.store.appClientID))
+        #expect(front.isOn.withLock { $0 })
+        await composition.detach(.diskAway)
+        #expect(front.isOn.withLock { $0 } == false)
+        await composition.attach(core)
+        await composition.attached()
+        #expect(front.isOn.withLock { $0 })
+        await composition.stop()
+        #expect(front.isOn.withLock { $0 } == false)
+        await core.stop()
+    }
+}
+
+/// Whether it is listened to, and nothing else.
+private final class Heard: FrontApps {
+    let isOn = Mutex(false)
+    func start(_ came: @escaping @Sendable (FrontApp?) -> Void) { isOn.withLock { $0 = true } }
+    func stop() { isOn.withLock { $0 = false } }
+    func clocks() -> Clocks { .system }
+    func surroundings(of app: FrontApp) -> Surroundings { Surroundings(windows: [], displays: 1) }
+    func idle() -> TimeInterval { 0 }
 }

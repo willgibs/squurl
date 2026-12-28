@@ -67,6 +67,9 @@ public final class FolderWatcher: Sendable {
         public var download: @Sendable (URL) -> Void = {
             try? FileManager.default.startDownloadingUbiquitousItem(at: $0)
         }
+        /// Tells which app is in front, so that a screenshot carries the name of the app it shows.
+        /// Listened to only while a folder is watched. Nil: no screenshot gets a name.
+        public var frontApps: (any FrontApps)?
 
         public init(stateFile: URL) { self.stateFile = stateFile }
     }
@@ -129,6 +132,7 @@ public final class FolderWatcher: Sendable {
     let log: @Sendable (String) -> Void
     private let state: Mutex<State>
     private let gate = AsyncGate()
+    private let front: FrontAppMemory?
 
     private struct State {
         var folders: [Folder] = []
@@ -162,6 +166,7 @@ public final class FolderWatcher: Sendable {
         self.configuration = configuration
         self.arrived = arrived
         self.log = log
+        front = configuration.frontApps.map(FrontAppMemory.init)
         var initial = State()
         switch Self.load(configuration.stateFile) {
         case .places(var places):
@@ -216,6 +221,8 @@ public final class FolderWatcher: Sendable {
         for events in closing { events.stop() }
         await loop?.value
         await gate.acquire()
+        // After the last pass, and after a `watch` that was under way.
+        front?.listen(false)
         gate.release()
     }
 
@@ -231,8 +238,10 @@ public final class FolderWatcher: Sendable {
     /// and a restored one takes it back, so what appeared in between is added.
     public func watch(_ folders: [Folder]) async {
         await gate.acquire()
-        let newer = state.withLock { s -> Bool in
-            if s.newer { return true }
+        let (newer, stopped) = state.withLock { ($0.newer, $0.stopped) }
+        front?.listen(!folders.isEmpty && !newer && !stopped)
+        state.withLock { s in
+            if s.newer { return }
             let listed = Set(folders.map(\.id))
             for (id, place) in s.places where !listed.contains(id) {
                 s.removed[id] = place
@@ -253,7 +262,6 @@ public final class FolderWatcher: Sendable {
                 }
             }
             s.folders = folders
-            return false
         }
         if !newer { save() }
         gate.release()
@@ -460,7 +468,11 @@ public final class FolderWatcher: Sendable {
                 }
                 inputs.append(.url(API.AddUrlInput(url: url, expect: .link)))
             } else {
-                inputs.append(.file(API.AddFileInput(path: path, capturedAt: Self.created(path))))
+                inputs.append(
+                    .file(
+                        API.AddFileInput(
+                            path: path, sourceTitle: front?.name(of: path),
+                            capturedAt: Self.created(path))))
             }
             sent.append((name, file))
         }

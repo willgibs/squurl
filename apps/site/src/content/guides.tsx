@@ -457,6 +457,11 @@ export function Privacy(): ReactElement {
           deleted too. When you throw a whole library away, its copies go the next time Squurl opens
           a library.
         </p>
+        <p className="doc-p">
+          If Squurl watches the folder your screenshots go to, it notices which app is in front, so
+          that a screenshot carries the name of the app it shows. It remembers the last five minutes
+          and writes down that one name, with the screenshot in your library.
+        </p>
       </Section>
       <Section id="another-disk" title="Keep it on another disk" fragment={<Location />}>
         <p className="doc-p">

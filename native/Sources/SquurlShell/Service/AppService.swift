@@ -146,7 +146,7 @@ public final class AppService: Sendable {
     /// extension start with the first that opens (`attach`).
     public init(
         opened: Result<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
-        lock held: InstanceLock? = nil
+        lock held: InstanceLock? = nil, frontApps: (any FrontApps)? = nil
     ) async throws {
         self.paths = paths
         let library = try? opened.get()
@@ -174,7 +174,7 @@ public final class AppService: Sendable {
         composition = try await ServiceComposition(
             core: library?.core, missing: missing,
             host: ServiceComposition.Host(
-                lock: lock, socket: paths.socket, service: configuration,
+                lock: lock, socket: paths.socket, service: configuration, frontApps: frontApps,
                 interface: { Self.post($0, to: events) }))
         guard library != nil else {
             Self.log.notice("serving the socket with no library open")
@@ -194,10 +194,10 @@ public final class AppService: Sendable {
     /// Starts serving once `library` has opened or not, and serves each that opens after it.
     /// Ends in nil only when the service cannot start (another copy of the app holds the socket):
     /// the app then runs without serving, and the page's `layer: service` commands go to its
-    /// session, which refuses them.
+    /// session, which refuses them. `frontApps` names the apps that screenshots show; nil names none.
     public static func start(
         library: AppLibrary, paths: ServicePaths, developmentExtension: Bool,
-        lock: InstanceLock? = nil
+        lock: InstanceLock? = nil, frontApps: (any FrontApps)? = nil
     ) -> Task<AppService?, Never> {
         Task {
             do {
@@ -211,7 +211,8 @@ public final class AppService: Sendable {
                         }
                     let service = try await AppService(
                         opened: opened, paths: paths,
-                        developmentExtension: developmentExtension, lock: lock)
+                        developmentExtension: developmentExtension, lock: lock,
+                        frontApps: frontApps)
                     service.service.setPlace(library)
                     library.onChange { [events = service.events] in Self.post($0, to: events) }
                     return service

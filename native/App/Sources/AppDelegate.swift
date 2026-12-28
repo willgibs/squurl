@@ -151,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 library: library, paths: paths,
                 developmentExtension: checks?.hasDevelopmentExtension == true
                     || environment[BrowserExtension.developmentEnvironment] == "1",
-                lock: claim?.lock)
+                lock: claim?.lock, frontApps: checks == nil ? SystemFrontApps() : nil)
             self.service = service
             Task {
                 let started = await service.value
