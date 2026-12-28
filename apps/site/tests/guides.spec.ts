@@ -33,6 +33,8 @@ const GUIDES = {
     "Say what each picture is for",
     "Screenshots of one app",
     "One project at a time",
+    "Folders you already have",
+    "Keep a collection out of sight",
     "Who made it",
   ],
   "/privacy": [
