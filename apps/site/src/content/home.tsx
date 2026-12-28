@@ -145,7 +145,11 @@ function Hero(): ReactElement {
 const WAYS = [
   { way: "color", name: "A color", says: "Pick one, and the closest matches come first." },
   { way: "word", name: "A word", says: "In a title, a tag or the picture itself." },
-  { way: "like", name: "Another picture", says: "More Like This finds what looks like it." },
+  {
+    way: "like",
+    name: "Another picture",
+    says: "More Like This finds what looks like it. So does dropping one on the search.",
+  },
 ] as const;
 
 /** The answers' own pictures, set as the script sets them, each under the shortest column. */

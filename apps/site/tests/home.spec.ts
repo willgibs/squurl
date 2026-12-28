@@ -178,6 +178,22 @@ test("a scene leaves every panel as the page was built", async ({ page }) => {
   await expect(page.locator("#said .read").nth(1)).toHaveCSS("opacity", "0");
 });
 
+test("with Reduce Motion the board and what an agent reads of it stand still", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.goto("/");
+  const section = page.locator("#said");
+  const built = await section.evaluate((el) => el.outerHTML);
+  await center(page, "#said");
+  // Longer than the scene stays on its first picture.
+  await page.waitForTimeout(5000);
+  expect(await section.evaluate((el) => el.outerHTML)).toBe(built);
+  await expect(page.locator("#said .read").first()).toHaveCSS("opacity", "1");
+  await context.close();
+});
+
 test("an agent reads what stands under the picture in the middle of the board", async ({
   page,
 }) => {
