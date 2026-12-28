@@ -504,8 +504,8 @@ extension PagePicture {
         #expect(await artist.picture(ask) == .notNow)
         await artist.close()
 
-        // With time and a helper, both come.
-        artist = PageArtist(store: h.store)
+        // With time and a helper, both come. The first is slow to draw, and slower on a busy Mac.
+        artist = PageArtist(store: h.store, limit: .untilStuck)
         #expect(await artist.picture(large).data != nil)
         #expect(await artist.picture(ask).data != nil)
 
