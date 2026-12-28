@@ -1473,6 +1473,11 @@ board without such frames is one page with everything on it. What lies outside e
 page. Items in the Trash and hidden ones are shown like any other, as in the picture. Words are text,
 in `background` light or dark. `pages` says how many there are, `bytes` how large the file is.
 
+With `credits: true` pages follow that list the items on the board's own pages, each once, in the order
+they come there: with their title, their maker (`author`) and the site they are from. An item that
+says neither a maker nor a site is not listed, and without any that does there is no such page. These
+pages count in `pages` and towards the most there can be. Default false.
+
 An empty board is CONFLICT `board_empty`; one with more than `BOARD_PDF_PAGES_MAX` (300) pages is
 CONFLICT `board_too_large`, with `details.pages` and `details.most`. Only clients of kind `app` may
 use it: any other gets SCOPE_DENIED `app_only`, whatever its scopes, and it is not in MCP. The answer

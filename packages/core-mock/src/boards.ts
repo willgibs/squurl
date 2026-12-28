@@ -900,7 +900,17 @@ export const boardHandlers: {
       const within = x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h;
       return !n.frame && (n.frameId ? n.frameId === f.id : within);
     };
-    const pages = Math.max(1, nodes.filter((f) => f.frame && nodes.some(holds(f))).length);
+    const frames = nodes.filter((f) => f.frame && nodes.some(holds(f)));
+    const shown =
+      frames.length === 0 ? nodes : nodes.filter((n) => frames.some((f) => holds(f)(n)));
+    // How long a list the interface makes of them is not known here: one page stands for it.
+    const credited =
+      p.credits === true &&
+      shown.some((n) => {
+        const item = n.itemId ? lib.tables.item.get(n.itemId) : undefined;
+        return Boolean(item?.author || item?.sourceUrl || item?.url);
+      });
+    const pages = Math.max(1, frames.length) + (credited ? 1 : 0);
     if (pages > BOARD_PDF_PAGES_MAX) {
       throw new MockError("CONFLICT", `a PDF has ${BOARD_PDF_PAGES_MAX} pages at most`, {
         reason: "board_too_large",
