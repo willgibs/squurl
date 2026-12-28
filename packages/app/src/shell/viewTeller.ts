@@ -18,7 +18,7 @@ export interface SelectedIn {
   total: number;
   /** The frame a selection is being drawn with, until it is let go. */
   lasso?: unknown;
-  rows: { count: number; rows: readonly (readonly [ItemID, ...unknown[]])[] };
+  rows: { items: number; ids(): readonly ItemID[] };
 }
 
 /** What is in front of the person now, as the shell knows it. */
@@ -55,29 +55,25 @@ function itemsOf({ grid, query }: InFront): ViewSelection | undefined {
   const { selection, rows, total } = grid;
   const count = selection.size(total);
   // More than half of a list that is all here is said as what is not selected.
-  const but = selection.all || (count * 2 > total && rows.count === total);
+  const but = selection.all || (count * 2 > total && rows.items === total);
   if (query && but) {
     const except = selection.all
       ? [...selection.set]
-      : inOrder(rows.rows, (id) => !selection.has(id), total - count);
+      : inOrder(rows.ids(), (id) => !selection.has(id), total - count);
     if (except.length <= VIEW_SELECTED_MAX) {
       const { filter, sort } = query;
       const closest = asksForClosest(filter) ? { closest: true } : {};
       return { kind: "all", query: { filter, sort, ...closest }, except };
     }
   }
-  const ids = inOrder(rows.rows, (id) => selection.has(id), Math.min(count, VIEW_SELECTED_MAX));
+  const ids = inOrder(rows.ids(), (id) => selection.has(id), Math.min(count, VIEW_SELECTED_MAX));
   return ids.length > 0 ? { kind: "items", ids } : undefined;
 }
 
-/** The first `most` ids of the rows that `is` holds for. */
-function inOrder(
-  rows: SelectedIn["rows"]["rows"],
-  is: (id: ItemID) => boolean,
-  most: number,
-): ItemID[] {
+/** The first `most` of the ids that `is` holds for. */
+function inOrder(all: readonly ItemID[], is: (id: ItemID) => boolean, most: number): ItemID[] {
   const ids: ItemID[] = [];
-  for (const [id] of rows) {
+  for (const id of all) {
     if (ids.length >= most) break;
     if (is(id)) ids.push(id);
   }

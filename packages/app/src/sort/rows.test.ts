@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MORE_WIDTH, ROW_GAP, rowsOf } from "./rows.ts";
+import { MORE_WIDTH, ROW_GAP, RUN_GAP, RUN_MORE_WIDTH, rowsOf, runOf } from "./rows.ts";
 
 const long = (row: number[]) => row.reduce((a, b) => a + b, 0) + ROW_GAP * (row.length - 1);
 const lengths = (r: { rows: number[][] }) => r.rows.map((row) => row.length);
@@ -27,5 +27,17 @@ describe("the saves passed over", () => {
   it("show one a row where nothing fits", () => {
     expect(rowsOf([200, 200, 200], 3, 90)).toEqual({ rows: [[200], [200]], more: 1 });
     expect(rowsOf([], 0, 500)).toEqual({ rows: [], more: 0 });
+  });
+});
+
+describe("the pictures of a run", () => {
+  it("lie in one row while they fit, else as many as leave room to say how many more", () => {
+    expect(runOf([60, 60, 60], 3, 60 * 3 + RUN_GAP * 2)).toBe(3);
+    expect(runOf([60, 60, 60], 3, 60 * 3 + RUN_GAP * 2 - 1)).toBe(2);
+    expect(runOf(Array(60).fill(60), 60, 60 * 5 + RUN_GAP * 5 + RUN_MORE_WIDTH)).toBe(5);
+    // More than were asked for, though all of those would fit.
+    expect(runOf([60, 60], 9, 400)).toBe(2);
+    expect(runOf([], 9, 400)).toBe(0);
+    expect(runOf([60], 9, 0)).toBe(0);
   });
 });

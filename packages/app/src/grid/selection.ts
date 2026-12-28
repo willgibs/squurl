@@ -40,6 +40,11 @@ export class Selection<Id> {
     return new Selection(this.all, next);
   }
 
+  /** All of them out when all are in, else all in: a stack is one thing to a press. */
+  toggleAll(ids: readonly Id[]): Selection<Id> {
+    return ids.every((id) => this.has(id)) ? this.exclude(ids) : this.union(ids);
+  }
+
   /**
    * Keeps only the explicit ids that pass (ids that left the query). Returns this selection
    * unchanged when nothing was dropped.
@@ -99,21 +104,30 @@ export interface Modifiers {
   shift: boolean;
 }
 
+/** What a place in the layout holds: one id, or those of a stack. */
+export type IdsAt<Id> = (i: number) => Id | readonly Id[];
+
+const idsOf = <Id>(at: Id | readonly Id[]): readonly Id[] => (Array.isArray(at) ? at : [at as Id]);
+
 /** Ids for the inclusive index range between a and b, in query order. */
-export function rangeIds<Id>(idAt: (i: number) => Id, a: number, b: number): Id[] {
+export function rangeIds<Id>(idsAt: IdsAt<Id>, a: number, b: number): Id[] {
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
-  const out: Id[] = new Array(hi - lo + 1);
-  for (let i = lo; i <= hi; i++) out[i - lo] = idAt(i);
+  const out: Id[] = [];
+  for (let i = lo; i <= hi; i++) out.push(...idsOf(idsAt(i)));
   return out;
 }
 
 /**
  * What a drag from a card carries (board R11-5): the whole selection when the card is part of it,
- * else that card alone, and the selection stays as it is.
+ * else that card alone, `all` of it where it is a stack, and the selection stays as it is.
  */
-export function dragSelection<Id>(id: Id, selection: Selection<Id>): Selection<Id> {
-  return selection.has(id) ? selection : Selection.of([id]);
+export function dragSelection<Id>(
+  id: Id,
+  selection: Selection<Id>,
+  all: readonly Id[] = [id],
+): Selection<Id> {
+  return selection.has(id) ? selection : Selection.of(all);
 }
 
 /**
@@ -125,17 +139,17 @@ export function dragSelection<Id>(id: Id, selection: Selection<Id>): Selection<I
 export function clickSelect<Id>(
   state: SelectionState<Id>,
   idx: number,
-  idAt: (i: number) => Id,
+  idsAt: IdsAt<Id>,
   mods: Modifiers,
 ): SelectionState<Id> {
-  const id = idAt(idx);
+  const own = idsOf(idsAt(idx));
   if (mods.shift && state.anchor >= 0) {
-    const ids = rangeIds(idAt, state.anchor, idx);
+    const ids = rangeIds(idsAt, state.anchor, idx);
     const selection = mods.toggle ? state.selection.union(ids) : Selection.of(ids);
     return { selection, anchor: state.anchor };
   }
-  if (mods.toggle) return { selection: state.selection.toggle(id), anchor: idx };
-  return { selection: Selection.of([id]), anchor: idx };
+  if (mods.toggle) return { selection: state.selection.toggleAll(own), anchor: idx };
+  return { selection: Selection.of(own), anchor: idx };
 }
 
 /**
@@ -145,15 +159,15 @@ export function clickSelect<Id>(
 export function keyboardSelect<Id>(
   state: SelectionState<Id>,
   idx: number,
-  idAt: (i: number) => Id,
+  idsAt: IdsAt<Id>,
   mods: Modifiers,
 ): SelectionState<Id> {
   if (mods.toggle && !mods.shift) return state;
   if (mods.shift) {
     const anchor = state.anchor >= 0 ? state.anchor : idx;
-    return { selection: Selection.of(rangeIds(idAt, anchor, idx)), anchor };
+    return { selection: Selection.of(rangeIds(idsAt, anchor, idx)), anchor };
   }
-  return { selection: Selection.of([idAt(idx)]), anchor: idx };
+  return { selection: Selection.of(idsOf(idsAt(idx))), anchor: idx };
 }
 
 /** Lasso: the hits replace the selection, or are added to `base` when additive. */

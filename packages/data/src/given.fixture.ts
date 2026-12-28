@@ -18,6 +18,8 @@ export interface Save {
   in?: string[];
   kind?: ItemKind;
   url?: string;
+  /** A screenshot, by the time of day in its file's name ("3.07.12 PM"), and the app it shows. */
+  shot?: [time: string, app?: string];
 }
 
 export interface Given {
@@ -60,10 +62,14 @@ export async function given(
   });
   const ids = new Map<string, ItemID>();
   for (const [id, row] of lib.tables.item) {
-    const { kind = "image", url, look } = saves[row.title as string] as Save;
+    const { kind = "image", url, look, shot } = saves[row.title as string] as Save;
     ids.set(row.title as string, id as ItemID);
     row.kind = kind;
     if (url !== undefined) row.url = url;
+    if (shot) {
+      row.fileName = `Screenshot 2026-11-13 at ${shot[0]}.png`;
+      if (shot[1]) row.sourceTitle = shot[1];
+    }
     if (kind === "url" && look === undefined) row.width = row.height = 0;
   }
   const connect = (kind: "app" | "agent") =>

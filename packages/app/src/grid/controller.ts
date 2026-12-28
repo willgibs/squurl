@@ -25,7 +25,7 @@ import {
   queryRect,
   type Rect,
 } from "./layout.ts";
-import { RowStore } from "./rows.ts";
+import { itemsIn, RowStore } from "./rows.ts";
 import {
   clickSelect,
   keyboardSelect,
@@ -152,6 +152,8 @@ interface PendingRelayout {
   cameFromBelow?: (idx: number) => boolean;
   /** Many new cards are in view: they come from the top down (WAVE_FROM). */
   wave?: boolean;
+  /** Those that lay under the picture on their stack come out from under it. */
+  under?: ReadonlySet<number>;
   /** Cards that come in (`enter`), in place of a relayout's own spring. */
   entrance?: Entrance;
 }
@@ -173,11 +175,28 @@ export interface Entrance {
   whole?: boolean;
 }
 
+/** The same query's rows in another form (`GridController.turnTo`). */
+export interface Turn {
+  /** Where the scroller stands with them. */
+  scrollTop: number;
+  /** What the host then draws over the top of the grid takes so much room (`GridOptions.paddingTop`). */
+  paddingTop: number;
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** Two rows of one save that are laid out alike. */
+/** Two rows of one save that are laid out alike, and hold the same items. */
 const sameShape = <Id>(a: LayoutRow<Id>, b: LayoutRow<Id>): boolean =>
-  a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[4] === b[4] && a[5] === b[5];
+  a[0] === b[0] &&
+  a[1] === b[1] &&
+  a[2] === b[2] &&
+  a[4] === b[4] &&
+  a[5] === b[5] &&
+  a[6]?.length === b[6]?.length &&
+  (a[6]?.every(([id], i) => id === b[6]?.[i]?.[0]) ?? true);
+
+/** How many pictures of a stack are kept at hand: what a drag shows of it. */
+const STACK_SHOWS = 3;
 
 export class GridController<Id, R> {
   opts: GridOptions;
@@ -185,6 +204,7 @@ export class GridController<Id, R> {
 
   readonly rows = new RowStore<Id>();
   layout: Layout;
+  /** How many items the query has; the grid has a row for each, and one for all of a stack. */
   total = 0;
   loading = false;
   /** The automatic page retries gave up; `retry()` resumes. */
@@ -557,8 +577,8 @@ export class GridController<Id, R> {
         // Give up: count and scroll only what arrived, until retry().
         this.loading = false;
         this.loadFailed = true;
-        this.total = this.rows.count;
-        this.callbacks.onProgress?.(this.rows.count, this.total);
+        this.total = this.rows.items;
+        this.callbacks.onProgress?.(this.rows.items, this.total);
         this.callbacks.onError?.(err);
         this.dropRefocus();
         this.refreshMapping();
@@ -616,7 +636,7 @@ export class GridController<Id, R> {
     this.total = page.total;
     this.rows.append(page.rows);
     layoutAppend(this.layout, page.rows, this.plain);
-    this.callbacks.onProgress?.(this.rows.count, this.total);
+    this.callbacks.onProgress?.(this.rows.items, this.total);
     this.refreshMapping();
     const rf = this.refocus;
     const idx = rf ? this.rows.indexOf(rf.id) : -1;
@@ -710,19 +730,23 @@ export class GridController<Id, R> {
    * `others` says which new rows came by themselves, not by the person's own hand. Those that belong
    * above a view that is scrolled wait (`letIn`): one more row there sends most cards under it to
    * another column, though the first keeps its place.
+   *
+   * A stack that comes apart sends its cards out from where it lies, and cards that become one gather
+   * where it will be.
    */
   replaceRows(
     given: readonly LayoutRow<Id>[],
-    of = given.length,
+    of = itemsIn(given),
     reordered = false,
     others?: (id: Id) => boolean,
+    turn?: Turn,
   ): boolean {
     if (!this.source || this.loading || performance.now() < this.waveUntil) return false;
-    const above = others && !reordered ? this.arrivedAbove(given, others) : null;
+    const above = others && !reordered && !turn ? this.arrivedAbove(given, others) : null;
     this.waitsAbove = above && { rows: given, total: of };
     const rows = above ? given.filter((row) => !above.has(row[0])) : given;
-    const total = of - (above?.size ?? 0);
-    if (total === this.total && this.sameShapes(rows)) {
+    const total = of - (above ? itemsIn(given) - itemsIn(rows) : 0);
+    if (!turn && total === this.total && this.sameShapes(rows)) {
       // Only colors changed (a picture was read): nothing moves, nor stops what is moving.
       this.rows.clear();
       this.rows.append(rows);
@@ -739,22 +763,31 @@ export class GridController<Id, R> {
 
     // 1. Where each mounted card is now (screen-relative), by id.
     const fromById = new Map<Id, Rect>();
+    const covered: Id[] = [];
     if (animate) {
       for (const idx of this.visible) {
         const r = this.visualRect(idx);
-        fromById.set(idAt(idx), { x: r.x, y: r.y - oldViewTop, w: r.w, h: r.h });
+        const at = { x: r.x, y: r.y - oldViewTop, w: r.w, h: r.h };
+        for (const id of this.rows.idsAt(idx)) {
+          fromById.set(id, at);
+          if (id !== idAt(idx)) covered.push(id);
+        }
       }
     }
     // 2. Anchor: none at the top of the grid, so it stays at its top and new saves show there
     // (lane GS1). Otherwise the focused card if on screen, else the first card in view that
     // stays: what the person is looking at does not move, and new saves wait above.
     const next = new Map<Id, number>();
-    for (const [i, row] of rows.entries()) next.set(row[0], i);
+    for (const [i, row] of rows.entries()) {
+      next.set(row[0], i);
+      for (const [id] of row[6] ?? []) next.set(id, i);
+    }
     const focusId = this.focusIdx >= 0 && this.focusIdx < old.count ? idAt(this.focusIdx) : null;
     const onFocus =
       focusId !== null && next.has(focusId) && this.inView(old, oldViewTop, this.focusIdx);
     let anchor: Anchor<Id> | null = null;
-    if (reordered) {
+    if (turn) this.held = null;
+    else if (reordered) {
       this.held = null;
       if (onFocus) anchor = this.anchorAt(old, oldViewTop, this.focusIdx);
     } else if (this.scrollTop > 0) {
@@ -777,7 +810,7 @@ export class GridController<Id, R> {
     // selected, so a Delete never takes something the person has not seen.
     const newcomers: Id[] = [];
     if (this.sel.selection.all) {
-      for (const row of rows) if (this.rows.indexOf(row[0]) < 0) newcomers.push(row[0]);
+      for (const id of next.keys()) if (this.rows.indexOf(id) < 0) newcomers.push(id);
     }
 
     // 3. New rows and layout.
@@ -785,7 +818,8 @@ export class GridController<Id, R> {
     if (reordered && animate) for (const [i, row] of this.rows.rows.entries()) was.set(row[0], i);
     this.rows.clear();
     this.rows.append(rows);
-    this.total = Math.max(total, rows.length);
+    this.total = Math.max(total, this.rows.items);
+    if (turn) this.opts.paddingTop = turn.paddingTop;
     this.layout = computeLayout(
       this.rows.rows,
       this.opts.columns,
@@ -794,7 +828,8 @@ export class GridController<Id, R> {
       this.plain,
     );
     this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
-    if (reordered && !anchor) this.scrollTop = 0;
+    if (turn) this.scrollTop = turn.scrollTop;
+    else if (reordered && !anchor) this.scrollTop = 0;
     this.holdPlace(anchor);
     // The focus says for itself which card the next change holds.
     if (onFocus) this.held = null;
@@ -826,20 +861,32 @@ export class GridController<Id, R> {
     const from = new Map<number, Rect>();
     for (const [id, r] of fromById) {
       const i = this.rows.indexOf(id);
-      if (i >= 0) from.set(i, r);
+      // A stack comes from where the picture on it was.
+      if (i >= 0 && (idAt(i) === id || !from.has(i))) from.set(i, r);
     }
     clearTimeout(this.transientTimer);
-    const wave = animate && !reordered && this.newInView(fromById, WAVE_FROM);
+    const wave = animate && !reordered && !turn && this.newInView(fromById, WAVE_FROM);
     this.transientPins = new Set(reordered || wave ? from.keys() : []);
     // Before the new cards are drawn: their pictures come whole, with no fade of their own (moves.css).
     if (wave && this.scroller) this.scroller.dataset.wave = "";
     const cameFromBelow = (idx: number) => (was.get(idAt(idx)) ?? 0) > idx;
-    this.pendingRelayout = animate ? { from, wave, ...(reordered ? { cameFromBelow } : {}) } : null;
-    this.callbacks.onProgress?.(this.rows.count, this.total);
+    const under = new Set(covered.map((id) => this.rows.indexOf(id)));
+    this.pendingRelayout = animate
+      ? { from, wave, under, ...(reordered ? { cameFromBelow } : {}) }
+      : null;
+    this.callbacks.onProgress?.(this.rows.items, this.total);
     const source = this.source;
     this.updateWindow(true);
     if (this.source === source) this.callbacks.onLoaded?.();
     return true;
+  }
+
+  /**
+   * The same query in another form, or a part of it, as the inside of a stack is: a place to go to and
+   * come back from. The cards that are in both glide, and the rest is there or gone at once.
+   */
+  turnTo(rows: readonly LayoutRow<Id>[], total: number, turn: Turn): boolean {
+    return this.replaceRows(rows, total, false, undefined, turn);
   }
 
   /** The new rows that belong above the last card in view, null when there is none or no scroll. */
@@ -850,11 +897,13 @@ export class GridController<Id, R> {
     if (this.scrollTop <= 0) return null;
     const seen = new Set<Id>();
     for (const i of this.visible)
-      if (this.inView(this.layout, this.viewTop, i)) seen.add(this.rows.idAt(i));
+      if (this.inView(this.layout, this.viewTop, i))
+        for (const id of this.rows.idsAt(i)) seen.add(id);
     const last = rows.findLastIndex((row) => seen.has(row[0]));
     const above = new Set<Id>();
-    for (const [id] of rows.slice(0, last + 1))
-      if (this.rows.indexOf(id) < 0 && others(id)) above.add(id);
+    const isNew = ([id]: LayoutRow<Id>) => this.rows.indexOf(id) < 0 && others(id);
+    for (const row of rows.slice(0, last + 1))
+      if (row[6]?.every(isNew) ?? isNew(row)) above.add(row[0]);
     return above.size > 0 ? above : null;
   }
 
@@ -882,7 +931,7 @@ export class GridController<Id, R> {
     const { rows } = this.rows;
     const at = changed
       .map((row) => [this.rows.indexOf(row[0]), row] as const)
-      .filter(([idx]) => idx >= 0);
+      .filter(([idx, row]) => idx >= 0 && this.rows.idAt(idx) === row[0]);
     if (at.every(([idx, row]) => sameShape(rows[idx] as LayoutRow<Id>, row))) {
       for (const [idx, row] of at) rows[idx] = row;
       const shown = new Set(this.visible);
@@ -922,7 +971,8 @@ export class GridController<Id, R> {
   /** Height of the scrolled document, estimated until every page has arrived. */
   docHeight(): number {
     const laid = contentHeight(this.layout);
-    return estimatedHeight(laid, this.layout.count, this.total) + this.padTop + this.opts.padding;
+    const rows = this.total - (this.rows.items - this.rows.count);
+    return estimatedHeight(laid, this.layout.count, rows) + this.padTop + this.opts.padding;
   }
 
   private refreshMapping(): void {
@@ -1085,7 +1135,7 @@ export class GridController<Id, R> {
     ).filter((i) => i < this.layout.count);
     if (!force && sameIndices(next, this.visible)) return;
     this.visible = next;
-    if (this.records) this.records.request(next.map((i) => this.rows.idAt(i)));
+    this.records?.request(next.flatMap((i) => this.rows.idsAt(i).slice(0, STACK_SHOWS)));
     this.emit();
   }
 
@@ -1522,12 +1572,14 @@ export class GridController<Id, R> {
       if (!f) continue;
       const from: Rect = { x: f.x, y: f.y + this.viewTop, w: f.w, h: f.h };
       if (from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) continue;
+      const depth = p.under?.has(idx) ? { zIndex: -1 } : {};
       const anim = el.animate(
         [
           {
             transform: `translate(${this.domX(from.x)}px, ${this.domY(from.y)}px) scale(${from.w / to.w}, ${from.h / to.h})`,
+            ...depth,
           },
-          { transform: `translate(${this.domX(to.x)}px, ${this.domY(to.y)}px)` },
+          { transform: `translate(${this.domX(to.x)}px, ${this.domY(to.y)}px)`, ...depth },
         ],
         { duration: ease.duration, easing: ease.easing, delay, fill: "backwards" },
       );
@@ -1588,7 +1640,7 @@ export class GridController<Id, R> {
 
   /** Pointer click on a card. */
   click(idx: number, mods: Modifiers): void {
-    this.setSel(clickSelect(this.sel, idx, (i) => this.rows.idAt(i), mods));
+    this.setSel(clickSelect(this.sel, idx, (i) => this.rows.idsAt(i), mods));
     this.setFocus(idx, { scroll: false, domFocus: true });
   }
 
@@ -1618,7 +1670,7 @@ export class GridController<Id, R> {
         this.selectAll();
         return true;
       case "clear":
-        if (this.sel.selection.isEmpty(this.layout.count)) return false;
+        if (this.sel.selection.isEmpty(this.rows.items)) return false;
         this.clearSelection();
         return true;
       case "open":
@@ -1644,7 +1696,7 @@ export class GridController<Id, R> {
         if (next < 0) return false;
         if (!cmd.focusOnly) {
           this.setSel(
-            keyboardSelect(this.sel, next, (i) => this.rows.idAt(i), {
+            keyboardSelect(this.sel, next, (i) => this.rows.idsAt(i), {
               toggle: false,
               shift: cmd.extend,
             }),
@@ -1688,7 +1740,7 @@ export class GridController<Id, R> {
       this.setSel({
         selection: lassoSelect(
           base,
-          hits.map((i) => this.rows.idAt(i)),
+          hits.flatMap((i) => this.rows.idsAt(i)),
           additive,
         ),
         anchor: this.sel.anchor,

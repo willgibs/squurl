@@ -77,9 +77,10 @@ export interface MasonryGridProps<Id, R> {
   imageOf(record: R): string | undefined;
   /**
    * Accessible name for a card, called once its record has loaded. Until then, or when this
-   * returns "", the card is named "Item <position>".
+   * returns "", the card is named "Item <position>". Of a stack, the record is that of the picture on
+   * it, and `count` says how many items it holds.
    */
-  labelOf?(record: R, id: Id): string;
+  labelOf?(record: R, id: Id, count: number): string;
   /**
    * A card's hover caption, with `captionIcon` before it (the Trash's days left): shown on hover
    * and keyboard focus, never at rest. Null or "" draws none.
@@ -220,8 +221,8 @@ interface CardProps<Id, R> {
   captionLeadIcon: ReactNode;
   note: GridNote | null;
   about: string | undefined;
-  /** The edges of the pages under it show. */
-  paged: boolean;
+  /** How many edges show under it: of a PDF's further pages, of a stack's further pictures. */
+  edges: number;
   plays: string | undefined;
   /** The query total, for aria-setsize. */
   setSize: number;
@@ -287,7 +288,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
         visibility: p.hidden && !p.foot ? "hidden" : undefined,
       }}
     >
-      {p.paged ? <i className="sq-grid-pages" aria-hidden="true" /> : null}
+      {p.edges > 0 ? <i className="sq-grid-pages" data-edges={p.edges} aria-hidden="true" /> : null}
       {p.src ? (
         <img
           src={p.src}
@@ -518,6 +519,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
           const row = ctl.rows.rows[i];
           const foot = row ? footOf(ctl.plain, row) : 0;
           if (!card || !row) return card;
+          // Under the picture on its stack an item has no place of its own to fly from or to.
+          if (row[0] !== id) return null;
           if (foot > 0) return pictureOnPage(card, foot, row[1], row[2]);
           return roomOn(row[3]) ? pictureOnTile(card) : card;
         },
@@ -525,7 +528,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
           const i = ctl.rows.indexOf(id);
           if (i < 0) return null;
           const row = ctl.rows.rows[i];
-          return row ? naturalSize(row[1], row[2]) : null;
+          return row && row[0] === id ? naturalSize(row[1], row[2]) : null;
         },
         reveal: (id) => ctl.scrollToIndex(ctl.rows.indexOf(id)),
         pin: (id) => ctl.pin(id),
@@ -572,8 +575,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       raf = requestAnimationFrame(autoscroll);
     };
 
-    const pictureAt = (idx: number): DragPicture => {
-      const [id, w, h, color] = ctl.rows.rows[idx] as LayoutRow<Id>;
+    const pictureOf = ([id, w, h, color]: LayoutRow<Id>): DragPicture => {
       const rec = ctl.records?.get(id);
       const shown = rec !== undefined && (ctl.imagesAllowed || ctl.imageLoaded.has(id));
       return {
@@ -584,13 +586,18 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
     const startDrag = (d: Extract<Pointer, { kind: "card" }>, e: PointerEvent) => {
       const id = ctl.rows.idAt(d.idx);
-      const selection = dragSelection(id, ctl.selection);
-      // Two more of the dragged items, in the grid's order, go under the pressed card.
-      const pictures: DragPicture[] = [];
-      for (let i = 0; i < ctl.rows.count && pictures.length < 2; i++) {
-        if (i !== d.idx && selection.has(ctl.rows.idAt(i))) pictures.push(pictureAt(i));
+      const selection = dragSelection(id, ctl.selection, ctl.rows.idsAt(d.idx));
+      // Two more of the dragged items go under the pressed card: those of its stack, which lie there
+      // already, then others in the grid's order.
+      const { rows } = ctl.rows;
+      const own = rows[d.idx] as LayoutRow<Id>;
+      const next = (own[6] ?? []).filter((row) => row[0] !== id);
+      const under = next.slice(0, 2).reverse();
+      for (let i = 0; i < rows.length && under.length < 2; i++) {
+        const row = rows[i] as LayoutRow<Id>;
+        if (i !== d.idx && selection.has(row[0])) under.push(row);
       }
-      pictures.push(pictureAt(d.idx));
+      const pictures = [...under, own].map(pictureOf);
       const r = ctl.viewportRect(d.idx);
       const at = (v: number) => Math.min(1, Math.max(0, v));
       const grab = r ? { x: at((d.x - r.x) / r.w), y: at((d.y - r.y) / r.h) } : { x: 0.5, y: 0.5 };
@@ -844,6 +851,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
               ctl.imageFailed.get(id),
               allowImages || loaded,
             );
+            const count = ctl.rows.rows[idx]?.[6]?.length ?? 1;
             const pages = rec !== undefined && !face.words ? props.pagesOf?.(rec) : null;
             const caption = (rec !== undefined ? captionOf?.(rec) : null) ?? pages;
             const missing = missingOf?.(id) ?? false;
@@ -860,21 +868,21 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 color={cssColor(ctl.rows.colorAt(idx))}
                 src={face.src}
                 loaded={loaded}
-                selected={sel.has(id)}
+                selected={sel.has(id) || (count > 1 && ctl.rows.idsAt(idx).some((x) => sel.has(x)))}
                 tabStop={idx === tabStop}
                 hidden={ctl.hiddenId === id}
-                label={(rec !== undefined && labelOf?.(rec, id)) || `Item ${idx + 1}`}
+                label={(rec !== undefined && labelOf?.(rec, id, count)) || `Item ${idx + 1}`}
                 caption={caption}
                 captionIcon={props.captionIcon}
                 captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
                 captionLeadIcon={props.captionLeadIcon}
                 note={note}
-                about={(rec !== undefined && props.aboutOf?.(rec)) || undefined}
-                paged={!!pages}
+                about={(rec !== undefined && count === 1 && props.aboutOf?.(rec)) || undefined}
+                edges={pages ? 2 : Math.min(2, count - 1)}
                 plays={
                   rec === undefined || face.words || missing ? undefined : props.playsOf?.(rec)
                 }
-                setSize={ctl.total}
+                setSize={ctl.total - (ctl.rows.items - ctl.rows.count)}
                 held={held?.has(id) ?? false}
                 missing={missing}
                 missingIcon={props.missingIcon}

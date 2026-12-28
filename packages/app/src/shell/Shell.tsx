@@ -362,7 +362,11 @@ export function Shell({
     },
     [flight, go],
   );
-  const showView = useCallback((to: ViewId) => go({ view: to }), [go]);
+  const showView = useEvent((to: ViewId) => {
+    // The Inbox itself, from inside one of its stacks.
+    if (to === view) rows.stacks.close();
+    go({ view: to });
+  });
   // A shelf opens at the picture that was pressed, and the keyboard goes on from there.
   const openShelf = useEvent((id: ShelfID, item?: ItemID) => {
     // Asked for first, so the grid stands where it opens before the flight measures it.
@@ -505,6 +509,7 @@ export function Shell({
     undo,
     view: at,
     cards: () => grid.current?.morphHost() ?? null,
+    apart: rows.stacks.apart,
     mediaOf,
     inspector,
     railHidden: rail.hidden,
@@ -695,10 +700,19 @@ export function Shell({
     stage,
     notice,
   });
+  const { stacks } = rows;
+  // A stack opens in the page, any other card in the focused view.
+  const openCard = useCallback(
+    (id: ItemID) => {
+      if (!stacks.open(id)) open(id);
+    },
+    [stacks, open],
+  );
   const menuActions = useMemo<ItemMenuActions>(
     () => ({
       ...fileCommands.menu,
-      open,
+      open: openCard,
+      takeApart: stacks.takeApart,
       rename: (id) => {
         showInspectorOnce();
         open(id, { rename: true });
@@ -708,7 +722,17 @@ export function Shell({
       moreLike,
       ...(pictures.menu ? { pictures: pictures.menu } : {}),
     }),
-    [fileCommands.menu, open, showInspectorOnce, selectedIds, records, moreLike, pictures.menu],
+    [
+      fileCommands.menu,
+      openCard,
+      stacks.takeApart,
+      open,
+      showInspectorOnce,
+      selectedIds,
+      records,
+      moreLike,
+      pictures.menu,
+    ],
   );
 
   // ---------------------------------------------- saves shown, added and dragged
@@ -779,6 +803,7 @@ export function Shell({
   const reveal = useReveal({
     view: at,
     isHere: rows.isCurrent,
+    stacks,
     grid,
     samples,
     open: showSave,
@@ -1218,6 +1243,7 @@ export function Shell({
     focusByKey: useInputKind(shell),
     grid,
     selection,
+    stacks,
     fileCommands,
     closed,
     showMode,
@@ -1563,7 +1589,7 @@ export function Shell({
         deleting={trash.deleting?.(snap?.info?.trashCount ?? 0)}
         onEmptyTrash={trash.askEmpty}
         onLoaded={onGridLoaded}
-        onOpen={open}
+        onOpen={openCard}
         onDragStart={dragOut.onStart}
         onSort={sort.open}
         onRediscover={offerRediscover}
@@ -2063,7 +2089,7 @@ export function Shell({
               (grid.current?.controller.focusIdx ?? -1) >= 0,
             openFocused: () => {
               const ctl = grid.current?.controller;
-              if (ctl && ctl.focusIdx >= 0) open(ctl.rows.idAt(ctl.focusIdx));
+              if (ctl && ctl.focusIdx >= 0) openCard(ctl.rows.idAt(ctl.focusIdx));
             },
             settings: openSettings,
             samples: () => (samples.session ? "open" : samples.offered ? "closed" : null),

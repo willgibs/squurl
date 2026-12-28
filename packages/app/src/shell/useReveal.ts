@@ -4,6 +4,7 @@ import type { Item, ItemID } from "@squurl/api/types";
 import { type RefObject, useEffect, useRef } from "react";
 import { type GridHandle, Selection } from "../grid/index.ts";
 import { useEvent } from "./hooks.ts";
+import type { Stacks } from "./useLibraryRows.ts";
 import type { LibraryView, Reveal } from "./useLibraryView.ts";
 import type { SampleRun } from "./useSampleLibrary.ts";
 import { NO_SEARCH, type ViewSearch } from "./useSearchConditions.tsx";
@@ -28,20 +29,25 @@ export function useReveal(o: {
   view: LibraryView;
   /** The grid's rows are the view's own, not still those of the one before it. */
   isHere: boolean;
+  stacks: Stacks;
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   samples: SampleRun;
   /** The focused view on a save, or its step to it when it is open. */
   open(id: ItemID): void;
 }): Revealer {
-  const { view, isHere, grid, samples } = o;
+  const { view, isHere, stacks, grid, samples } = o;
   /** Does it in the grid as it is; false, and nothing done, when the save to open or show is not there. */
   const reveal = (what: Reveal): boolean => {
     const ctl = grid.current?.controller;
     if (!ctl) return false;
     const id = what.open ?? what.show;
-    // It may wait above the view (`letIn`).
-    if ([id, ...(what.select ?? [])].some((one) => one !== undefined && ctl.rows.indexOf(one) < 0))
-      ctl.letIn();
+    // It may wait above the view (`letIn`), or the inside of a stack may show, without it.
+    const isAway = () =>
+      [id, ...(what.select ?? [])].some((one) => one !== undefined && ctl.rows.indexOf(one) < 0);
+    if (isAway()) ctl.letIn();
+    if (isAway()) stacks.close();
+    // On a stack only the picture on top is to be seen.
+    if (id !== undefined) stacks.open(id);
     if (id !== undefined) {
       const at = ctl.rows.indexOf(id);
       if (at < 0) return false;

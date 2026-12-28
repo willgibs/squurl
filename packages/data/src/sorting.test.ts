@@ -35,9 +35,9 @@ const stage = (g: Given, s: Sorting): string => {
 };
 const ahead = (g: Given, s: Sorting) => g.names(s.getSnapshot().ahead.map((i) => i.id));
 const add = (g: Given, s: Sorting, to: string) =>
-  s.settle(g.collection(to), (id) => addToCollection(g.client, g.collection(to), [id]));
+  s.settle(g.collection(to), (ids) => addToCollection(g.client, g.collection(to), ids));
 const trash = (g: Given, s: Sorting) =>
-  s.settle(null, (id) => changeState(g.client, "trash", [id]));
+  s.settle(null, (ids) => changeState(g.client, "trash", ids));
 
 describe("what is offered", () => {
   it("is where the nearest filed pictures agree, else a list, with a true heading", async () => {
@@ -289,7 +289,7 @@ describe("going back", () => {
     const done = await add(g, s, "Vessels");
     await quiet();
     expect(s.getSnapshot().left).toBe(1);
-    const undone = s.undo(g.id("p1"), () => undo(g.client, done?.undo as UndoTarget));
+    const undone = s.undo([g.id("p1")], () => undo(g.client, done?.undo as UndoTarget));
     // As it was, at once and all the while: never for a moment as the save that was filed.
     const now = () => ({ left: s.getSnapshot().left, place: s.getSnapshot().current?.place });
     expect([stage(g, s), now()]).toEqual(["p1: []", { left: 2, place: "inbox" }]);
@@ -320,7 +320,7 @@ describe("adding and staying", () => {
     const g = await given({ p1: { look: 10 }, p2: { look: 12 }, ...FILED }, COLLECTIONS);
     const s = await sorting(g);
     const [posters, lettering] = [g.collection("Posters"), g.collection("Lettering")];
-    const on = s.stay(posters, true, (id) => addToCollection(g.client, posters, [id]));
+    const on = s.stay(posters, true, (ids) => addToCollection(g.client, posters, ids));
     expect(s.getSnapshot().current).toMatchObject({
       place: "filed",
       collections: [posters],
@@ -329,11 +329,11 @@ describe("adding and staying", () => {
     });
     expect(s.getSnapshot().left).toBe(1);
     await on;
-    await s.stay(lettering, true, (id) => addToCollection(g.client, lettering, [id]));
+    await s.stay(lettering, true, (ids) => addToCollection(g.client, lettering, ids));
     await quiet();
     expect(s.getSnapshot().current?.collections).toEqual([posters, lettering]);
-    await s.stay(lettering, false, (id) =>
-      g.client.call("collections.removeItems", { id: lettering, itemIds: [id] }),
+    await s.stay(lettering, false, (ids) =>
+      g.client.call("collections.removeItems", { id: lettering, itemIds: [...ids] }),
     );
     await quiet();
     expect(s.getSnapshot().current?.collections).toEqual([posters]);
@@ -341,6 +341,197 @@ describe("adding and staying", () => {
     await quiet();
     expect(stage(g, s)).toBe("p2: Posters");
     expect(s.getSnapshot()).toMatchObject({ passed: [], left: 1 });
+  });
+});
+
+describe("a run of screenshots", () => {
+  /** Newest first, as they lie in the Inbox: three of Harbor, one by itself, two of nobody knows what. */
+  const shots: Record<string, Save> = {
+    h3: { look: 14, shot: ["3.09.00 PM", "Harbor"] },
+    alone: { look: 90 },
+    h2: { look: 12, shot: ["3.08.00 PM", "Harbor"] },
+    h1: { look: 10, shot: ["3.07.00 PM", "Harbor"] },
+    n2: { look: 200, shot: ["9.01.00 AM"] },
+    n1: { look: 202, shot: ["9.00.00 AM"] },
+    ...FILED,
+  };
+  const run = (g: Given, s: Sorting) => g.names(s.getSnapshot().current?.ids ?? []);
+  const at = (g: Given, s: Sorting) => ({
+    run: run(g, s).join(" "),
+    app: s.getSnapshot().current?.app,
+    left: s.getSnapshot().left,
+  });
+  const inboxOf = async (g: Given) =>
+    g.names(
+      (await g.client.call("items.query", { filter: { scope: "unsorted" } })).rows.map((r) => r[0]),
+    );
+
+  it("comes as one save, its first picture on the stage, and says which app it shows", async () => {
+    const g = await given(shots, COLLECTIONS);
+    const s = await sorting(g);
+    expect(stage(g, s)).toBe("h1: Posters");
+    expect(s.getSnapshot().current?.item?.id).toBe(g.id("h1"));
+    expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 6 });
+    s.next();
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "alone", app: undefined, left: 6 });
+    s.next();
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "n1 n2", app: undefined, left: 6 });
+    s.next();
+    await quiet();
+    expect(s.getSnapshot()).toMatchObject({ finished: true, left: 6 });
+    expect(g.names(s.getSnapshot().passed)).toEqual(["h1", "h2", "h3", "alone", "n1", "n2"]);
+  });
+
+  it("is filed whole, in one change, and one undo brings it back whole", async () => {
+    const h = held();
+    const g = await given(shots, COLLECTIONS, { wrap: h.wrap });
+    const s = await sorting(g);
+    const done = await add(g, s, "Posters");
+    expect(h.calls.filter((c) => c === "collections.addItems")).toHaveLength(1);
+    await quiet();
+    expect((await inboxOf(g)).sort()).toEqual(["alone", "n1", "n2"]);
+    expect(s.getSnapshot().left).toBe(3);
+    const undone = s.undo(["h1", "h2", "h3"].map(g.id), () =>
+      undo(g.client, done?.undo as UndoTarget),
+    );
+    expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 6 });
+    await undone;
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 6 });
+    expect(await inboxOf(g)).toHaveLength(6);
+  });
+
+  it("goes to the Trash whole, and back is the whole of it", async () => {
+    const g = await given(shots, COLLECTIONS);
+    const s = await sorting(g);
+    await trash(g, s);
+    await quiet();
+    expect((await inboxOf(g)).sort()).toEqual(["alone", "n1", "n2"]);
+    s.back();
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 3 });
+    expect(s.getSnapshot().current?.place).toBe("trashed");
+  });
+
+  it("taken apart comes one by one in the order it was taken, before anything else", async () => {
+    const g = await given(shots, COLLECTIONS);
+    const s = await sorting(g);
+    s.takeApart();
+    expect(at(g, s)).toEqual({ run: "h1", app: undefined, left: 6 });
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      s.next();
+      await quiet();
+      seen.push(run(g, s).join(" "));
+    }
+    expect(seen).toEqual(["h2", "h3", "alone", "n1 n2"]);
+    // Again, they are still apart.
+    s.next();
+    await quiet();
+    s.again();
+    await quiet();
+    expect(run(g, s)).toHaveLength(1);
+  });
+
+  it("taken apart keeps its order also where keys outrun the core", async () => {
+    const h = held();
+    const many = Object.fromEntries(
+      Array.from({ length: 9 }, (_, i) => [
+        `s${9 - i}`,
+        { look: 10 * i, shot: [`3.0${9 - i}.00 PM`, "Harbor"] } satisfies Save,
+      ]),
+    );
+    const g = await given({ other: { look: 1 }, ...many, ...FILED }, COLLECTIONS, { wrap: h.wrap });
+    const s = await sorting(g);
+    while (run(g, s).length < 2) {
+      s.next();
+      await quiet();
+    }
+    h.hold();
+    s.takeApart();
+    const seen = [run(g, s).join(" ")];
+    for (let i = 0; i < 8; i++) {
+      s.next();
+      seen.push(run(g, s).join(" "));
+    }
+    h.release();
+    await quiet();
+    expect(seen).toEqual(["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"]);
+  });
+
+  it("that was taken apart in the Inbox comes one by one", async () => {
+    const g = await given(shots, COLLECTIONS);
+    const s = new Sorting(g.library);
+    s.start({ apart: [g.id("h2")] });
+    await quiet();
+    expect(run(g, s)).toEqual(["h3"]);
+  });
+
+  it("is put next, whole, where the core would not file it", async () => {
+    const h = held();
+    const g = await given(shots, COLLECTIONS, { wrap: h.wrap });
+    const s = await sorting(g);
+    h.fail("collections.addItems");
+    await expect(add(g, s, "Vessels")).rejects.toThrow("addItems failed");
+    h.fail(null);
+    await quiet();
+    expect(run(g, s)).toEqual(["alone"]);
+    expect(s.getSnapshot().left).toBe(6);
+    s.next();
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 6 });
+  });
+
+  it("loses what someone else files meanwhile, and stays where that is all of it", async () => {
+    const g = await given(shots, COLLECTIONS);
+    const s = await sorting(g);
+    const file = (...names: string[]) =>
+      g.other.call("collections.addItems", {
+        id: g.collection("Vessels"),
+        itemIds: names.map(g.id),
+      });
+    await file("h1");
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "h2 h3", app: "Harbor", left: 5 });
+    expect(s.getSnapshot().current).toMatchObject({ id: g.id("h2"), place: "inbox" });
+    await file("h2", "h3");
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "h2 h3", app: "Harbor", left: 3 });
+    expect(s.getSnapshot().current).toMatchObject({ id: g.id("h2"), place: "filed" });
+  });
+
+  it("stays whole while it is added to a second collection", async () => {
+    const g = await given(shots, COLLECTIONS);
+    const s = await sorting(g);
+    for (const name of ["Posters", "Lettering"]) {
+      const to = g.collection(name);
+      await s.stay(to, true, (ids) => addToCollection(g.client, to, ids));
+      await quiet();
+    }
+    expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 3 });
+    expect((await g.item("h3")).collectionIds).toHaveLength(2);
+  });
+
+  it("passed over last time comes last, together", async () => {
+    const g = await given(shots, COLLECTIONS);
+    const s = await sorting(g, ["h1", "h2", "h3"].map(g.id));
+    expect(run(g, s)).toEqual(["alone"]);
+    s.next();
+    await quiet();
+    expect(run(g, s)).toEqual(["n1", "n2"]);
+    s.next();
+    await quiet();
+    expect(run(g, s)).toEqual(["h1", "h2", "h3"]);
+  });
+
+  it("is single pictures where the core cannot say which runs there are", async () => {
+    const h = held();
+    h.fail("items.runs");
+    const g = await given(shots, COLLECTIONS, { wrap: h.wrap });
+    const s = await sorting(g);
+    expect(run(g, s)).toHaveLength(1);
   });
 });
 

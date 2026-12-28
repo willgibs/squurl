@@ -15,6 +15,7 @@ import { stageKey } from "./stageKeys.ts";
 import type { EverythingState } from "./useEverything.ts";
 import type { FileCommands } from "./useFileCommands.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
+import type { Stacks } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
 import { useOneEscape } from "./useOneEscape.ts";
 import type { GridSelection } from "./useSelection.ts";
@@ -33,6 +34,7 @@ export function useShellKeys(o: {
   focusByKey: RefObject<boolean>;
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   selection: GridSelection;
+  stacks: Stacks;
   fileCommands: FileCommands;
   /** No library is open: only what is over the window has keys. */
   closed: boolean;
@@ -216,6 +218,9 @@ export function useShellKeys(o: {
       e.preventDefault();
     } else if (e.key === "Escape" && some) {
       selection.clear();
+      e.preventDefault();
+    } else if (e.key === "Escape" && o.stacks.opened) {
+      o.stacks.close();
       e.preventDefault();
     } else if (
       !meta &&

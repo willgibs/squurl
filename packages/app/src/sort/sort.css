@@ -114,7 +114,9 @@
   right: var(--sq-sort-right);
   z-index: calc(var(--sq-layer-modal) + 1);
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sq-space-3);
   container-type: inline-size;
   padding: 0 var(--sq-grid-gutter);
   pointer-events: none;
@@ -294,6 +296,37 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* ------------------------------------------------------------- a run */
+
+/* Its pictures in small, over the bar: what the next key takes. */
+.sq-sort-run {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-sort-run > :is(.sq-sort-card, .sq-sort-more) {
+  flex: none;
+  border-radius: 6px;
+}
+.sq-sort-run > .sq-sort-more {
+  font: var(--sq-type-caption);
+}
+.sq-sort-many {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Beside the buttons there is room for how many they are, and the picture shows of what. */
+@container (max-width: 560px) {
+  .sq-sort-app {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------ in flight */

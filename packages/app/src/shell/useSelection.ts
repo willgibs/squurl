@@ -37,7 +37,7 @@ export function useSelection(
     (s: Selection<ItemID>): ItemID[] => {
       const ctl = grid.current?.controller;
       if (!ctl) return [];
-      return s.all ? s.toArray(ctl.rows.rows.map((r) => r[0])) : s.toArray(s.set);
+      return s.all ? s.toArray(ctl.rows.ids()) : s.toArray(s.set);
     },
     [grid],
   );

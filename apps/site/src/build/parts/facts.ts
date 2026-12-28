@@ -145,8 +145,8 @@ export async function readFacts(home: typeof choices = choices) {
         shelves.push({ name: c.name, files: (await find({ collectionIds: [c.id] })).map(fileOf) });
     }
     Object.assign(second, await open());
-    const file = (id: ItemID) =>
-      second.core.call("collections.addItems", { id: offer.id, itemIds: [id] });
+    const file = (itemIds: readonly ItemID[]) =>
+      second.core.call("collections.addItems", { id: offer.id, itemIds: [...itemIds] });
     second.state = await sorted(second.store, file);
     const next = second.state.current?.item;
     look(
@@ -203,7 +203,7 @@ export async function readFacts(home: typeof choices = choices) {
  */
 async function sorted(
   store: LibraryStore,
-  file?: (id: ItemID) => Promise<unknown>,
+  file?: (ids: readonly ItemID[]) => Promise<unknown>,
 ): Promise<SortingSnapshot> {
   const sorting = new Sorting(store);
   sorting.start();

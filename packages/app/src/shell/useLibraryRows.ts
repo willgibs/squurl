@@ -9,12 +9,15 @@ import {
   SimilarQuery,
   type ViewQuery,
 } from "@squurl/data";
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GridHandle } from "../grid/index.ts";
 import type { GridSource } from "../grid/source.ts";
+import type { OpenRun, Runs } from "../runs/runs.ts";
 import { GRID_LOADING, type GridStatus, progressed, waitingForRows } from "./firstFrame.ts";
+import { HEAD_ROOM, LINED_TOP } from "./gridRoom.ts";
 import { useItemQuery } from "./hooks.ts";
+import { runsPart } from "./parts.ts";
 import { checkedSource, type FileCheck } from "./useMissingFiles.ts";
 
 export interface LibraryRows {
@@ -38,7 +41,80 @@ export interface LibraryRows {
   onError(error: unknown): void;
   /** Loads on after an error; nothing without one. */
   retry(): void;
+  stacks: Stacks;
 }
+
+/** The runs of screenshots in the Inbox, each a stack (../runs). */
+export interface Stacks {
+  /** The one whose pictures show in place of the Inbox. */
+  opened: OpenRun | null;
+  /** One is open as of the call: `opened` lags a render behind. */
+  isOpen(): boolean;
+  /** Goes into the stack the item lies in; false where it lies in none. */
+  open(id: ItemID): boolean;
+  /** Back to the Inbox, where it stood. */
+  close(): void;
+  /** The opened stack, or the one the item lies in, is single cards for as long as the person stays. */
+  takeApart(id?: ItemID): void;
+  /** The items of those that were, as of the call. */
+  apart(): Iterable<ItemID>;
+}
+
+/** The Inbox as it is, not what was searched for in it. */
+const hasStacks = ({ filter }: ViewQuery): boolean =>
+  filter.scope === "unsorted" &&
+  Object.keys(filter).every((key) => key === "scope" || key === "kinds");
+
+/** The longest the first rows wait to be told which of them are runs, ms. */
+const RUNS_WAIT_MS = 400;
+/** And cards that come later, which would else show by themselves for a blink. */
+const JOIN_WAIT_MS = 250;
+
+const NONE_OPEN = { of: null, run: null };
+
+/** The runs of one query, once their part and the core's answer are here. */
+class RunsHere {
+  runs: Runs | null = null;
+  /** The grid shows the inside of a stack, and stood there before. */
+  inside: { from: number } | null = null;
+  /** There are others than there were. */
+  changed: () => void = () => {};
+  #began: Promise<unknown> | undefined;
+  /** What the first page was given with: the pages after it go on with the same. */
+  #paged: Runs | null = null;
+
+  constructor(readonly make: (part: RunsPart, changed: () => void) => Runs) {}
+
+  begin(): Promise<unknown> {
+    this.#began ??= runsPart.load().then(
+      (part) => {
+        this.runs = this.make(part, () => this.changed());
+        return this.runs.read();
+      },
+      () => {
+        this.#began = undefined;
+      },
+    );
+    return this.#began;
+  }
+
+  source(of: GridSource<ItemID, Item>): GridSource<ItemID, Item> {
+    return {
+      ...of,
+      page: async (cursor, signal) => {
+        const first = cursor === null;
+        const wait = () => new Promise((done) => setTimeout(done, RUNS_WAIT_MS));
+        const [page] = await Promise.all([
+          of.page(cursor, signal),
+          first ? Promise.race([this.begin(), wait()]) : null,
+        ]);
+        if (first) this.#paged = this.runs;
+        return this.#paged?.page(page, first) ?? page;
+      },
+    };
+  }
+}
+type RunsPart = typeof import("../runs/part.ts");
 
 /** What a query asks for, to tell one from another; its order is no part of it. */
 export const askedOf = (query: ViewQuery | null, like: LikeAsk | null): string =>
@@ -62,11 +138,26 @@ export function useLibraryRows(o: {
 }): LibraryRows {
   const { client, store, grid, like, files } = o;
   const items = useItemQuery(client, o.query, like);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read as the query changes, which is a render after the search did.
-  const source = useMemo<LibraryRows["source"]>(
-    () => items && { ...checkedSource(items, files), search: o.searched },
-    [items, files],
+  // What was taken apart stays so until the person goes elsewhere.
+  const apart = useRef(new Set<ItemID>());
+  const inInbox = o.query?.filter.scope === "unsorted";
+  useEffect(() => {
+    if (!inInbox) apart.current.clear();
+  }, [inInbox]);
+  const here = useMemo(
+    () =>
+      items && !(items instanceof SimilarQuery) && hasStacks(items.query)
+        ? new RunsHere((part, changed) => new part.Runs(client, items, apart.current, changed))
+        : null,
+    [client, items],
   );
+  const [open, setOpened] = useState<{ of: RunsHere | null; run: OpenRun | null }>(NONE_OPEN);
+  const opened = open.of === here ? open.run : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read as the query changes, which is a render after the search did.
+  const source = useMemo<LibraryRows["source"]>(() => {
+    const all = items && checkedSource(items, files);
+    return all && { ...(here?.source(all) ?? all), search: o.searched };
+  }, [items, files, here]);
 
   const now = askedOf(o.query, like);
   // biome-ignore lint/correctness/useExhaustiveDependencies: as for the source.
@@ -133,17 +224,47 @@ export function useLibraryRows(o: {
     };
     // The grid does not have the rows in their newest order yet.
     let moved = false;
+    let joins = 0;
+    /** New cards wait to be told which stack they are on. */
+    const joining = (ctl: GridHandle<ItemID, Item>["controller"]): boolean => {
+      const waits = here?.runs?.reading && items.rows().some(([id]) => ctl.rows.indexOf(id) < 0);
+      if (waits) joins ||= performance.now() + JOIN_WAIT_MS;
+      else joins = 0;
+      return joins > performance.now();
+    };
+    /** Puts the rows in the grid as they are now; false while it cannot take them. */
+    const put = (ctl: GridHandle<ItemID, Item>["controller"]): boolean => {
+      const runs = here?.runs;
+      if (!here || !runs) return ctl.replaceRows(items.rows(), items.total, moved, others);
+      const { rows, total } = runs.show();
+      if (!runs.opened === !here.inside) {
+        if (!ctl.replaceRows(rows, total, moved && !here.inside, others)) return false;
+      } else {
+        const to = runs.opened
+          ? { scrollTop: 0, paddingTop: HEAD_ROOM }
+          : { scrollTop: here.inside?.from ?? 0, paddingTop: LINED_TOP };
+        const from = ctl.scrollTop;
+        if (!ctl.turnTo(rows, total, to)) return false;
+        ctl.clearSelection();
+        here.inside = runs.opened && { from };
+      }
+      const { opened: run } = runs;
+      setOpened((was) =>
+        was.of === here && was.run?.ids.length === run?.ids.length ? was : { of: here, run },
+      );
+      return true;
+    };
     const apply = () => {
       timer = undefined;
       const ctl = grid.current?.controller;
       if (!ctl) return;
       if (!store?.inMove) until = 0;
-      if (early(ctl)) {
+      if (early(ctl) || joining(ctl)) {
         timer = setTimeout(apply, 50);
         return;
       }
       // Still laying out the first load: try again shortly with the latest rows.
-      if (ctl.replaceRows(items.rows(), items.total, moved, others)) {
+      if (put(ctl)) {
         moved = false;
         ownMany = false;
       } else timer = setTimeout(apply, 100);
@@ -151,26 +272,69 @@ export function useLibraryRows(o: {
     const off = items.subscribe((_rows, _total, only, reordered) => {
       if (reordered) moved = true;
       // A few rows in their places, unless the grid still waits for every row.
-      if (only && timer === undefined && grid.current?.controller.changeRows(only)) return;
+      const alone = only && !here?.runs?.holds(only) ? only : undefined;
+      if (alone && timer === undefined && grid.current?.controller.changeRows(alone)) return;
       clearTimeout(timer);
       apply();
     });
+    if (here)
+      here.changed = () => {
+        clearTimeout(timer);
+        apply();
+      };
     return () => {
       off();
+      if (here) here.changed = () => {};
       offChanges?.();
       clearTimeout(timer);
     };
-  }, [items, store, grid]);
+  }, [items, store, grid, here]);
 
   // Changes from any client: the view reads what they can have touched, the grid the records.
   useEffect(() => {
     if (!store || !items) return;
     return store.onItemsChanged((c) => {
       items.changed(c);
+      if (!c.media) void here?.runs?.read();
       // A truncated change lists only some of the items it touched: any record may be stale.
       grid.current?.controller.invalidateRecords(c.truncated ? "all" : c.itemIds);
     });
-  }, [store, items, grid]);
+  }, [store, items, grid, here]);
+
+  const stacks = useMemo<Stacks>(() => {
+    const turn = (change: (runs: Runs) => boolean | undefined): boolean => {
+      const runs = here?.runs;
+      // Rows that wait above come in first, or nobody knows where the grid stood.
+      grid.current?.controller.letIn();
+      if (!runs || grid.current?.controller.loading || !change(runs)) return false;
+      here.changed();
+      return true;
+    };
+    return {
+      opened,
+      isOpen: () => !!here?.runs?.opened,
+      open: (id) =>
+        turn((runs) => {
+          const run = runs.runOf(id);
+          if (run) runs.opened = run;
+          return run !== null;
+        }),
+      close: () =>
+        void turn((runs) => {
+          if (!runs.opened) return false;
+          runs.opened = null;
+          return true;
+        }),
+      takeApart: (id) =>
+        void turn((runs) => {
+          const run = id === undefined ? runs.opened : runs.runOf(id);
+          if (run) runs.takeApart(run);
+          runs.opened = null;
+          return run !== null;
+        }),
+      apart: () => apart.current,
+    };
+  }, [here, grid, opened]);
 
   return {
     items,
@@ -182,6 +346,7 @@ export function useLibraryRows(o: {
     error,
     likeAnswer,
     closest,
+    stacks,
     onProgress: (loaded, total) =>
       change((l) => {
         const next = progressed(l.status, loaded, total);

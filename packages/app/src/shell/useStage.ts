@@ -86,7 +86,10 @@ const NOWHERE: MorphHost<ItemID> = {
 /** An opening puts the focus in the stage ("rename": in the title field); a step leaves it. */
 type How = "open" | "rename" | "go";
 
-/** The grid's order, its focus following along, so closing lands on the save shown last. */
+/**
+ * The grid's order, through a stack one after another, its focus following along, so closing lands on
+ * the save shown last.
+ */
 function throughGrid(grid: Grid): Way {
   return {
     pages: true,
@@ -96,15 +99,16 @@ function throughGrid(grid: Grid): Way {
       if (!ctl || at < 0) return null;
       const next =
         typeof dir === "number"
-          ? Math.max(0, Math.min(ctl.rows.count - 1, at + dir))
-          : neighbor(ctl.layout, at, dir);
-      if (next === at || next < 0) return null;
-      ctl.setFocus(next);
-      return ctl.rows.idAt(next);
+          ? ctl.rows.itemFrom(id, dir)
+          : ctl.rows.idsAt(neighbor(ctl.layout, at, dir))[0];
+      const stays = typeof dir !== "number" && next === ctl.rows.idsAt(at)[0];
+      if (next === undefined || next === id || stays) return null;
+      ctl.setFocus(ctl.rows.indexOf(next));
+      return next;
     },
     place(id) {
       const rows = grid.current?.controller.rows;
-      return { index: rows?.indexOf(id) ?? 0, count: rows?.count ?? 1 };
+      return { index: rows?.placeOf(id) ?? 0, count: rows?.items ?? 1 };
     },
     has: (id) => (grid.current?.controller.rows.indexOf(id) ?? -1) >= 0,
   };
