@@ -15,6 +15,7 @@ export {
   removePicture,
   removeTag,
   type StateChange,
+  setAuthor,
 } from "./actions.ts";
 export {
   ACTIVITY_PAGE,

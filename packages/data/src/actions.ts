@@ -54,10 +54,11 @@ async function inRuns(
     options: { batchId: BatchID },
   ) => Promise<{ changed: number; activityId?: ActivityID | null }>,
   batchId = newBatchId(),
+  size: number = LIMITS.ids,
 ): Promise<ActionResult> {
   const result: ActionResult = { changed: 0, activityIds: [] };
   const doneIds: ItemID[] = [];
-  for (const part of chunk(ids, LIMITS.ids)) {
+  for (const part of chunk(ids, size)) {
     let res: { changed: number; activityId?: ActivityID | null };
     try {
       res = await call(part, { batchId });
@@ -81,6 +82,29 @@ export function changeState(
 ): Promise<ActionResult> {
   const command = `items.${change}` as const;
   return inRuns(ids, (part, options) => client.call(command, { ids: part }, options));
+}
+
+/** So many are sent at once where each item takes a call of its own. */
+const TOGETHER = 16;
+
+/** Says who made these items; null says that nobody is named. */
+export function setAuthor(
+  client: CoreClient,
+  ids: readonly ItemID[],
+  author: string | null,
+): Promise<ActionResult> {
+  return inRuns(
+    ids,
+    async (part, options) => {
+      const all = await Promise.all(
+        part.map((id) => client.call("items.update", { id, author }, options)),
+      );
+      const written = all.flatMap((r) => r.activityId ?? []);
+      return { changed: written.length, activityId: written[0] ?? null };
+    },
+    undefined,
+    TOGETHER,
+  );
 }
 
 /** What a deletion forever did. It cannot be undone, so it carries no activity to undo. */

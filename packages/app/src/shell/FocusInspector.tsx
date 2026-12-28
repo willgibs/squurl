@@ -32,6 +32,8 @@ export interface FocusInspectorProps extends SaveEdits {
   /** The grid under a search for what is like this picture, or for a color of it. */
   onMoreLike(id: ItemID): void;
   onShowColor(color: RGB24): void;
+  /** Everything whose maker is this. */
+  onShowMaker(name: string): void;
 }
 
 /** What stands around the save in the focused view: the Inspector, for the save on the stage. */

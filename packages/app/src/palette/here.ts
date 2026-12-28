@@ -15,6 +15,7 @@ const HERE: Record<Place, readonly string[]> = {
   selection: [
     "board.new",
     "selection.getPicture",
+    "selection.maker",
     "selection.hide",
     "selection.trash",
     "selection.reveal",
@@ -24,6 +25,7 @@ const HERE: Record<Place, readonly string[]> = {
   item: [
     "focus.page",
     "focus.pick",
+    "focus.maker",
     "selection.getPicture",
     "focus.inspector",
     "selection.trash",

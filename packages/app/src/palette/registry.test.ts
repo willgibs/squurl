@@ -169,6 +169,7 @@ describe("windowCommands", () => {
       clearSelection: vi.fn(),
       inHidden: () => false,
       hide: vi.fn(),
+      setMaker: vi.fn(),
       trash: vi.fn(),
       reveal: { can: () => true, run: vi.fn() },
       openFile: { can: () => true, run: vi.fn(), app: null },

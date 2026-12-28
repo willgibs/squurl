@@ -110,7 +110,15 @@ const HOSTILE_TAGS = [
   "x".repeat(100),
 ];
 const HOSTILE_COLLECTION = `${RLO}<b>Swiss</b>\u200B ${"y".repeat(150)}`;
-type Show = "inspector" | "tags" | "collections" | "note" | "swatch" | "swatchMenu" | "textOpen";
+type Show =
+  | "maker"
+  | "inspector"
+  | "tags"
+  | "collections"
+  | "note"
+  | "swatch"
+  | "swatchMenu"
+  | "textOpen";
 
 interface Setup {
   item: Kind;
@@ -127,6 +135,8 @@ interface Setup {
   seen?: boolean;
   /** The picture's title, in place of "Harbor Festival poster". */
   title?: string;
+  /** Who made it. */
+  maker?: string;
   /** A tag an agent adds to the picture. */
   agentTag?: string;
   /** What an agent says the picture shows; `own`: what the person made of it. */
@@ -316,6 +326,9 @@ async function drive({ show, text, pending }: Setup): Promise<void> {
       ),
     );
     more.click();
+  } else if (show === "maker") {
+    panel.querySelector<HTMLElement>("[data-edit='maker'], [data-offer='maker']")?.click();
+    await until(() => panel.querySelector(".sq-inspector-maker textarea"));
   } else if (show === "swatch") {
     // Focused as by keyboard: nothing in the story has used the pointer.
     const swatch = await until(() =>
@@ -367,7 +380,11 @@ async function seed(client: CoreClient, kind: Kind, setup: Setup): Promise<ItemI
     const o = other.outcomes[0];
     if (o && "id" in o) window.__inspectorMock?.textIds.push(o.id);
   }
-  const main = setup.title ? ({ ...MAIN[kind], title: setup.title } as AddInput) : MAIN[kind];
+  const main = {
+    ...MAIN[kind],
+    ...(setup.title ? { title: setup.title } : {}),
+    ...(setup.maker ? { author: setup.maker } : {}),
+  } as AddInput;
   const added = await client.call("items.add", { inputs: [main] });
   const first = added.outcomes[0];
   const id = (first && "id" in first ? first.id : "") as ItemID;
@@ -534,6 +551,27 @@ type Story = StoryObj<typeof InspectorStory>;
 
 /** An image: its title, source, chips, note, what can be added, its colors and its facts. */
 export const Image: Story = { args: { item: "image", show: "inspector", palette: BOARD } };
+const MAKER = "Lena Orsund";
+/** Who made it, between the title and where it is from. */
+export const Maker: Story = {
+  args: { item: "image", show: "inspector", palette: BOARD, maker: MAKER },
+};
+/** Several names, longer than the label is wide. */
+export const MakerLong: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    maker:
+      "Lena Orsund, Tomás Beltrán-Achterberg, Studio Quarterdeck and the students of the Hafenschule für Gestaltung",
+  },
+};
+/** The name is being corrected, where it stands. */
+export const MakerEdited: Story = {
+  args: { item: "image", show: "maker", palette: BOARD, maker: MAKER },
+};
+/** Nobody was named, and a name is being written. */
+export const MakerAdded: Story = { args: { item: "image", show: "maker", palette: BOARD } };
 /** A save with nothing filed yet: no chips and no note, only the offers of them. */
 export const NothingFiled: Story = { args: { item: "bare", show: "inspector", palette: BOARD } };
 const DESCRIBED =

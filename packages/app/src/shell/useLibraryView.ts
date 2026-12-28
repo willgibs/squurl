@@ -32,6 +32,8 @@ export interface Destination {
   /** A view is the library's: naming one goes to the library. */
   view?: ViewId;
   search?: ViewSearch;
+  /** Its words are a name somebody gave: no typed form is read in them. */
+  asWords?: boolean;
   /** The order the search was kept with; it begins in its own without one. */
   sort?: ItemSort | undefined;
   /** A board over whatever else shows. Going anywhere without naming one closes the one that is. */
@@ -121,7 +123,7 @@ export function useLibraryView(o: {
       const leaves = to.view && to.view !== shown.current && searchOf(shown.current) !== null;
       const next = to.search ?? (leaves ? NO_SEARCH : undefined);
       const kept = to.view !== undefined && searchOf(to.view) !== null;
-      if (next) setSearch(next, kept);
+      if (next) setSearch(next, kept || to.asWords);
       if (next && (kept || leaves)) begin(next.chips, to.sort);
       setBoard(to.board ?? null);
     },

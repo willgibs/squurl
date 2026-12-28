@@ -486,6 +486,9 @@ export function Shell({
   // The saves a new collection is being named for.
   const [newFor, setNewFor] = useState<ItemID[]>([]);
   const newCollectionForSelection = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
+  /** Those whose maker is asked for. */
+  const [makerFor, setMakerFor] = useState<ItemID[]>([]);
+  const askMaker = useCallback(() => setMakerFor(selectedIds()), [selectedIds]);
 
   // The rail is the place things go while the Inbox is sorted, so Sort needs it and it needs Sort.
   const [sorting, setSorting] = useState(false);
@@ -674,6 +677,13 @@ export function Shell({
     },
     [toLibrary, showColor],
   );
+  const itemsBy = useCallback(
+    (name: string) => {
+      if (shown()) close();
+      go({ view: "all", search: { ...NO_SEARCH, words: name }, asWords: true });
+    },
+    [shown, close, go],
+  );
   // From an old save the window goes to the whole library first: what it was on would narrow it.
   const moreLikeOld = useCallback(
     (id: ItemID) => {
@@ -720,6 +730,7 @@ export function Shell({
       selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records,
       moreLike,
+      setMaker: askMaker,
       ...(pictures.menu ? { pictures: pictures.menu } : {}),
     }),
     [
@@ -731,6 +742,7 @@ export function Shell({
       selectedIds,
       records,
       moreLike,
+      askMaker,
       pictures.menu,
     ],
   );
@@ -1315,6 +1327,7 @@ export function Shell({
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
       inHidden: () => view === "hidden",
+      setMaker: askMaker,
       hide: () => void actOnSelection({ kind: view === "hidden" ? "unhide" : "hide" }),
       trash: trashSelection,
       reveal: revealFiles && {
@@ -1527,7 +1540,7 @@ export function Shell({
   );
   const savedOne = saving && collections.find((c) => c.id === saving.id);
   const FilePart = usePart(filePart, saving !== null);
-  const Asked = usePart(smallPart, mode === "collections" || newFor.length > 0);
+  const Asked = usePart(smallPart, mode === "collections" || newFor.length + makerFor.length > 0);
   const shownBoard = boards.open?.session;
   const { left: letBoardGo } = boards;
   const boardLeft = useCallback(
@@ -1901,6 +1914,14 @@ export function Shell({
             onClose={() => setNewFor([])}
           />
         ) : null}
+        {Asked ? (
+          <Asked.MakerDialog
+            ids={makerFor}
+            records={records}
+            onSave={(ids, name) => void Asked.saveMakers({ client, toast }, ids, name)}
+            onClose={() => setMakerFor([])}
+          />
+        ) : null}
         {Chosen ? <Chosen.DragStack ref={dragOut.stack} /> : null}
         {Chosen ? <Chosen.CardNames grid={grid} on={mode === "library" && !inTrash} /> : null}
         {rediscover.on && RediscoverPart ? (
@@ -2005,6 +2026,7 @@ export function Shell({
                 onRestore={() => actOnShown({ kind: "restore" })}
                 onMoreLike={moreLike}
                 onShowColor={itemsOfColor}
+                onShowMaker={itemsBy}
               />
             )
           }

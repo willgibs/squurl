@@ -31,6 +31,7 @@ export type RowId =
   | "uncollect"
   | "cover"
   | "rename"
+  | "maker"
   | "removePicture"
   | "hide"
   | "unhide"
@@ -97,6 +98,7 @@ const SHARE: Row = { id: "share", text: "Share…" };
 const REVEAL: Row = { id: "reveal", text: "Show in Finder" };
 const ADD: Row = { id: "add", text: "Add to Collection" };
 const BOARD: Row = { id: "board", text: "Add to Board" };
+const MAKER: Row = { id: "maker", text: "Set Maker…" };
 const REMOVE_PICTURE: Row = { id: "removePicture", text: "Remove Picture" };
 const TRASH: Row = { id: "trash", text: "Move to Trash", shortcut: "⌘⌫" };
 
@@ -137,7 +139,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
         ...(c.host.share ? gone(SHARE, c.shareable) : []),
       ],
       c.host.reveal ? gone(REVEAL, c.files) : [],
-      [ADD, BOARD, ...(c.here ? [uncollect(c.here)] : [])],
+      [ADD, BOARD, ...(c.here ? [uncollect(c.here)] : []), MAKER],
       [hide, TRASH],
     ];
     return { label: plural(c.count, "item"), groups: groups.filter((g) => g.length > 0) };

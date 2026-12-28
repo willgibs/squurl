@@ -71,6 +71,7 @@ function registered(): Set<string> {
     clearSelection: none,
     inHidden: no,
     hide: none,
+    setMaker: none,
     trash: none,
     inspector: "none",
     toggleInspector: none,
