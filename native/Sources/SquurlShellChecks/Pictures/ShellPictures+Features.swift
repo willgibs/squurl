@@ -222,7 +222,7 @@ extension ShellPictures {
             if (!r.ok) return r;
             const name = () => P.all(".sq-shell-inspector .sq-inspector-maker .sq-shell-link")[0];
             if (!name()) P.cmd("focus.inspector");
-            if (!(await P.until(name, 5000))) return P.done(false, "the maker's name is nothing to press");
+            if (!(await P.until(name, 5000))) return P.done(false, "there is no name of its maker to press");
             // The whole library comes back where the picture was looked at.
             window.__picsShown = true;
             name().click();
@@ -257,14 +257,14 @@ extension ShellPictures {
             P.stir();
             if (await P.until(() => button("Pause"), 3000)) button("Pause").click();
             if (!(await P.until(() => video().paused, 3000))) return P.done(false, "the video cannot be paused");
-            // By the player's own line: a time set on the video behind its back is not where it steps from.
+            // By the player's own line of time, with the line for its frames open: that one says when the
+            // frame is drawn, which in a window nobody sees can take more than one asking.
+            P.key(".");
             const line = () => P.all(".sq-focus-track")[0];
             const frame = () => Number(P.all(".sq-focus-closely")[0]?.textContent.match(/\\d+/)?.[0] ?? 0);
-            if (!(await P.until(line, 3000))) return P.done(false, "the video has no line of time");
+            if (!(await P.until(() => frame() > 0 && line(), 5000))) return P.done(false, "the line for its frames did not open");
             P.press(line());
-            await P.settle(3000);
-            P.key(".");
-            if (!(await P.until(() => frame() > 20, 5000)))
+            if (!(await P.until(() => frame() > 20, 15000)))
               return P.done(false, `the video stands at frame ${frame()}, not in its middle`);
             P.stir();
             const bar = P.all(".sq-focus-bar")[0];
