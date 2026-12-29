@@ -338,9 +338,15 @@ enum ShellPictures {
         /// Each state in `list`, in each appearance at each width.
         mutating func everywhere(_ list: KeyValuePairs<String, String>) async {
             for (look, appearance) in appearances {
+                // Only the sizes something is drawn at: through the others the window would go two sizes
+                // in one frame, which no person's does and a page answers with an error.
+                let drawn = widths.filter { width in
+                    list.contains { wants("\($0.key)-\(look)-\(width.name)") }
+                }
+                guard !drawn.isEmpty else { continue }
                 NSApplication.shared.appearance = NSAppearance(named: appearance)
                 window.appearance = NSAppearance(named: appearance)
-                for width in widths {
+                for width in drawn {
                     // Narrow is the window's minimum, which grows with the text.
                     let least = window.contentMinSize
                     let size = NSSize(
