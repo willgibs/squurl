@@ -9,6 +9,7 @@ import {
   isChromeVersion,
   listingPermissions,
   listingShortDescription,
+  MINIMUM_CHROME,
   OPTIONAL_PERMISSIONS,
   PERMISSIONS,
 } from "./build-check.ts";
@@ -85,6 +86,7 @@ describe("the release manifest", () => {
     name: "Squurl",
     description: listingShortDescription(listing),
     version: "0.9.0",
+    minimum_chrome_version: MINIMUM_CHROME,
     permissions: [...PERMISSIONS],
     optional_permissions: [...OPTIONAL_PERMISSIONS],
     icons,
@@ -100,6 +102,9 @@ describe("the release manifest", () => {
       checkProductionBuild(manifest, more, release);
     expect(refused({ ...good, manifest_version: 2 })).toEqual(["manifest_version must be 3"]);
     expect(refused({ ...good, name: "Squurl Saver" })).toEqual(['name must be "Squurl"']);
+    expect(refused({ ...good, minimum_chrome_version: "88" })).toEqual([
+      'minimum_chrome_version must be "123"',
+    ]);
     expect(refused({ ...good, description: "Save images to Squurl." })).toEqual([
       "description must be the short description in store/listing.md",
     ]);
