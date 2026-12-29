@@ -41,15 +41,16 @@ extension ShellPictures {
                     walk.missing.append("\(name): no cards to take")
                     continue
                 }
-                web.mouseDown(with: try ShellSmoke.mouse(.leftMouseDown, x, y, in: web))
+                web.mouseDown(with: try await ShellSmoke.mouse(.leftMouseDown, x, y, in: web))
                 for by in stride(from: 4.0, through: 60, by: 8) {
                     web.mouseDragged(
-                        with: try ShellSmoke.mouse(.leftMouseDragged, x + by, y + by, in: web))
+                        with: try await ShellSmoke.mouse(.leftMouseDragged, x + by, y + by, in: web)
+                    )
                     try await Task.sleep(for: .milliseconds(20))
                 }
                 _ = try await walk.page("await window.__pics.settle(600); return '{}';")
                 await walk.keep(name, of: web)
-                web.mouseUp(with: try ShellSmoke.mouse(.leftMouseUp, x, y, in: web))
+                web.mouseUp(with: try await ShellSmoke.mouse(.leftMouseUp, x, y, in: web))
             } catch { walk.missing.append("\(name): \(error)") }
         }
     }

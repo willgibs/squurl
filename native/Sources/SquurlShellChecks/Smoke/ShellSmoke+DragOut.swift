@@ -65,13 +65,13 @@ extension ShellSmoke {
                 system.picture = items.first?.draggingFrame ?? .zero
                 system.took = items.map { ($0.item as? URL)?.lastPathComponent ?? "no file" }
             }
-            web.mouseDown(with: try mouse(.leftMouseDown, x, y, in: web))
+            web.mouseDown(with: try await mouse(.leftMouseDown, x, y, in: web))
             // Out by the left edge, and on until the system has it, as a hand goes on.
             let last = ContinuousClock.now + .milliseconds(dragMilliseconds)
             var at = x
             while system.took == nil, ContinuousClock.now < last {
                 at -= at > -60 ? 40 : 1
-                web.mouseDragged(with: try mouse(.leftMouseDragged, at, y, in: web))
+                web.mouseDragged(with: try await mouse(.leftMouseDragged, at, y, in: web))
                 try await Task.sleep(for: .milliseconds(20))
             }
             // It came up in the other app: all the window hears is that the drag has ended.
@@ -84,8 +84,8 @@ extension ShellSmoke {
                 taken?.count == 1 && taken != ["no file"] && after["as"] as? String == "as it was",
                 "took \(taken?.joined(separator: ", ") ?? "nothing"); \(after["as"] ?? "?")"
                     + (taken == nil ? "; \(after["heard"] ?? "?")" : ""))
-            web.mouseDown(with: try mouse(.leftMouseDown, beside, y, in: web))
-            web.mouseUp(with: try mouse(.leftMouseUp, beside, y, in: web))
+            web.mouseDown(with: try await mouse(.leftMouseDown, beside, y, in: web))
+            web.mouseUp(with: try await mouse(.leftMouseUp, beside, y, in: web))
             let closed = try await evaluate(in: host, dragCloses, ["ceiling": dragMilliseconds])
             check(
                 "the first click beside \(what) then closes it", closed["closed"] as? Bool == true,
@@ -94,10 +94,16 @@ extension ShellSmoke {
         return wide
     }
 
-    /// A mouse event at a place of the page.
+    /// A mouse event at a place of the page, to be given to it at once. WebKit asks the Mac for the real
+    /// button at each event, so this waits while the person at it holds theirs: a press of the script's
+    /// that ended meanwhile would not end for the page, nor its next one begin.
     static func mouse(
         _ type: NSEvent.EventType, _ x: Double, _ y: Double, in web: ShellWebView
-    ) throws -> NSEvent {
+    ) async throws -> NSEvent {
+        let last = ContinuousClock.now + .seconds(20)
+        while NSEvent.pressedMouseButtons != 0, ContinuousClock.now < last {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         let place = web.viewPoint(fromPage: CGPoint(x: x, y: y))
         guard
             let event = NSEvent.mouseEvent(
