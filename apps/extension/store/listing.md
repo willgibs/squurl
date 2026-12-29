@@ -20,15 +20,19 @@ Choose Pictures lays out the page’s pictures and videos, largest first. Press 
 
 After a save, the panel says where it went. Choose another collection there, or write a line on why you kept it.
 
-The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
+The extension needs the free Squurl app, on a Mac with Apple silicon and macOS 26 or later. Get it at squurl.com, then turn on your browser in Squurl’s Settings, under Browser.
 
-What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It sees a page only when you use it there, and runs nothing in a page except when you press Capture Whole Page, which scrolls that page to its end and back, or Choose Pictures, which looks for the page’s pictures, or save a picture, a video or the page, which reads who the page says made it. To show you those, Chrome loads them once more from where the page has them, without cookies. It makes no other request, and has no account, no server and no analytics. Squurl itself downloads a picture or a video you save from its own address.
+What you save stays on your Mac. The extension talks only to the Squurl app, and has no account, no server and no analytics.
+
+It sees a page only when you use it there, and does something in the page only when you press. Capture Whole Page scrolls it to its end and back. Choose Pictures looks for its pictures and videos. Saving a picture, a video or the page reads who the page says made it.
+
+To show you a page’s pictures, Chrome loads them once more from where the page has them, without cookies. The extension makes no other request. Squurl itself downloads a picture or a video you save from its own address.
 
 Squurl is free.
 
 ### Category
 
-Productivity, under Tools (Will picks the nearest if the dashboard names them otherwise).
+Productivity, under Tools (or the nearest, if the dashboard names them otherwise).
 
 ### Language
 
@@ -105,15 +109,36 @@ https://squurl.com/privacy
 
 True because: apps/site/src/privacy.html.
 
+## Distribution
+
+- Payment: free of charge.
+- Visibility: Public.
+- Regions: all regions.
+
+## Test instructions
+
+For the person who reviews the extension. No user name or password.
+
+> The extension saves to Squurl, a free Mac app, so trying it takes a Mac with Apple silicon and macOS 26 or later. No account is needed.
+>
+> 1. Download Squurl from https://squurl.com and open it.
+> 2. In Squurl, choose Settings, then Browser, and turn on Google Chrome.
+> 3. On any web page, right-click a picture and choose Save Image to Squurl. It appears in Squurl’s Inbox.
+> 4. Click Squurl in Chrome’s toolbar for the rest: Save This Page, Choose Pictures, Capture Visible Page and Capture Whole Page.
+>
+> Without the app the panel says how to get it, and nothing is saved. The extension asks for its optional “scripting” permission inside a press on Choose Pictures, on Capture Whole Page or on a save, and gives it back when that page is done.
+
 ## By hand, before the listing goes live
 
-1. The developer account at the Chrome Web Store Developer Dashboard, with its one-time registration fee.
+The reviewer installs the app from squurl.com, so the app is there before the extension is submitted. The release that carries the store's id comes first, without being announced; the announcement waits for the review.
+
+1. The developer account at the Chrome Web Store Developer Dashboard, with its one-time registration fee. Its contact email is shown to everyone on the listing, so choose one for that. It also asks whether the publisher is a trader, by the European Union's definition; what a trader gives is shown too.
 2. The first upload of `squurl-0.9.0-chrome.zip` as a draft, not submitted.
 3. The Item ID from the dashboard (the Package tab shows it) written into the places apps/extension/README.md lists under “When the store has given the id”.
-4. The Store listing fields pasted from `apps/extension/store/listing.md`.
-5. The four screenshots and the small tile from `apps/extension/.output/store/`.
-6. The Privacy practices fields from listing.md.
-7. Before submitting, read the Data usage ticks against the dashboard’s own category names, and change them if they differ.
-8. Try one packed update by hand: an installed version without the optional `scripting` line, updated to one with it, shows no question and stays on. Only an unpacked copy has been tried.
-9. Before submitting, the site must be live, because the listing’s privacy policy address is the site’s /privacy page.
-10. After the 1.0 build carries the id: upload the 1.0.0 zip and submit for review with "publish automatically" unchecked, then publish at launch (within 30 days of the review).
+4. The 1.0 build with that id on squurl.com, its download and its /privacy page open to anyone.
+5. The `1.0.0` zip uploaded in place of the draft's.
+6. The Store listing fields pasted from `apps/extension/store/listing.md`, with the four screenshots and the small tile from `apps/extension/.output/store/`.
+7. The Privacy practices, Distribution and Test instructions fields from listing.md. Read the Data usage ticks against the dashboard's own category names, and change them if they differ.
+8. The test instructions followed once, word for word, on a Mac with the packed zip's extension and the downloaded app.
+9. Submit for review with "publish automatically" unchecked, then publish within 30 days of the review and announce.
+10. At the first update after that, watch one installed copy: a version without the optional `scripting` line, updated to one with it, shows no question and stays on. Only an unpacked copy has been tried.

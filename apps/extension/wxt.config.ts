@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
 import { noticesModules } from "../../scripts/notices-modules-plugin.mjs";
-import { extensionVersion, ICON_SIZES, pemBody } from "./src/build-check.ts";
+import { extensionVersion, ICON_SIZES, MINIMUM_CHROME, pemBody } from "./src/build-check.ts";
 
 /**
  * Development and end-to-end builds pin the unpacked extension's id with this public key, so the
@@ -42,6 +42,7 @@ export default defineConfig({
     description:
       "Save images, videos, links and pages to Squurl, the free design library on your Mac.",
     version: VERSION,
+    minimum_chrome_version: MINIMUM_CHROME,
     // The solid mark on its tile, made from brand/kit/icon/ by `just icons` (public/icon/).
     icons: ICONS,
     action: { default_title: "Squurl", default_icon: ICONS },

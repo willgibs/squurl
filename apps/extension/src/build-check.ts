@@ -88,6 +88,12 @@ const PICTURES = /\.png$/;
 /** The store's limit on the manifest's `description` (and so on the store's short line). */
 export const DESCRIPTION_MAX = 132;
 
+/**
+ * The oldest Chrome the store offers the extension to: the panel's note and its collection menu take
+ * the size of their text by `field-sizing`, which came with 123.
+ */
+export const MINIMUM_CHROME = "123";
+
 /** What the release manifest is held to beyond the code: the app's version and the listing. */
 export interface Release {
   /** The extension's version, from `extensionVersion` of AppVersion.swift. */
@@ -171,6 +177,9 @@ function checkRelease(manifest: Record<string, unknown>, release: Release): stri
   }
   if (manifest["version"] !== release.version) {
     problems.push(`version must be ${release.version}, the app's version as three numbers`);
+  }
+  if (manifest["minimum_chrome_version"] !== MINIMUM_CHROME) {
+    problems.push(`minimum_chrome_version must be "${MINIMUM_CHROME}"`);
   }
   const optional = manifest["optional_permissions"];
   const permissions = JSON.stringify([
