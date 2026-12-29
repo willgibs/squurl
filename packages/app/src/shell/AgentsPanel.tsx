@@ -10,6 +10,7 @@ import {
 } from "@squurl/data";
 import {
   AgentMark,
+  AppTile,
   Button,
   cleanUntrustedText,
   Icon,
@@ -209,9 +210,9 @@ export function AgentsPanel({
           <ul className="sq-shell-agents-apps">
             {a.connected.map((app) => (
               <li key={app.id} className="sq-shell-agents-app">
-                <span className="sq-activity-tile" aria-hidden="true">
+                <AppTile className="sq-activity-tile" icon={app.icon}>
                   {tileLetter(app.name)}
-                </span>
+                </AppTile>
                 <bdi className="sq-shell-agents-name">
                   {cleanUntrustedText(app.name) || "Unnamed app"}
                 </bdi>
