@@ -673,3 +673,25 @@ test("over an open item the board takes nothing", async ({ page }) => {
   await expect(surface(page)).toBeFocused();
   expect(await sent(page)).toEqual([]);
 });
+
+test("cards that just fit stand still beside a scroll bar that always shows", async ({ page }) => {
+  // Only where the system shows them, as GitHub's Macs do: elsewhere a bar takes no room.
+  await open(page, "open");
+  await openPanel(page);
+  await page.keyboard.type("blue");
+  await expect(cards(page)).toHaveCount(9);
+  for (let height = 636; height <= 684; height += 6) {
+    await page.setViewportSize({ width: 1280, height });
+    const wide = await panel(page)
+      .locator(".sq-grid")
+      .evaluate(async (el) => {
+        const seen: number[] = [];
+        for (let i = 0; i < 8; i++) {
+          await new Promise(requestAnimationFrame);
+          seen.push(el.clientWidth);
+        }
+        return seen.slice(3);
+      });
+    expect(new Set(wide).size, `${height} px high: ${wide}`).toBe(1);
+  }
+});
