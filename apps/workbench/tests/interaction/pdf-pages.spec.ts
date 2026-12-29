@@ -6,6 +6,7 @@ import { openStory } from "../helpers/story.ts";
 // its words, and the ones that are not read: one page, a password, one not counted.
 
 const sign = (p: Page) => p.locator(".sq-focus-pages > span");
+const onPage = async (p: Page) => Number((await sign(p).textContent())?.split(" ")[1]);
 const strip = (p: Page) => p.locator(".sq-pdf");
 const shown = (p: Page) => p.locator(".sq-pdf-page[data-shown]");
 const counter = (p: Page) => p.locator(".sq-focus-count");
@@ -73,7 +74,7 @@ test("a scroll at Fit comes to rest on a whole page", async ({ page }) => {
   await read(page);
   await page.mouse.move(400, 400);
   for (const by of [420, 500, 610]) {
-    const from = Number((await sign(page).textContent())?.split(" ")[1]);
+    const from = await onPage(page);
     await page.mouse.wheel(0, by);
     await expect(sign(page)).toHaveText(`Page ${from + 1} of 12`);
     await atRest(page, from + 1);
@@ -91,36 +92,56 @@ async function still(page: Page): Promise<void> {
   });
 }
 
-test("one push of a wheel turns one page, however far it goes, and so do three", async ({
-  page,
-  browserName,
-}) => {
-  // A page is 684 px on: 700 ends just past the next one's own place, and 2000 nearly three pages on.
-  // Chromium brings that one in many small steps, as it does a drag.
-  for (const by of browserName === "chromium" ? [420, 610, 700, 800] : [420, 610, 700, 800, 2000]) {
-    // The first push after it opened: the page that comes into view is laid out under the scroll.
-    await read(page);
-    await atRest(page, 1);
-    await page.mouse.move(400, 400);
-    await page.mouse.wheel(0, by);
-    await still(page);
-    await atRest(page, 2);
-  }
-  // The next one comes while the page of the last still glides in.
-  for (let i = 0; i < 3; i++) {
-    await page.mouse.wheel(0, 500);
-    await page.waitForTimeout(200);
-  }
-  await still(page);
-  await atRest(page, 5);
-});
+/** Every frame of the page takes this long, as on a Mac that has much else to do. */
+async function busy(page: Page, ms: number): Promise<void> {
+  await page.addInitScript((long) => {
+    const work = () => {
+      const from = performance.now();
+      while (performance.now() - from < long);
+      requestAnimationFrame(work);
+    };
+    requestAnimationFrame(work);
+  }, ms);
+}
 
-/** Two fingers on a trackpad: many small pushes, and after a flick ever smaller ones. */
+for (const ms of [0, 40])
+  test(`one push of a wheel turns one page, however far it goes, and so do three${ms ? ", on a busy Mac too" : ""}`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(ms > 0 && browserName === "chromium");
+    if (ms > 0) await busy(page, ms);
+    // A page is 684 px on: 700 ends just past the next one's own place, and 2000 nearly three pages on.
+    // Chromium brings that one in many small steps, as it does a drag.
+    for (const by of browserName === "chromium"
+      ? [420, 610, 700, 800]
+      : [420, 610, 700, 800, 2000]) {
+      // The first push after it opened: the page that comes into view is laid out under the scroll.
+      await read(page);
+      await atRest(page, 1);
+      await page.mouse.move(400, 400);
+      await page.mouse.wheel(0, by);
+      await still(page);
+      await atRest(page, 2);
+    }
+    // The next one comes while the page of the last still glides in.
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.wheel(0, 500);
+      await page.waitForTimeout(200);
+    }
+    await still(page);
+    await atRest(page, 5);
+  });
+
+/** Two fingers on a trackpad: many small pushes, and after a flick ever smaller ones. They come at the
+ * fingers' own pace: a page that is busy gets several at once, and never keeps the next one waiting. */
 async function pushes(page: Page, many: readonly number[], held = -1): Promise<number> {
+  const taken: Promise<void>[] = [];
   for (const [i, by] of many.entries()) {
-    await page.mouse.wheel(0, by);
+    taken.push(page.mouse.wheel(0, by));
     await page.waitForTimeout(i === held ? 300 : 12);
   }
+  await Promise.all(taken);
   await still(page);
   return many.reduce((sum, by) => sum + by, 0);
 }
@@ -142,14 +163,17 @@ test("a flick turns one page, a slow drag past the middle too, and a long one se
   await atRest(page, 2);
   await pushes(page, DRAG);
   await atRest(page, 3);
-  // One that falters once, so that the strip sets out for the page before the rest of it comes.
+  // One that falters once, so that the strip sets out for the page before the rest of it comes. The rest
+  // is a push of its own if it finds the strip still on its way: one page or two, and a whole one.
   await pushes(page, FLICK, 5);
-  await atRest(page, 4);
+  const two = await onPage(page);
+  expect([4, 5]).toContain(two);
+  await atRest(page, two);
   // And a long one several: 2000 px are nearly three pages. How many is not said: where the pushes
   // falter, WebKit takes what comes after for another one.
   await pushes(page, LONG);
-  const on = Number((await sign(page).textContent())?.split(" ")[1]);
-  expect(on).toBeGreaterThanOrEqual(6);
+  const on = await onPage(page);
+  expect(on).toBeGreaterThanOrEqual(two + 2);
   await atRest(page, on);
 });
 
