@@ -112,6 +112,36 @@ test("a card size change keeps a grid at its top there, and else the first card 
   }
 });
 
+test("cards of text above, which change their height with the size, do not carry another card into its place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 820 });
+  // Short and long ones between the pictures: a short one is as tall as the card size says.
+  const added = await page.evaluate(async () => {
+    const inputs = Array.from({ length: 24 }, (_, i) => ({
+      kind: "note" as const,
+      text: i % 3 ? `Note ${i}` : `Note ${i}. ${"A longer line about the paper. ".repeat(6)}`,
+    }));
+    return (await window.__shellMock?.agent.call("items.add", { inputs }))?.outcomes.length;
+  });
+  expect(added).toBe(24);
+  await expect.poll(async () => (await place(page)).total).toBeGreaterThan(added ?? 0);
+  await still(page);
+  const moved: string[] = [];
+  for (const top of [300, 420, 540, 660, 780, 900]) {
+    for (const size of ["Large", "Small"]) {
+      await scrollGrid(page, top);
+      await still(page);
+      const before = await place(page);
+      await choose(page, size);
+      const by = ((await yOf(page, before.id)) ?? Number.NaN) - before.y;
+      if (!(Math.abs(by) <= 2)) moved.push(`${size} at ${top}: ${Math.round(by)} px`);
+      await choose(page, "Medium");
+    }
+  }
+  expect(moved).toEqual([]);
+});
+
 test("new saves show at the top of a grid at its top, and wait above a grid scrolled down", async ({
   page,
 }) => {
