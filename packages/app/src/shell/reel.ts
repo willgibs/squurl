@@ -343,8 +343,11 @@ export class FilmReel extends Reel {
   private helpedUntil = 0;
   private helps = 0;
   private anew = false;
-  /** Paused, it drew nothing and playing did: it is played over a frame as soon as one stays away. */
-  private blind = false;
+  /** Paused, a video of this page drew nothing and playing it did: each is played over a frame then as
+   * soon as one stays away, until one draws again while it is paused. */
+  static blind = false;
+  /** On its way from one place it was taken to, by playing over, to the last one. */
+  private chasing = false;
   /** It plays for the picture of one frame, and is paused for everybody else. */
   private peeking = false;
   /** Whether its sound was off before it was silenced here; null while nothing is. */
@@ -390,7 +393,7 @@ export class FilmReel extends Reel {
   }
   get moment(): number {
     const exact = this.slowly || this.standing;
-    if (this.peeking && !exact) return this.aimed;
+    if ((this.peeking || this.chasing) && !exact) return this.aimed;
     if (exact && this.times && this.frame >= 0) return frameStart(this.times, this.frame);
     return exact && this.any ? this.named : this.v.currentTime;
   }
@@ -469,11 +472,11 @@ export class FilmReel extends Reel {
     if (Math.abs(frameAt(t, this.shown) - frameAt(t, this.aimed)) <= 1) return;
     const later = this.helps - QUICK_HELPS;
     if (later >= 0 && !waited) return this.proveIn(HELP_AGAIN_MS * 1.5 ** later, trip, true);
-    const ask = (this.anew || this.helps === 0) && !this.blind;
+    const ask = this.anew || this.helps === 0;
     this.helps++;
     this.anew = false;
     if (ask) return this.goTo(this.aimed);
-    if (this.blind || this.helps === 2) {
+    if (this.helps === 2) {
       if (await this.playOver(frameAt(t, this.aimed))) return;
       if (over()) return;
     }
@@ -498,7 +501,7 @@ export class FilmReel extends Reel {
     if (!t) return false;
     const from = frameStart(t, i);
     const lasts = frameEnd(t, i) - from;
-    const most = this.blind ? OVERS : FIRST_OVERS;
+    const most = FilmReel.blind ? OVERS : FIRST_OVERS;
     for (let n = 0; n < most; n++) {
       const there = await new Promise<boolean>((done) => {
         // All of it in one go: who ends this may play the video in the same breath.
@@ -527,11 +530,11 @@ export class FilmReel extends Reel {
       });
       if (this.gone || turn !== this.turn || trip !== this.trip) return false;
       if (!there) continue;
-      this.blind = true;
+      FilmReel.blind = true;
       v.currentTime = this.aimed;
       return true;
     }
-    this.blind = false;
+    FilmReel.blind = false;
     v.currentTime = this.aimed;
     return false;
   }
@@ -546,7 +549,7 @@ export class FilmReel extends Reel {
       this.any = true;
       this.named = this.shown = meta.mediaTime;
       // It draws as it should again.
-      if (v.paused) this.blind = false;
+      if (v.paused) FilmReel.blind = false;
       const t = this.times;
       if (!t) {
         this.hears?.(-1);
@@ -637,7 +640,7 @@ export class FilmReel extends Reel {
       await this.show(next);
       if (turn !== this.turn) return;
       // Each frame played over by itself would come too late.
-      if (this.blind) return this.slowItself();
+      if (FilmReel.blind) return this.slowItself();
       i = next;
       this.drew();
     }
@@ -712,17 +715,40 @@ export class FilmReel extends Reel {
   /** Takes it to another time, by the bar or a key: playing, it plays on from there. A step that is
    * under way would bring it back to its own frame. */
   take(to: number): void {
-    this.end();
+    const { chasing } = this;
+    if (!chasing) this.end();
     this.helpedUntil = performance.now() + HELPED_MS;
     this.helps = 0;
     this.anew = false;
-    this.goTo(to);
+    if (chasing) this.aimed = to;
+    else if (FilmReel.blind && this.times && this.v.paused) void this.chase(this.times, to);
+    else this.goTo(to);
     this.settled = false;
     // The engine names its frame only once the picture is there, and a step may come before that.
     this.named = to;
     this.any = true;
     if (this.times) this.frame = frameAt(this.times, to);
     if (this.slowly) void this.slow(this.turn);
+  }
+
+  /** To one place after the other by playing over, so that pictures come along the way too: dragged
+   * along its line, it would otherwise be sent on before any was there. */
+  private async chase(t: FrameTimes, first: number): Promise<void> {
+    const { turn } = this;
+    this.chasing = true;
+    this.aimed = first;
+    for (;;) {
+      const to = this.aimed;
+      const i = frameAt(t, to);
+      const seen = () => frameAt(t, this.shown) === i;
+      // It may draw again by itself, as there is room.
+      const there = await this.go(to, NAMED_MS / 2, (is) => is === i, seen);
+      if (turn === this.turn && !there) await this.playOver(i);
+      if (this.gone || turn !== this.turn) return;
+      if (this.aimed === to) break;
+    }
+    this.chasing = false;
+    this.changed();
   }
 
   // ---------------------------------------------------------------- standing
@@ -735,6 +761,7 @@ export class FilmReel extends Reel {
   }
 
   protected override drop(): void {
+    this.chasing = false;
     this.stop?.();
   }
 
@@ -753,7 +780,7 @@ export class FilmReel extends Reel {
       const there = await this.seek(this.in(t, i, aim), i);
       if (this.gone || turn !== this.turn) return;
       if (there) return on(aim);
-      if (this.blind) break;
+      if (FilmReel.blind) break;
     }
     // Another picture than before says that it draws, and that nothing leads to this one.
     if (this.shown === drawn) {

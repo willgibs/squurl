@@ -79,7 +79,9 @@ class Film extends EventTarget {
       this.seeking = this.at !== to;
       this.dispatchEvent(new Event("seeked"));
       if (this.paused && this.bare) return;
-      if (!this.paused && this.short) return this.goOn(Math.max(0, Math.ceil(to / EACH - 1e-6)));
+      const slowly = this.playbackRate < 1 && this.stale + this.deaf === 0;
+      if (!this.paused && (this.short || slowly))
+        return this.goOn(Math.max(0, Math.ceil(to / EACH - 1e-6)));
       if (this.stale > 0 || this.deaf > 0) {
         if (this.stale > 0) this.stale--;
         else this.deaf--;
@@ -151,6 +153,7 @@ beforeEach(() => {
     setTimeout(() => f(performance.now()), 10),
   );
   told = TIMES;
+  FilmReel.blind = false;
   film = new Film();
   reel = new Reel(
     film as unknown as HTMLVideoElement,
@@ -573,6 +576,38 @@ describe("a video whose pictures were let go of as it was paused", () => {
         false,
       ]);
     }
+  });
+
+  it("shows pictures along the way as it is dragged, and the last place in the end", async () => {
+    const drag = async () => {
+      const seen = new Set<number>();
+      for (let n = 40; n <= 160; n++) {
+        const to = n / 200;
+        reel.take(to);
+        await pass(12);
+        expect([reel.moment, reel.playing]).toEqual([to, false]);
+        seen.add(film.seen);
+      }
+      await pass(1500);
+      expect([film.seen, film.paused, film.muted]).toEqual([20, true, false]);
+      expect(film.currentTime).toBeCloseTo(0.8, 6);
+      return seen.size;
+    };
+    // That it draws nothing is known once it was let rest, and then of the next video too.
+    await drag();
+    reel.take(0.2);
+    await pass(1500);
+    expect(await drag()).toBeGreaterThan(4);
+    reel.close();
+    reel = new Reel(
+      film as unknown as HTMLVideoElement,
+      () => {},
+      () => {},
+    );
+    await reel.know();
+    reel.take(0.2);
+    await pass(1500);
+    expect(await drag()).toBeGreaterThan(4);
   });
 
   it("is not played once it draws again", async () => {
