@@ -615,15 +615,17 @@ const deepNames =
     const harbor = await make("Harbor");
     const parts = ["Logos", "Posters", "Signs and wayfinding", "Photographs from the pier"];
     for (let n = 0; n < rounds; n++) {
-      const [part, year] = [
-        parts[Math.floor(n / 5) % 4] as string,
-        2014 + (Math.floor(n / 20) % 12),
+      const [part, year] = [parts[Math.floor(n / 5) % 4] as string, 2014 + Math.floor(n / 20)];
+      const round = `${part} / Round ${year}`;
+      // No two folders have one way: the part's own is there once.
+      const ways = [
+        n < 20 ? part : `${round} / Sketches`,
+        round,
+        `${round} / Sent to the printer`,
+        `${round} / Sent to the printer / Final`,
+        `${round} / Leftovers`,
       ];
-      const way = [part, `Round ${year}`, "Sent to the printer", "Final"].slice(0, 1 + (n % 5));
-      await make(
-        n % 5 === 4 ? `${way.slice(0, 2).join(" / ")} / Leftovers` : way.join(" / "),
-        harbor,
-      );
+      await make(ways[n % 5] as string, harbor);
     }
     return undefined;
   };
