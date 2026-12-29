@@ -1,7 +1,7 @@
 // The controls of what plays in the focused view (FocusPlayer.tsx): one capsule at the picture's
 // foot. With the pointer on it, or while a frame is stood on, it opens upward by one line for looking
 // closely: a frame back and on, the length of a stretch, the speed. The line it had does not move.
-import { Glass, Icon, IconButton, Tooltip } from "@squurl/ui";
+import { Glass, Icon, IconButton, keepToastsClear, Tooltip } from "@squurl/ui";
 import { ImagePlus, Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
 import {
   type HTMLAttributes,
@@ -119,18 +119,10 @@ export function PlayerBar(p: PlayerBarProps): ReactElement {
   // A toast stands clear of the bar (player-bar.css): how far from the window's foot its edges are.
   const { top } = p.place;
   useLayoutEffect(() => {
-    const { style } = document.body;
     const low = window.innerHeight - top - LOW_LINE;
-    style.setProperty("--focus-bar-low", `${low}px`);
-    style.setProperty("--focus-bar-high", `${low + LOW_LINE + (open ? OPENED_LINE : 0)}px`);
+    keepToastsClear({ low, high: low + LOW_LINE + (open ? OPENED_LINE : 0) });
   });
-  useLayoutEffect(
-    () => () => {
-      document.body.style.removeProperty("--focus-bar-low");
-      document.body.style.removeProperty("--focus-bar-high");
-    },
-    [],
-  );
+  useLayoutEffect(() => () => keepToastsClear(null), []);
 
   const drawn = p.kind === "animated";
   const width = !drawn ? p.place.width : open ? Math.min(DRAWN_WIDTH, p.room) : 40;
