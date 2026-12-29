@@ -63,6 +63,8 @@ public final class ShellWebView: WKWebView {
     }
 
     public override func mouseDown(with event: NSEvent) {
+        // The last one ends before the next begins.
+        if endsLater != nil { comeUp() }
         lastMouseDown = event
         lastMouseDragged = nil
         super.mouseDown(with: event)
@@ -99,7 +101,33 @@ public final class ShellWebView: WKWebView {
     /// Tells the page that the button came up. While the system has the mouse, for a window or a
     /// file being dragged, the page never hears of it, and would spend the next press on that. It
     /// comes up beside the page, so that it is no click on what was pressed.
+    ///
+    /// Escape gives a drag up while the button is still held. WebKit asks the Mac for the button at
+    /// each event, and one that comes up while it is held ends no press: the page would hear neither
+    /// `pointerup` nor the next `pointerdown`. So it comes up once the hand lets go.
     private func endPress() {
+        guard realButtonHeld() else { return comeUp() }
+        endsLater?.cancel()
+        endsLater = Task { [weak self] in
+            while self?.realButtonHeld() == true {
+                try? await Task.sleep(for: .milliseconds(20))
+                if Task.isCancelled { return }
+            }
+            self?.comeUp()
+        }
+    }
+
+    private var endsLater: Task<Void, Never>?
+    /// What WebKit reads. A test says it itself.
+    var realButtonHeld: () -> Bool = { NSEvent.pressedMouseButtons & 1 == 1 }
+
+    public override func mouseUp(with event: NSEvent) {
+        endsLater?.cancel()
+        endsLater = nil
+        super.mouseUp(with: event)
+    }
+
+    private func comeUp() {
         guard let press = lastMouseDown,
             let up = NSEvent.mouseEvent(
                 with: .leftMouseUp, location: convert(viewPoint(fromPage: Self.beside), to: nil),

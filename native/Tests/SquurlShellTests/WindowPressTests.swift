@@ -75,18 +75,22 @@ import WebKit
 
     /// The button goes down at a place of the page and, unless the window took it, up again.
     func press(_ x: CGFloat, _ y: CGFloat, clicks: Int = 1, up: Bool = true) async throws {
-        func event(_ type: NSEvent.EventType) throws -> NSEvent {
-            try #require(
+        func event(_ type: NSEvent.EventType) async throws -> NSEvent {
+            // WebKit reads the Mac's real button at each event: the person's own press has to be over.
+            for _ in 0..<1_000 where NSEvent.pressedMouseButtons != 0 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return try #require(
                 NSEvent.mouseEvent(
                     with: type, location: NSPoint(x: x, y: 600 - y), modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                     clickCount: clicks, pressure: type == .leftMouseDown ? 1 : 0))
         }
-        web.mouseDown(with: try event(.leftMouseDown))
+        web.mouseDown(with: try await event(.leftMouseDown))
         try await settled()
         if up {
-            web.mouseUp(with: try event(.leftMouseUp))
+            web.mouseUp(with: try await event(.leftMouseUp))
             try await settled()
         }
     }
@@ -172,6 +176,25 @@ import WebKit
                 == ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].map {
                     "\($0) button"
                 })
+    }
+
+    /// Escape ends a drag while the button is still held: the page hears of its end once it is let go.
+    @Test func aDragGivenUpWithTheButtonHeldEndsAsItIsLetGo() async throws {
+        await heard("document.querySelector('section').hidden = false")
+        var held = true
+        web.realButtonHeld = { held }
+        try await press(140, 30, up: false)
+        web.endedDrag([])
+        try await settled()
+        #expect(await told() == ["pointerdown button", "mousedown button"])
+        held = false
+        try await settled()
+        let after = await told()
+        #expect(after.contains { $0.hasPrefix("pointerup") })
+        #expect(!after.contains { $0.hasPrefix("click") })
+        // And once only: a press that began meanwhile is not ended by it.
+        try await press(140, 30)
+        #expect(await told().filter { $0.hasPrefix("pointerup") }.count == 1)
     }
 
     /// The button was let go before the page answered: there is nothing left to follow it.
