@@ -190,7 +190,6 @@ extension ShellPictures {
         // As Finder drags a picture over the window and lets it go on the search.
         "find-like": feature(
             """
-            window.__picsChip = true;
             const dataTransfer = new DataTransfer();
             dataTransfer.items.add(new File([new Uint8Array(8)], "picture.webp", { type: "image/webp" }));
             const fire = (type, at = { clientX: innerWidth / 2, clientY: innerHeight / 2 }) => document.body.dispatchEvent(
@@ -224,7 +223,6 @@ extension ShellPictures {
             const name = () => P.all(".sq-shell-inspector .sq-inspector-maker .sq-shell-link")[0];
             if (!name()) P.cmd("focus.inspector");
             if (!(await P.until(name, 5000))) return P.done(false, "the maker's name is nothing to press");
-            window.__picsChip = true;
             // The whole library comes back where the picture was looked at.
             window.__picsShown = true;
             name().click();
@@ -235,10 +233,12 @@ extension ShellPictures {
         "kept-search": feature(
             """
             P.cmd("mode.collections");
-            const link = () => P.all(`a[href="#search:${F.search}"]`)[0];
+            // In a narrow window the sidebar is away until it is asked for.
+            const show = P.all(".sq-shell-rail-show")[0];
+            if (show) show.click();
+            const link = () => P.all(`.sq-shell-rail a[href="#search:${F.search}"]`)[0];
             if (!(await P.until(link))) return P.done(false, "the kept search is not in the page");
             link().click();
-            window.__picsChip = true;
             window.__picsShown = true;
             return P.done(await P.until(() => P.all(".sq-search-title").length && P.grid()?.rows.count > 0, 8000),
               "the kept search did not open");
@@ -257,18 +257,15 @@ extension ShellPictures {
             P.stir();
             if (await P.until(() => button("Pause"), 3000)) button("Pause").click();
             if (!(await P.until(() => video().paused, 3000))) return P.done(false, "the video cannot be paused");
-            // It can still be on its way to its beginning, so it is asked until it stays.
-            const there = () => {
-              const v = video();
-              if (!v.seeking && Math.abs(v.currentTime - 1) > 0.1) v.currentTime = 1;
-              return !v.seeking && Math.abs(v.currentTime - 1) < 0.1;
-            };
-            for (let i = 0; i < 3; i++) {
-              if (!(await P.until(there, 3000))) return P.done(false, "the video does not go to a second in");
-              await P.settle(1000, 200);
-            }
-            P.key(".");
+            // By the player's own line: a time set on the video behind its back is not where it steps from.
+            const line = () => P.all(".sq-focus-track")[0];
+            const frame = () => Number(P.all(".sq-focus-closely")[0]?.textContent.match(/\\d+/)?.[0] ?? 0);
+            if (!(await P.until(line, 3000))) return P.done(false, "the video has no line of time");
+            P.press(line());
             await P.settle(3000);
+            P.key(".");
+            if (!(await P.until(() => frame() > 20, 5000)))
+              return P.done(false, `the video stands at frame ${frame()}, not in its middle`);
             P.stir();
             const bar = P.all(".sq-focus-bar")[0];
             if (!bar) return P.done(false, "the video has no bar");

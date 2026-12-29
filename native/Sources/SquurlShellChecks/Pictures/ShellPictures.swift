@@ -461,6 +461,10 @@ enum ShellPictures {
             let back = try await page(
                 "return JSON.stringify(await window.__pics.home());", until: end)
             if let note = back["note"] as? String { missing.append("\(name): \(note)") }
+            if let left = back["left"] as? String {
+                missing.append("\(name): \(left)")
+                return
+            }
             var result = try await page(body, until: end)
             if result["retry"] as? Bool == true {
                 // A state the page could not show after what came before: noted, then drawn
