@@ -295,6 +295,17 @@ enum ShellSmoke {
         return (sent == -1 && error == EPIPE, "write \(sent), errno \(error)")
     }
 
+    /// Made as the app quits, over all the run did: the checks above see what they look at, and a page
+    /// that was refused something can look whole.
+    static func faultsCheck() -> (name: String, ok: Bool, detail: String) {
+        let faults = PageFaults.shared.report
+        return (
+            "no page was refused what it asked, or had an error that nobody took", faults.isEmpty,
+            faults.isEmpty
+                ? "but for what the checks asked for on purpose" : faults.joined(separator: "; ")
+        )
+    }
+
     /// The run's last check, made as the app quits.
     static func unseenCheck() -> (name: String, ok: Bool, detail: String) {
         // Put back at once or not: it was on a screen, clear, for as long as that took.
@@ -410,6 +421,9 @@ enum ShellSmoke {
                 "ceiling": ceilingMilliseconds,
             ]
             begin("running the page checks")
+            // On purpose, and heard, or the run would be deaf to the others.
+            PageFaults.shared.mean("core.notACommand")
+            PageFaults.shared.mean("a rejection of the check's own")
             let page = try await evaluate(webView, pageChecks, arguments)
             check(
                 "origin is squurl-app",
@@ -903,6 +917,7 @@ enum ShellSmoke {
         } catch (e) {
           out.unknownCommand = e.code;
         }
+        void Promise.reject(new Error("a rejection of the check's own"));
         out.frameRate = JSON.parse(await bridge.request("shell.info", "{}")).frameRateOverride;
 
         // Subscribed before the add, since events are not replayed.

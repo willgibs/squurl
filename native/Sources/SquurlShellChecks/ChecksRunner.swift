@@ -111,7 +111,13 @@ public final class ChecksRunner {
             // And when, and why, the window would have appeared (it never draws off screen).
             host.onReveal = { [self] in tell($0.line) }
         }
-        if mode.isSmoke { ShellSmoke.installFakeEffects(on: host) }
+        switch mode {
+        case .smoke:
+            ShellSmoke.installFakeEffects(on: host)
+            PageFaults.shared.watch(host) { ShellSmoke.currentStep }
+        case .pictures: PageFaults.shared.watch(host) { ShellPictures.currentStep }
+        case .bench, .offScreen: break
+        }
     }
 
     /// Starts the run once the host has. `library` and `service` are the app's own, still opening.
@@ -119,11 +125,12 @@ public final class ChecksRunner {
         _ host: ShellHost, library: AppLibrary?,
         service: Task<AppService?, Never>?, at libraryFolder: URL?
     ) {
+        PageFaults.shared.watch(host.inSight)
         switch mode {
         case .smoke: runSmoke(host, library: library, service: service)
         case .bench(let options): runBench(host, options, service: service)
         case .pictures(let folder):
-            runPictures(host, into: folder, library: library, at: libraryFolder)
+            runPictures(host, into: folder, library: library, service: service, at: libraryFolder)
         case .offScreen: break
         }
     }
@@ -208,6 +215,7 @@ public final class ChecksRunner {
                 left ? "core.sock left behind" : "core.sock removed"
             ))
         result.checks.append(typed)
+        result.checks.append(ShellSmoke.faultsCheck())
         result.checks.append(ShellSmoke.unseenCheck())
         result.passed = result.checks.allSatisfy(\.ok)
         print(result.report)
@@ -243,7 +251,8 @@ public final class ChecksRunner {
 
     /// Seeds the library and writes the pictures, then quits as a logout does.
     private func runPictures(
-        _ host: ShellHost, into folder: URL, library: AppLibrary?, at url: URL?
+        _ host: ShellHost, into folder: URL, library: AppLibrary?,
+        service: Task<AppService?, Never>?, at url: URL?
     ) {
         let limit = ShellPictures.watchdogSeconds
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
@@ -255,7 +264,7 @@ public final class ChecksRunner {
             var ok = false
             if let library = try? await library?.library(), let url {
                 ok = await ShellPictures.run(
-                    host: host, folder: folder, library: url,
+                    host: host, folder: folder, library: url, service: service,
                     ingestIdle: { await library.waitUntilIngestIdle(timeout: .seconds(300)) })
             } else {
                 print("pictures: FAIL the library did not open")

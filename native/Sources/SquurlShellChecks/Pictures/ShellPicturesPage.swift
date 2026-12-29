@@ -163,6 +163,10 @@ extension ShellPictures {
             if (window.__picsRealPlace || !r || typeof r !== "object") return r;
             if (command === "app.info") { const { transientPlace, ...kept } = r; return kept; }
             if (command === "extension.browsers") { const { blocked, ...kept } = r; return kept; }
+            // macOS says which app started an agent's program, and none started the one of these states:
+            // it has the icon that the real one has.
+            if (command === "clients.list" && window.__picsApp)
+              return { ...r, clients: r.clients.map((c) => (c.kind === "agent" ? { ...c, app: window.__picsApp } : c)) };
             return r;
           };
           client.__picsPlace = true;

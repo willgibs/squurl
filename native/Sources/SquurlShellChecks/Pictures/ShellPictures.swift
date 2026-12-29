@@ -63,7 +63,8 @@ enum ShellPictures {
     /// Runs the whole walk; false when the page never loaded or the seeding failed. A state that
     /// cannot be reached is named in `MISSING.txt`, never skipped in silence.
     static func run(
-        host: ShellHost, folder: URL, library: URL, ingestIdle: () async -> Bool
+        host: ShellHost, folder: URL, library: URL, service: Task<AppService?, Never>?,
+        ingestIdle: () async -> Bool
     ) async -> Bool {
         begin("loading the interface")
         guard await host.waitForLoad(), let webView = host.webView, let window = host.window
@@ -95,13 +96,15 @@ enum ShellPictures {
         var failed: String?
         do {
             try await everything(
-                &walk, host: host, seed: seed, library: library, ingestIdle: ingestIdle)
+                &walk, host: host, seed: seed, library: library, service: service,
+                ingestIdle: ingestIdle)
         } catch {
             // What was drawn until then is still worth its sheets.
             failed = "\(currentStep): \(error)"
             walk.missing.append("the run ended at \(currentStep): \(error)")
             print("pictures: FAIL \(currentStep): \(error)")
         }
+        let faults = await walk.faults()
         begin("writing the contact sheets")
         let sheets = ContactSheets.write(walk.taken, to: folder)
         walk.writeMissing()
@@ -111,13 +114,14 @@ enum ShellPictures {
         print("pictures: \(walk.times)")
         sayMoves()
         sayUndrawn(walk)
-        return failed == nil && walk.undrawn.isEmpty && !walk.taken.isEmpty
+        for fault in faults { print("pictures: WRONG \(fault)") }
+        return failed == nil && walk.undrawn.isEmpty && !walk.taken.isEmpty && faults.isEmpty
     }
 
     /// The walk from the first launch to the last state of Sort.
     private static func everything(
         _ walk: inout Walk, host: ShellHost, seed: String, library: URL,
-        ingestIdle: () async -> Bool
+        service: Task<AppService?, Never>?, ingestIdle: () async -> Bool
     ) async throws {
         begin("starting the page")
         _ = try await walk.page(helpers)
@@ -167,6 +171,7 @@ enum ShellPictures {
         await held(&walk)
         await overOtherApps(&walk, host: host)
         await walk.everywhere(youngStates)
+        try await features(&walk, host: host, seed: seed, service: service)
         // Sort files what the other states show, and comes after them; the thousands come last.
         guard walk.wants(sortStates) || walk.wants(thousandsStates) else { return }
         for (made, list) in [(sortReady, sortStates), (thousandsReady, thousandsStates)]
@@ -223,12 +228,14 @@ enum ShellPictures {
             print("pictures: FAIL \(currentStep): \(error)")
             return false
         }
+        let faults = await walk.faults()
         walk.writeMissing()
         print(
             "pictures: wrote \(walk.taken.count) pictures after a second launch;"
                 + " \(walk.missing.count) lines in MISSING.txt")
         sayMoves()
         sayUndrawn(walk)
+        for fault in faults { print("pictures: WRONG \(fault)") }
         return walk.missing.isEmpty
     }
 
@@ -277,6 +284,8 @@ enum ShellPictures {
         var onTaken: (String) -> Void = { _ in }
         /// Every picture that was asked for and is not there, whatever kept it.
         var undrawn: [(state: String, name: String)] = []
+        /// The pictures in which an error stands that their state does not name, or not the one it names.
+        var wrong: [String] = []
         /// What `MISSING.txt` said before this launch.
         var before = ""
         /// `SQUURL_PICTURES_ONLY` (`just pictures <pattern>`): only the pictures whose names match.
@@ -379,13 +388,11 @@ enum ShellPictures {
             let config = WKSnapshotConfiguration()
             config.afterScreenUpdates = true
             do {
+                try await lookForErrors(in: web, name, until: .now + .seconds(stateSeconds))
                 let image = try await inTime(.now + .seconds(stateSeconds)) {
                     try await web.takeSnapshot(configuration: config)
                 }
-                let file = folder.appending(path: "\(name).png")
-                try ContactSheets.png(of: image, size: web.bounds.size, ground: window)
-                    .write(to: file)
-                taken.append((name, file))
+                try write(image, name, size: web.bounds.size)
             } catch { missing.append("\(name): \(error)") }
         }
 
@@ -476,17 +483,21 @@ enum ShellPictures {
             if result["settled"] as? Bool == false {
                 missing.append("\(name): drawn before the page settled (still moving after 10 s)")
             }
+            let webView = webView
+            try await lookForErrors(in: webView, name, until: end)
             let config = WKSnapshotConfiguration()
             config.afterScreenUpdates = true
-            let webView = webView
             let image = try await inTime(end) {
                 try await webView.takeSnapshot(configuration: config)
             }
-            let file = folder.appending(path: "\(name).png")
-            try ContactSheets.png(of: image, size: webView.bounds.size, ground: window)
-                .write(to: file)
-            taken.append((name, file))
+            try write(image, name, size: webView.bounds.size)
             onTaken(name)
+        }
+
+        mutating func write(_ image: NSImage, _ name: String, size: NSSize) throws {
+            let file = folder.appending(path: "\(name).png")
+            try ContactSheets.png(of: image, size: size, ground: window).write(to: file)
+            taken.append((name, file))
         }
 
         static let allReached = "Every state was reached.\n"

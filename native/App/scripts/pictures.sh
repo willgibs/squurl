@@ -178,6 +178,18 @@ if not os.path.exists(eagle):
         record(where, held)
         open(os.path.join(where, held["name"] + ".webp"), "wb").write(open(path(i), "rb").read())
     subprocess.run(["xattr", "-wx", "com.apple.FinderInfo", "0000000000000000200000" + "00" * 21, eagle], check=True)
+# Four screenshots of one app, seconds apart, and one of another before them, named as macOS names them;
+# and a picture that is nowhere in the library. The same pictures as the samples, with other bytes at their end.
+shots = os.path.join(fixtures, "Screenshots")
+os.makedirs(shots)
+flat = sorted(chosen[8:], key=lambda i: abs(i["height"] / i["width"] - 0.66))[:6]
+def copied(i, where, more):
+    with open(where, "wb") as f: f.write(open(path(i), "rb").read() + more)
+    return where
+taken = [("Tideline", "2.41.09")] + [("Harbor", f"3.07.{10 + 9 * n}") for n in range(4)]
+shots = [{"path": copied(flat[n], os.path.join(shots, f"Screenshot 2026-12-22 at {at} PM.webp"), b"shot"), "app": app}
+         for n, (app, at) in enumerate(taken)]
+stranger = copied(flat[5], os.path.join(fixtures, "From a friend.webp"), b"stranger")
 unknown = os.path.join(fixtures, "Palette export.sqx")
 open(unknown, "wb").write(bytes((i * 37 + 11) % 256 for i in range(4096)))
 json.dump({
@@ -214,7 +226,8 @@ json.dump({
     "svgs": sorted(glob.glob(os.path.abspath("apps/workbench/src/shell/media/svg/*.svg"))),
     "undrawn": undrawn,
     "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare), "folder": folder,
-    "eagle": eagle,
+    "eagle": eagle, "shots": shots, "stranger": stranger,
+    "reel": os.path.abspath("apps/site/src/static/samples/play/loop-02.mp4"),
     "search": words.most_common(1)[0][0] if words else "poster",
 }, open(seed_file, "w"))
 EOF
@@ -245,13 +258,18 @@ launch
 if [ -z "$pid" ] && [ -s "$out/ids.json" ] && [ -s "$out/sheet-01.png" ]; then
   launch SQUURL_PICTURES_AGAIN=1
 fi
-grep "^pictures:" "$sandbox.log" | grep -v "^pictures: FAIL not drawn: " || true
+grep "^pictures:" "$sandbox.log" | grep -vE "^pictures: (FAIL not drawn: |WRONG )" || true
 for need in MISSING.txt sheet-01.png; do
   [ -s "$out/$need" ] || { echo "pictures: FAIL no $need"; status=1; }
 done
 rm -f "$out/seed.json" "$out/ids.json"
 echo "pictures: $out"
-# Last, for whoever reads only the end: what was asked for and has no picture (MISSING.txt says why).
+# Last, for whoever reads only the end: an error in a picture that is not meant to show one, a page that
+# was refused something, and what was asked for and has no picture (MISSING.txt says why).
+if grep "^pictures: WRONG " "$sandbox.log"; then
+  echo "pictures: FAIL something is wrong in what was drawn"
+  status=1
+fi
 undrawn="$(sed -n 's/^pictures: FAIL not drawn: //p' "$sandbox.log" | paste -sd , - | sed 's/,\([^ ]\)/, \1/g')"
 if [ -n "$undrawn" ]; then
   echo "pictures: FAIL not drawn: $undrawn"
