@@ -400,6 +400,8 @@ type Pointer =
       x: number;
       y: number;
       start: { x: number; y: number };
+      /** Where the page stood. */
+      top: number;
       additive: boolean;
       lasso: boolean;
     };
@@ -626,12 +628,18 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         else ctl.setFocus(idx, { domFocus: true });
         down = { kind: "card", idx, x: e.clientX, y: e.clientY, deferredSelect, dragging: false };
       } else {
+        // On a scroll bar that takes room: the page is not pressed.
+        if (e.clientX >= el.getBoundingClientRect().left + el.clientLeft + el.clientWidth) {
+          down = null;
+          return;
+        }
         lassoBase = ctl.selection;
         down = {
           kind: "space",
           x: e.clientX,
           y: e.clientY,
           start: ctl.toLayout(e.clientX, e.clientY),
+          top: el.scrollTop,
           additive: mods.toggle || mods.shift,
           lasso: false,
         };
@@ -690,7 +698,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         return;
       }
       if (d.lasso) ctl.setLasso(null, ctl.selection, true);
-      else if (!canceled && !d.additive) ctl.clearSelection();
+      // A bar that lies over the page is told from it by what it did: the page has moved.
+      else if (!canceled && !d.additive && d.top === el.scrollTop) ctl.clearSelection();
     };
     const onUp = (e: PointerEvent) => finish(e, false);
     // Pointer events carry no click count in Chromium (detail is 0), so open on dblclick.
