@@ -13,6 +13,8 @@ package final class SightController {
     var mayMove: () -> Bool = { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// How many there are has changed.
     var counted: () -> Void = {}
+    /// Told what the library was asked and how it answered; only the checks ask (`ShellHost.onPage`).
+    package var onAnswer: (@MainActor (_ request: String, _ answer: Data) -> Void)?
 
     package private(set) var sights = Sights()
     private var windows: [String: any SightWindow] = [:]
@@ -94,6 +96,7 @@ package final class SightController {
         let mine = round
         defer { if mine == round { coming.subtract(new) } }
         let library = library ?? listen()
+        library.onAnswer = onAnswer
         do {
             let items = try await library.pictures(new)
             for id in new {

@@ -48,6 +48,9 @@ public final class ShellHost: NSObject {
     private var frameProbe: FrameProbe?
     /// Where the time to the first screen went: the smoke run's, set before `start`.
     package var times: FirstScreenTimes?
+    /// Told of each page as it is made, the window's and every one of the panel over other apps, before
+    /// it loads. Only the checks ask, before `start`; nil in a person's copy.
+    package var onPage: (@MainActor (ShellBridge, WKWebViewConfiguration) -> Void)?
     private var loadWaiters: [CheckedContinuation<Bool, Never>] = []
     package private(set) var lastLoadError: String?
     /// Page loads committed so far (the first load and every reload). For the smoke check.
@@ -321,6 +324,7 @@ public final class ShellHost: NSObject {
         config.preferences.tabFocusesLinks = true
         if configuration.ephemeralDataStore { config.websiteDataStore = .nonPersistent() }
         bridge.install(in: config)
+        onPage?(bridge, config)
         frameRateStatus = FrameRateOverride.apply(to: config.preferences)
         return config
     }
