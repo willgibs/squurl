@@ -215,7 +215,7 @@ async function board(f: Facts, id: BoardID, chosen: boolean): Promise<HTMLElemen
       onNamed={nothing}
       onTrash={nothing}
       onRestoreItems={nothing}
-      onChosen={nothing}
+      onBar={nothing}
       onOpenItem={nothing}
       library={{
         client: f.core,

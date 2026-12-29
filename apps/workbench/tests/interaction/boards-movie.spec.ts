@@ -128,6 +128,16 @@ test("nothing is made before Save is pressed, and then what was chosen", async (
   await press(page, "Save…");
   await expect(toast(page)).toContainText("Saved the movie.");
   await expect(panel(page)).toHaveCount(0);
+  // Above the board's tools, with nothing chosen.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const at = (part: string) => document.querySelector(part)?.getBoundingClientRect();
+        const [toast, tools] = [at(".sq-toast"), at(".sq-board-bar-actions")];
+        return toast && tools && Math.round(tools.top - toast.bottom);
+      }),
+    )
+    .toBe(8);
   const [saved] = await asked(page, "save");
   expect(saved?.movie).toMatchObject({
     background: "dark",
