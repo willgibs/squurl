@@ -19,7 +19,7 @@ package final class SightController {
     package private(set) var sights = Sights()
     private var windows: [String: any SightWindow] = [:]
     /// Asked for, and being read.
-    private var coming: Set<String> = []
+    private(set) var coming: Set<String> = []
     private var library: SightLibrary?
     /// Goes up as all are closed: what was being read for before does not come any more.
     private var round = 0
