@@ -370,6 +370,8 @@ import Testing
         let changed = try await app.send("items.update", ["id": item, "title": "Changed"])
         #expect(changed.result["activityId"] is String)
         _ = try await app.send("collections.update", ["id": place, "name": "Northlight 2"])
+        // What an agent may know is asked when it is told, and by the next step the item is in sight.
+        await setting.h.core.announcer.drain()
         _ = try await app.send("collections.delete", ["id": place])
         let last = try await app.notes(["in sight again"])
         await setting.h.core.announcer.drain()
