@@ -53,8 +53,8 @@
   will-change: transform;
 }
 
-.sq-color-strip:is([data-scrolling], [data-always]) .sq-color-strip-handle,
-.sq-color-strip[data-always] .sq-color-strip-track {
+.sq-color-strip[data-scrolling] .sq-color-strip-handle,
+:root[data-bars] :is(.sq-color-strip-handle, .sq-color-strip-track) {
   opacity: 1;
 }
 
@@ -90,20 +90,6 @@
 }
 .sq-color-strip-word:empty {
   display: none;
-}
-
-/* What the system's own bars take of a scroller: nothing where they lie over it. */
-.sq-color-strip-probe {
-  position: absolute;
-  width: 40px;
-  height: 40px;
-  overflow-x: hidden;
-  overflow-y: scroll;
-  visibility: hidden;
-  pointer-events: none;
-}
-.sq-color-strip-probe > div {
-  height: 10px;
 }
 
 .sq-grid[data-own-bar] {

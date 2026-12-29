@@ -18,41 +18,8 @@ export function listStories(): StoryEntry[] {
   return Object.values(index.entries).filter((e) => e.type === "story");
 }
 
-const withoutGutter = new WeakSet<Page>();
-/**
- * Playwright starts Chromium with every scroll bar hidden, and on Linux `scrollbar-gutter` keeps the
- * room of a bar all the same: a page nobody ever sees. There the room goes too. Where bars show, and on
- * a Mac, where they lie over the page, nothing changes.
- */
-async function noGutterWithoutBars(page: Page): Promise<void> {
-  if (withoutGutter.has(page) || page.context().browser()?.browserType().name() !== "chromium")
-    return;
-  withoutGutter.add(page);
-  await page.addInitScript(() => {
-    document.addEventListener("DOMContentLoaded", () => {
-      const taken = (css: string) => {
-        const box = document.createElement("div");
-        box.style.cssText = `position: absolute; width: 100px; height: 100px; ${css}`;
-        document.body.append(box);
-        const width = box.offsetWidth - box.clientWidth;
-        box.remove();
-        return width;
-      };
-      if (
-        taken("overflow-y: scroll") > 0 ||
-        taken("overflow-y: auto; scrollbar-gutter: stable") === 0
-      )
-        return;
-      const style = document.createElement("style");
-      style.textContent = "* { scrollbar-gutter: auto !important; }";
-      document.head.append(style);
-    });
-  });
-}
-
 /** Opens one story full-frame with the scheme global set, and waits until it has rendered. */
 export async function openStory(page: Page, id: string, scheme: Scheme = "light"): Promise<void> {
-  await noGutterWithoutBars(page);
   await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=scheme:${scheme}`);
   await page.waitForFunction(
     (s) =>

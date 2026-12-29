@@ -1,0 +1,45 @@
+/*
+ * Scroll bars where the system always shows them, as beside a mouse (bars.ts): a slim handle with
+ * nothing behind it, the one the order by color has. Bars that come with the scrolling are the system's.
+ */
+:root {
+  /* What the bar at the window's edge takes of a page: its margin there, so nothing on it moves. */
+  --sq-edge-bar: 0px;
+}
+:root[data-bars] {
+  --sq-edge-bar: 16px;
+}
+
+@layer components {
+  :root[data-bars] :not(.sq-bars-probe)::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: transparent;
+  }
+  :root[data-bars] :not(.sq-bars-probe)::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  :root[data-bars] :not(.sq-bars-probe)::-webkit-scrollbar-thumb {
+    min-width: 28px;
+    min-height: 28px;
+    border: 2px solid transparent;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--sq-text-primary) 28%, transparent) padding-box;
+  }
+  :root[data-bars] :not(.sq-bars-probe)::-webkit-scrollbar-thumb:is(:hover, :active) {
+    background-color: color-mix(in srgb, var(--sq-text-primary) 46%, transparent);
+  }
+
+  @media (prefers-contrast: more) {
+    :root[data-bars] :not(.sq-bars-probe)::-webkit-scrollbar-thumb {
+      background-color: color-mix(in srgb, var(--sq-text-primary) 62%, transparent);
+    }
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--sq-text-primary) 28%, transparent) transparent;
+    }
+  }
+}

@@ -72,6 +72,10 @@ async function signsIn(page: Page): Promise<void> {
 
 async function open(page: Page, story: StoryEntry, scheme: Scheme): Promise<void> {
   await openStory(page, story.id, scheme);
+  // Whether a Mac shows its scroll bars all the time is its own choice (@squurl/ui bars.ts).
+  await page.addStyleTag({
+    content: "::-webkit-scrollbar-thumb { background: none !important; }",
+  });
   await picturesIn(page);
   await signsIn(page);
   if (!story.tags.includes("snap-controls-receded")) await keepControls(page);

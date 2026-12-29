@@ -394,7 +394,9 @@ export class GridController<Id, R> {
     const el = this.scroller;
     if (!el) return;
     const box = this.boxOf(el);
-    const w = el.clientWidth - this.reach;
+    // Not the width inside a scroll bar: one lies in the margin beside the cards, and they stay where
+    // they are whether it shows or not.
+    const w = el.offsetWidth - this.reach;
     const h = el.clientHeight;
     const was = this.box;
     this.box = box;
@@ -1417,12 +1419,10 @@ export class GridController<Id, R> {
         places.set(idx, { x, y: r.y - this.box.top, w: r.w, h: r.h });
       }
     }
-    // Cards from outside the grid's box are not cut at its edge as they come. A grid that shows its
-    // scroll bar loses it meanwhile: the margin keeps the width the cards are laid out for.
-    // Nor can it scroll: a wheel ends the entrance.
+    // Cards from outside the grid's box are not cut at its edge as they come. Nor can it scroll
+    // meanwhile: a wheel ends the entrance.
     const el = this.scroller;
     if (places.size > 0 && this.scrollTop === 0) {
-      el.style.marginInlineEnd = `${el.offsetWidth - el.clientWidth}px`;
       el.dataset.entering = "";
       el.addEventListener("wheel", this.endEntrance, { passive: true });
     }
@@ -1447,7 +1447,6 @@ export class GridController<Id, R> {
     this.cancelFades();
     if (!this.scroller) return;
     this.scroller.removeEventListener("wheel", this.endEntrance);
-    this.scroller.style.marginInlineEnd = "";
     delete this.scroller.dataset.entering;
   };
 

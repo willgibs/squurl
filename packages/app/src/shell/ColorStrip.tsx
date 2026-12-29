@@ -3,7 +3,7 @@
 // there as a ribbon, with the word for the color under the pointer, and a press goes to it.
 //
 // The system's bar is hidden meanwhile, so this one does what that does. Where the system always
-// shows its bars, this one is always there too, in the room they take.
+// shows its bars, this one is always there too, in the same place.
 //
 // Scrolling renders nothing: one listener moves the handle, and the ribbon inside it the other way.
 import type { ShownColor } from "@squurl/api/color-order";
@@ -28,11 +28,6 @@ import {
 /** How long the handle stays after the last scroll, ms. */
 const LINGER_MS = 900;
 const LEAST_HANDLE = 28;
-/**
- * Where bars take room, a page gets a little lower as it makes way for one. It keeps its bar until
- * it is this much lower than the window, or it would have one and lose it by turns, px.
- */
-const MAKES_WAY = 40;
 
 export function ColorStrip(p: {
   client: CoreClient;
@@ -41,43 +36,36 @@ export function ColorStrip(p: {
 }): ReactElement {
   const { client, store, grid } = p;
   const strip = useRef<HTMLDivElement>(null);
-  const probe = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const ctl = grid.current?.controller;
-    if (!strip.current || !probe.current || !ctl?.scroller) return;
-    return follow(strip.current, probe.current, ctl, ctl.scroller, client, store);
+    if (!strip.current || !ctl?.scroller) return;
+    return follow(strip.current, ctl, ctl.scroller, client, store);
   }, [client, store, grid]);
   return (
-    <>
-      <div
-        ref={strip}
-        className="sq-color-strip"
-        role="slider"
-        tabIndex={0}
-        aria-label="Color"
-        aria-orientation="vertical"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={0}
-        hidden
-      >
-        <div className="sq-color-strip-track" />
+    <div
+      ref={strip}
+      className="sq-color-strip"
+      role="slider"
+      tabIndex={0}
+      aria-label="Color"
+      aria-orientation="vertical"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={0}
+      hidden
+    >
+      <div className="sq-color-strip-track" />
+      <div className="sq-color-strip-ribbon" />
+      <div className="sq-color-strip-handle">
         <div className="sq-color-strip-ribbon" />
-        <div className="sq-color-strip-handle">
-          <div className="sq-color-strip-ribbon" />
-        </div>
-        <span className="sq-color-strip-word" aria-hidden="true" />
       </div>
-      <div ref={probe} className="sq-color-strip-probe" aria-hidden="true">
-        <div />
-      </div>
-    </>
+      <span className="sq-color-strip-word" aria-hidden="true" />
+    </div>
   );
 }
 
 function follow(
   el: HTMLElement,
-  probe: HTMLElement,
   ctl: GridController<ItemID, Item>,
   scroller: HTMLElement,
   client: CoreClient,
@@ -189,18 +177,10 @@ function follow(
   };
   const calm = new Calm(systemClock, () => void read());
 
-  /** Where the system's bar would take room of the page, this one stands in as much. */
-  const makeRoom = () => {
-    const wide = el.hidden ? 0 : probe.offsetWidth - probe.clientWidth;
-    const right = wide > 0 ? `${wide}px` : "";
-    if (scroller.style.right !== right) scroller.style.right = right;
-  };
   /** The page has another height, the window another size, or the rows another order. */
   const measure = () => {
     const view = scroller.clientHeight;
-    const keeps = el.hidden || !el.hasAttribute("data-always") ? 0 : MAKES_WAY;
-    el.hidden = ctl.docHeight() <= view + 1 - keeps;
-    makeRoom();
+    el.hidden = ctl.docHeight() <= view + 1;
     length = el.clientHeight;
     geometry = handle(length, view, ctl.docHeight(), LEAST_HANDLE);
     bar.style.height = `${geometry.height}px`;
@@ -212,7 +192,6 @@ function follow(
   let frame = 0;
   const check = () => {
     frame = 0;
-    el.toggleAttribute("data-always", probe.offsetWidth > probe.clientWidth);
     measure();
     const order = sampled(ctl.rows.count).map((i) => ctl.rows.idAt(i));
     const moved = order.length !== ids.length || order.some((id, i) => id !== ids[i]);
@@ -240,7 +219,6 @@ function follow(
 
   const room = new ResizeObserver(soon);
   scroller.setAttribute("data-own-bar", "");
-  room.observe(probe.firstElementChild as HTMLElement);
   room.observe(el);
 
   // ---- a hand on it
@@ -351,6 +329,5 @@ function follow(
     cancelAnimationFrame(frame);
     clearTimeout(rest);
     scroller.removeAttribute("data-own-bar");
-    scroller.style.right = "";
   };
 }

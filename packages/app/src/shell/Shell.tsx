@@ -40,7 +40,13 @@ import {
   type LibraryStoreOptions,
   type ShelfID,
 } from "@squurl/data";
-import { closeMenus, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
+import {
+  closeMenus,
+  createToastManager,
+  type SettingsPage,
+  ToastProvider,
+  watchBars,
+} from "@squurl/ui";
 import {
   type CSSProperties,
   type ReactElement,
@@ -543,6 +549,7 @@ export function Shell({
     if (mode === "library" && !rediscover.on && !stage.shown()) focusGridAfter(grid);
   });
   useEffect(() => onlyWordsAreChosen(window), []);
+  useLayoutEffect(watchBars, []);
   useWholeWindow({
     shell,
     open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null || fileOpen,
