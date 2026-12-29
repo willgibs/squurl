@@ -31,6 +31,7 @@ const GUIDES = {
     "Work with what you saved",
     "Keep a picture in sight",
     "Say what each picture is for",
+    "Show a board to someone",
     "Screenshots of one app",
     "One project at a time",
     "Folders you already have",
