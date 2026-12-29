@@ -56,6 +56,20 @@ actor Gate {
         #expect(await bridge.handle(body).0 as? String == "1")
     }
 
+    /// Whoever listens hears the answer of the core, and a refusal by the bridge itself.
+    @Test func tellsHowEachRequestWasAnswered() async {
+        let bridge = ShellBridge(
+            commandHandler: { request, _ in
+                guard request == "items.query" else { throw BridgeError.forbidden }
+                return "1"
+            }, isAllowedOrigin: { _ in true })
+        var heard: [String] = []
+        bridge.onAnswer = { heard.append("\($0.command) \($1 ?? "-") \($2 != nil)") }
+        _ = await bridge.handle(body)
+        _ = await bridge.handle(["v": 1, "cmd": "items.trash", "payload": "{}"])
+        #expect(heard == ["items.query 1 false", "items.trash - true"])
+    }
+
     /// Two quick choices keep the later one: messages are begun in the order they came.
     @Test func beginsMessagesInTheOrderTheyCame() async {
         @MainActor final class Seen {

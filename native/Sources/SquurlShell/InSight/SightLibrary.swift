@@ -8,6 +8,7 @@ import SquurlModels
 final class SightLibrary {
     private let session: Task<Session, any Error>
     private var hearing: Task<Void, Never>?
+    var onAnswer: (@MainActor (_ request: String, _ answer: Data) -> Void)?
 
     init(open: @escaping @Sendable () async throws -> Session) {
         session = Task { try await open() }
@@ -42,9 +43,10 @@ final class SightLibrary {
         let request = ShellPayload.encode([
             "v": 1, "id": "in-sight", "command": "items.get", "params": ["ids": ids],
         ])
+        let said = await session.handle(Data(request.utf8))
+        onAnswer?(request, said)
         let answer = try APICoders.decoder().decode(
-            API.ResponseEnvelope<API.ItemsGetResult>.self,
-            from: await session.handle(Data(request.utf8)))
+            API.ResponseEnvelope<API.ItemsGetResult>.self, from: said)
         guard case .ok(let ok) = answer else {
             throw BridgeError.unavailable("the library did not answer")
         }

@@ -31,6 +31,10 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var inFlight = 0
     /// Only in the smoke run.
     var times: FirstScreenTimes?
+    /// Told how each request was answered: the reply, or the error's JSON. Only the checks ask
+    /// (`ShellHost.onPage`); nil in a person's copy.
+    package var onAnswer:
+        (@MainActor (_ request: BridgeRequest, _ reply: String?, _ error: String?) -> Void)?
 
     public init(
         commandHandler: @escaping BridgeCommandHandler,
@@ -76,6 +80,9 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard message.frameInfo.isMainFrame, isAllowedOrigin(message.frameInfo.securityOrigin)
         else {
             log.error("refused a bridge message from a frame outside the interface")
+            if let onAnswer, let request = try? BridgeRequest.decode(message.body) {
+                onAnswer(request, nil, BridgeError.forbidden.json)
+            }
             replyHandler(nil, BridgeError.forbidden.json)
             return
         }
@@ -103,7 +110,14 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
             let request = try BridgeRequest.decode(body)
             let answered = times?.request(request.command, request.payload)
             defer { answered?() }
-            return (try await answer(request), nil)
+            do {
+                let reply = try await answer(request)
+                onAnswer?(request, reply, nil)
+                return (reply, nil)
+            } catch {
+                onAnswer?(request, nil, BridgeError.from(error).json)
+                throw error
+            }
         } catch {
             return (nil, BridgeError.from(error).json)
         }

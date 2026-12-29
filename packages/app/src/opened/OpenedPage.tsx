@@ -77,7 +77,8 @@ const FILES: FileCheck = {
   files: () => null,
   own: null,
 };
-const QUIET = { countInbox: false };
+// It holds no kept searches, and its session does not answer for them.
+const QUIET = { countInbox: false, keptSearches: false };
 const NO_ROOM = () => 0;
 /** The second click of a double click is not another press. */
 const once = (act: () => void) => (e: { detail: number }) => e.detail <= 1 && act();
