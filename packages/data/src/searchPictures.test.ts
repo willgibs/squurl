@@ -91,13 +91,9 @@ describe("the picture of a kept search", () => {
     expect(searches.map((s) => t.shown(s.id))).toEqual(items.map((x) => x.id));
   });
 
-  it("asks nothing for one that nobody has opened yet, and takes it from what is found", async () => {
+  it("is taken from what is found where it is opened, with no search", async () => {
     const items = [gray(), item(), item()];
     const t = setup(items, [kept("sch_a")]);
-    t.want("sch_a");
-    await t.pass();
-    expect(t.asked).toEqual([]);
-    expect(t.shown("sch_a")).toBe("none");
     t.pictures.found(
       "sch_a" as SearchID,
       items.map((x) => x.id),
@@ -108,6 +104,57 @@ describe("the picture of a kept search", () => {
     expect(t.shown("sch_a")).toBe(items[1]?.id);
     expect(t.saved.at(-1)).toEqual([["sch_a", items[1]?.id]]);
     expect(t.asked).toEqual(["items.get"]);
+  });
+
+  it("is there from the first for one that nobody has opened, after one search", async () => {
+    const items = [gray(), item(), item()];
+    const t = setup(items, [kept("sch_a"), kept("sch_b")], [["sch_b" as SearchID, item().id]]);
+    const seen: unknown[] = [];
+    t.pictures.subscribe(() => seen.push(t.shown("sch_a")));
+    t.want("sch_a");
+    // Until it is known nothing is claimed: no magnifier that gives way to a picture.
+    expect(t.shown("sch_a")).toBeUndefined();
+    await t.pass();
+    expect(seen).toEqual([items[1]?.id]);
+    expect(t.saved.at(-1)).toContainEqual(["sch_a", items[1]?.id]);
+    // Opened after that, it stays.
+    t.pictures.found("sch_a" as SearchID, [items[2]?.id as ItemID, items[1]?.id as ItemID], true);
+    await t.pass(2000);
+    expect(t.shown("sch_a")).toBe(items[1]?.id);
+    expect(t.asked).toEqual(["items.query", "items.get"]);
+  });
+
+  it("is looked for once where there is none", async () => {
+    const t = setup([], [kept("sch_a")]);
+    t.want("sch_a")();
+    t.want("sch_a");
+    await t.pass();
+    expect(t.shown("sch_a")).toBe("none");
+    t.want("sch_a");
+    t.pictures.changed(changed("itm_other" as ItemID));
+    await t.pass(5000);
+    expect(t.asked).toEqual(["items.query"]);
+  });
+
+  it("is not looked for before it is known what earlier launches chose", async () => {
+    const items = [item(), item()];
+    const asked: string[] = [];
+    const client = {
+      call: async (command: string, params: { ids?: ItemID[] }) => {
+        asked.push(command);
+        return { items: items.filter((x) => params.ids?.includes(x.id)), missing: [] };
+      },
+    } as unknown as CoreClient;
+    const pictures = new SearchPictures(client);
+    pictures.follow([kept("sch_a")]);
+    pictures.want("sch_a" as SearchID);
+    await settled();
+    expect([asked, pictures.get("sch_a" as SearchID)]).toEqual([[], undefined]);
+    pictures.remember([["sch_a" as SearchID, (items[1] as Item).id]], () => {});
+    await settled();
+    expect(asked).toEqual(["items.get"]);
+    expect(pictures.get("sch_a" as SearchID)).toMatchObject({ id: items[1]?.id });
+    pictures.dispose();
   });
 
   it("stays while the search still finds it", async () => {
@@ -252,7 +299,7 @@ describe("the picture of a kept search", () => {
 });
 
 describe("a library with twenty kept searches", () => {
-  it("asks no search for them as it opens, nor while others add to it", async () => {
+  it("asks no search for them as it opens but one, once, for each never opened, nor while others add to it", async () => {
     const lib = new MockLibrary({ items: 60 });
     const core = createCoreClient(inProcessTransport(lib.connect({ kind: "app" })));
     const { rows } = await core.call("items.query", {
@@ -285,6 +332,8 @@ describe("a library with twenty kept searches", () => {
       await store.start();
       for (const [id] of picks) pictures.want(id);
       await settled();
+      // One after the other they are looked for.
+      for (const [id] of picks) while (pictures.get(id) === undefined) await settled();
       const opened = { ...asked };
       const browser = createCoreClient(inProcessTransport(lib.connect({ kind: "extension" })));
       for (let i = 0; i < 5; i++) {
@@ -294,9 +343,10 @@ describe("a library with twenty kept searches", () => {
       }
       await settled();
       const read = asked["items.get"] ?? 0;
+      const looked = (asked["items.query"] ?? 0) - (opened["items.query"] ?? 0);
       pictures.dispose();
       store.dispose();
-      return { opened, read };
+      return { opened, read, looked };
     };
     // The one items.query counts the Inbox, with searches or without.
     const remembered = await count({ kept: 20 });
@@ -310,7 +360,9 @@ describe("a library with twenty kept searches", () => {
     });
     expect(remembered.read).toBe(1);
     const never = await count({ kept: 0 });
-    expect(never.opened["items.query"]).toBe(1);
+    expect(never.opened["items.query"]).toBe(1 + 20);
     expect(never.opened["items.get"]).toBeUndefined();
+    // What was added counts in the Inbox, and runs none of the searches.
+    expect(never.looked).toBe(remembered.looked);
   });
 });
