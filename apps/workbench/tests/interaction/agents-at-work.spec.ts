@@ -183,7 +183,8 @@ test("an app in the popover has its own icon, as on the Agents page, and its let
   // Both take the same room, so the names stand under each other.
   const room = async (app: string) => {
     const box = await tile(app).boundingBox();
-    return [box?.x, box?.width, box?.height];
+    // WebKit's boxes are off by some ten-thousandths of a pixel, not always the same ones.
+    return [box?.x, box?.width, box?.height].map((n) => Math.round((n ?? 0) * 100) / 100);
   };
   expect(await room("Claude Desktop")).toEqual(await room("Cursor"));
 });

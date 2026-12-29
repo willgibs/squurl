@@ -332,6 +332,8 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
    * not snapped at all. */
   const given = useRef(Number.NEGATIVE_INFINITY);
   const owed = useRef(false);
+  /** The wheel or two fingers have pushed since a push was last answered, or the strip last rested. */
+  const pushed = useRef(false);
   const settle = useCallback(() => {
     const el = box.current;
     if (!el) return;
@@ -376,6 +378,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       return glide(page, movedBy(drawn(page), -off));
     }
     owed.current = false;
+    pushed.current = false;
     if (held) given.current = performance.now();
     el.style.removeProperty("scroll-snap-type");
     stood.current = { top: el.scrollTop, from: page, rested: page };
@@ -391,7 +394,8 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
    * It was the layout if the strip stands on a page right after something was put in, before anything
    * else can have moved it; or at the scroll itself, as on a busy Mac the layout has come before that is
    * told. And a scroll that brings another page in one leap is a push, whatever comes after it: two
-   * fingers take many steps to get there.
+   * fingers take many steps to get there. But where a push had gone may be told once more after it was
+   * answered: with no push since, the strip goes back to the page that answered it.
    */
   const answered = useEffectEvent((leaps: boolean) => {
     const el = box.current;
@@ -404,6 +408,12 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     const leapt = leaps && from === rested && Math.abs(by) > el.clientHeight / 2;
     const held = el.style.scrollSnapType === "none";
     if (!leapt && (held || Math.abs(el.scrollTop - strip.rest(at)) > 1)) return;
+    if (held && !pushed.current) {
+      // The page that answered it may still be on its way: only the strip goes back.
+      el.scrollTop = strip.rest(rested);
+      return;
+    }
+    pushed.current = false;
     const to = from + Math.sign(at - from);
     const was = movedBy(drawn(to), by);
     aim.current = { page: to, view: null };
@@ -635,6 +645,9 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       data-dragging={p.dragging || undefined}
       tabIndex={-1}
       onScroll={scrolled}
+      onWheel={() => {
+        pushed.current = true;
+      }}
       {...p.surface}
     >
       <div style={{ width: strip.width, height: strip.height }} />

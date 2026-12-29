@@ -110,7 +110,10 @@ for (const ms of [0, 40])
     browserName,
   }) => {
     test.skip(ms > 0 && browserName === "chromium");
-    if (ms > 0) await busy(page, ms);
+    if (ms > 0) {
+      test.slow();
+      await busy(page, ms);
+    }
     // A page is 684 px on: 700 ends just past the next one's own place, and 2000 nearly three pages on.
     // Chromium brings that one in many small steps, as it does a drag.
     for (const by of browserName === "chromium"
@@ -132,6 +135,32 @@ for (const ms of [0, 40])
     await still(page);
     await atRest(page, 5);
   });
+
+test("where one push had gone, told once more after it was answered, turns no other page", async ({
+  page,
+  browserName,
+}) => {
+  // Chromium brings a push in many small steps, and tells of each once.
+  test.skip(browserName === "chromium");
+  await read(page);
+  await atRest(page, 1);
+  await strip(page).evaluate((el) => {
+    const far = () => {
+      if (el.style.scrollSnapType !== "none") return;
+      el.removeEventListener("scroll", far);
+      el.scrollTop = 2000;
+    };
+    el.addEventListener("scroll", far);
+  });
+  await page.mouse.move(400, 400);
+  await page.mouse.wheel(0, 2000);
+  await still(page);
+  await atRest(page, 2);
+  // The next push is one again.
+  await page.mouse.wheel(0, 2000);
+  await still(page);
+  await atRest(page, 3);
+});
 
 /** Two fingers on a trackpad: many small pushes, and after a flick ever smaller ones. They come at the
  * fingers' own pace: a page that is busy gets several at once, and never keeps the next one waiting. */
