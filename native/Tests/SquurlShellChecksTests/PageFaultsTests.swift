@@ -62,6 +62,16 @@ import Testing
         #expect(faults.report.count == 2)
     }
 
+    /// The page is right a frame later, and whether it comes to that is up to the machine's pace.
+    @Test func sizesThatSettleLateAreNamedAndNoFault() {
+        let words = "an error: ResizeObserver loop completed with undelivered notifications."
+        faults.heard(.window, words + " Left: div.sq-board is 640 by 480, told 640 by 500")
+        #expect(faults.report.isEmpty)
+        #expect(faults.late.map(\.during) == ["it ran"])
+        faults.heard(.window, "an error: TypeError: undefined is not an object")
+        #expect(faults.report.count == 1)
+    }
+
     @Test func whatACheckAskedForHasToCome() {
         faults.mean("items.trash", on: .panel)
         #expect(
