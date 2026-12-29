@@ -114,7 +114,26 @@ extension ShellSmoke {
         const point = (type, x, y) => (document.elementFromPoint(x, y) ?? document.body)
           .dispatchEvent(new PointerEvent(type,
             { bubbles: true, clientX: x, clientY: y, pointerType: "mouse", isPrimary: true }));
+        // The page forgets the pointer as it scrolls or the cards move, and nobody points again here.
+        let [stood, place] = [0, ""];
+        await until(() => {
+          const now = card() ? JSON.stringify(at()) : "";
+          stood = now && now === place ? stood + 1 : 0;
+          place = now;
+          return stood >= 10;
+        }, "its card stands still");
         const { x, y } = at();
+        const told = () => {
+          const over = document.elementFromPoint(x, y);
+          out.why = [`less motion ${still}`,
+            `mp4 "${document.createElement("video").canPlayType("video/mp4")}"`,
+            `under the pointer ${over?.tagName}.${over?.className} in ${over?.closest("[data-plays]") ? "a" : "no"} card`,
+            `the page ${document.visibilityState}, ${document.hasFocus() ? "with" : "without"} focus`,
+            `heard ${said.join(" ") || "nothing"}`].join(", ");
+          for (const kind of kinds) document.removeEventListener(kind, hear, true);
+          window.matchMedia = media;
+          return JSON.stringify(out);
+        };
         const from = performance.now();
         point("pointermove", x - 6, y);
         point("pointermove", x, y);
@@ -136,7 +155,8 @@ extension ShellSmoke {
             { key, code: key, bubbles: true, cancelable: true, ...more }));
 
         // It takes keys once it has landed, and its controls come then.
-        await until(() => document.querySelector(".sq-focus-bar"), "its controls");
+        if (!await until(() => document.querySelector(".sq-focus-track"), "its controls"))
+          return told();
         // Frame by frame. What is seen is what the engine names, by its time.
         const each = 1 / 24;
         const named = [];
@@ -285,14 +305,6 @@ extension ShellSmoke {
         press("Escape");
         await until(() => !document.querySelector(".sq-focus-stage") && !video(), "it is closed");
         out.left = document.querySelectorAll("video, .sq-alive").length;
-        const over = document.elementFromPoint(x, y);
-        out.why = [`less motion ${still}`,
-          `mp4 "${document.createElement("video").canPlayType("video/mp4")}"`,
-          `under the pointer ${over?.tagName}.${over?.className} in ${over?.closest("[data-plays]") ? "a" : "no"} card`,
-          `the page ${document.visibilityState}, ${document.hasFocus() ? "with" : "without"} focus`,
-          `heard ${said.join(" ") || "nothing"}`].join(", ");
-        for (const kind of kinds) document.removeEventListener(kind, hear, true);
-        window.matchMedia = media;
-        return JSON.stringify(out);
+        return told();
         """#
 }
