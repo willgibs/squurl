@@ -49,7 +49,10 @@ test.beforeEach(({ page }) => page.setViewportSize({ width: 1280, height: 800 })
 
 test("it says how long and about how large it is, and plays the way there", async ({ page }) => {
   await open(page, "present");
-  await expect(facts(page)).toHaveText(/^MP4, \d+ (seconds|min.*), about \d+ MB$/);
+  await expect(facts(page).locator("span").first()).toHaveText(
+    /^MP4, \d+ (seconds|min.*), about \d+ MB$/,
+  );
+  await expect(facts(page)).toContainText("3 things outside the frames are not in the movie.");
   await expect(picture(page)).toHaveAttribute("aria-label", "Movie of A");
   await expect.poll(() => stop(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   // It stands when it is told to, and goes on from there.

@@ -12,7 +12,7 @@ import { fullName } from "../collections/names.ts";
 import type { BoardMovieWanted } from "../host.ts";
 import type { BoardDrawing } from "./draw.tsx";
 import { type Formatted, GROUNDS, HiddenLine, ROOM, Row, useBoard } from "./exportParts.tsx";
-import { makingMovie, movieSize, movieTooLong, standStill } from "./openWords.ts";
+import { makingMovie, movieSize, movieTooLong, outsideFrames, standStill } from "./openWords.ts";
 import { SmallMovie } from "./smallMovie.ts";
 import type { FileWork } from "./useBoardFile.ts";
 
@@ -87,6 +87,7 @@ export function MoviePanel(
     if (!isEmpty && !tooLong && loops && (await work.save(wanted))) p.onClose();
   };
   const stands = loops?.stands.length ?? 0;
+  const outside = isEmpty ? 0 : doc.nodes.size - movie.doc.nodes.size;
   const making = work.saving ? work.making : null;
   return (
     <>
@@ -134,6 +135,7 @@ export function MoviePanel(
                   : ""}
           </span>
           {tooLong ? <span>{movieTooLong(movie.seconds, BOARD_MOVIE_SECONDS_MAX)}</span> : null}
+          {outside > 0 ? <span>{outsideFrames(outside, "movie")}</span> : null}
           {stands > 0 ? <span>{`${standStill(stands)}.`}</span> : null}
           <HiddenLine nodes={movie.doc.nodes.values()} drawing={drawing} />
         </p>
