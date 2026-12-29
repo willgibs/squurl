@@ -2,6 +2,8 @@
  * @squurl/ui: the Quiet glass primitives. Import `@squurl/ui/styles.css` once at the app root
  * (it brings the tokens). Recipes: docs/design/components.md.
  */
+
+export { watchBars } from "./bars.ts";
 export { AboutPage, EXTENSION_URL, SITE_URL } from "./components/AboutPage.tsx";
 export { ActivityPage, type ActivityUndo, RecentActivity } from "./components/ActivityFeed.tsx";
 export { AgentCapsule } from "./components/AgentCapsule.tsx";
@@ -88,7 +90,6 @@ export {
   SidebarRail,
 } from "./compositions/SidebarRail.tsx";
 export { Divider, Toolbar, ToolbarActions } from "./compositions/Toolbar.tsx";
-
 export { useFades } from "./fades.ts";
 export { type LazyPart, lazyPart, usePart } from "./lazy.ts";
 export { closeMenus, modalOpen, modalOver, topModal } from "./modal.ts";

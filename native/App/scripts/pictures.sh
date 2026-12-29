@@ -8,6 +8,8 @@
 # SQUURL_PICTURES_FOLDER=<folder> brings in that folder in place of the one made here; it is only read.
 # Usage: native/App/scripts/pictures.sh [pattern] [path/to/Debug/Squurl.app]
 # SQUURL_PICTURES_TEXT=<110, 125 or 150> draws the interface at that text size, chosen from the menu.
+# SQUURL_PICTURES_BARS=1 draws it with scroll bars that always show, as with a mouse: an argument of this
+# one start, so no setting of the Mac or of the app is read or changed.
 # A pattern (a regular expression) draws only the pictures whose names match, e.g. 'focus-.*-light-default'.
 # Output: docs/private/pictures/<yyyy-mm-dd-hhmm>/ in the main checkout (not in git).
 set -euo pipefail
@@ -236,8 +238,10 @@ EOF
 # no Debug copy is left behind looks for the build folder's path, and must not see this run.
 cp -Rc "$app" "$sandbox/Squurl.app"
 status=0
+bars=()
+[ -z "${SQUURL_PICTURES_BARS:-}" ] || bars=(-AppleShowScrollBars Always)
 launch() {
-  env ${only:+"SQUURL_PICTURES_ONLY=$only"} "$@" SQUURL_SUPPORT="$sandbox" "$sandbox/Squurl.app/Contents/MacOS/Squurl" --pictures "$out" >>"$sandbox.log" 2>&1 &
+  env ${only:+"SQUURL_PICTURES_ONLY=$only"} "$@" SQUURL_SUPPORT="$sandbox" "$sandbox/Squurl.app/Contents/MacOS/Squurl" --pictures "$out" ${bars[@]+"${bars[@]}"} >>"$sandbox.log" 2>&1 &
   pid=$!
   # The app's own watchdog (ShellPictures.watchdogSeconds, 3000 s) names the step it stopped in.
   for _ in $(seq 1 6200); do

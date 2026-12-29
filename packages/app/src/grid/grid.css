@@ -22,9 +22,6 @@
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
-  /* Where scroll bars always show, as with a mouse, the bar has its place before it is needed. Without,
-   * cards that just fit are too tall beside no bar and fit beside one, and go to and fro in each frame. */
-  scrollbar-gutter: stable;
   background: var(--sq-grid-bg);
   outline: none;
   user-select: none;

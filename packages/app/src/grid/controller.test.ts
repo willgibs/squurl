@@ -94,7 +94,7 @@ describe("GridController", () => {
     const scroller = Object.assign(new EventTarget(), {
       getBoundingClientRect: () => ({ left: 100, top: 50 }),
       contains: () => false,
-      ...{ clientLeft: 0, clientTop: 0, clientWidth: 210, clientHeight: 400, offsetWidth: 225 },
+      ...{ clientLeft: 0, clientTop: 0, offsetWidth: 210, clientWidth: 194, clientHeight: 400 },
       ...{ scrollTop: 0, style: {} as Record<string, string>, dataset: {} as DOMStringMap },
     });
     ctl.attach(scroller as unknown as HTMLElement, { style: {} } as HTMLElement);
@@ -117,6 +117,17 @@ describe("GridController", () => {
     return { ctl, scroller, moves };
   }
 
+  it("a scroll bar that takes room of the grid moves no card: it lies in the margin", async () => {
+    const { ctl, scroller, moves } = await drawnGrid();
+    const layout = ctl.layout;
+    expect(layout.width).toBe(210);
+    Object.assign(scroller, { clientWidth: 210 });
+    ctl.measure();
+    expect(ctl.layout).toBe(layout);
+    expect(moves).toHaveLength(0);
+    ctl.dispose();
+  });
+
   it("cards come in from places in the window, and are at once in their own when it is cut short", async () => {
     const { ctl, scroller, moves } = await drawnGrid();
     const spring = { stiffness: 200, damping: 28 };
@@ -126,10 +137,9 @@ describe("GridController", () => {
     expect(travel?.frames[0]?.transform).toBe("translate(200px, 200px) scale(2, 2)");
     expect(travel?.timing).toMatchObject({ delay: 400, fill: "backwards" });
     expect(fade?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    // It waits where it started, and nothing cuts it at the grid's edge; the scroll bar's room stays.
+    // It waits where it started, and nothing cuts it at the grid's edge.
     expect(ctl.visualRect(0)).toEqual({ x: 200, y: 200, w: 200, h: 200 });
     expect(scroller.dataset.entering).toBe("");
-    expect(scroller.style.marginInlineEnd).toBe("15px");
     ctl.endEntrance();
     expect(ctl.visualRect(0)).toEqual({ x: 0, y: 0, w: 100, h: 100 });
     expect(moves.every((m) => vi.mocked(m.cancel).mock.calls.length === 1)).toBe(true);
@@ -161,11 +171,11 @@ describe("GridController", () => {
 
   it("a new width with another count is one layout, and each card goes straight from its place", async () => {
     const { ctl, scroller, moves } = await drawnGrid();
-    ctl.opts.columnsNow = () => (scroller.clientWidth > 300 ? 3 : 2);
+    ctl.opts.columnsNow = () => (scroller.offsetWidth > 300 ? 3 : 2);
     // The page begins 60 px further to the left: the cards stood still meanwhile.
     Object.assign(scroller, {
       getBoundingClientRect: () => ({ left: 40, top: 50 }),
-      clientWidth: 320,
+      offsetWidth: 320,
     });
     ctl.measure();
     expect(ctl.layout.cols).toBe(3);
@@ -181,8 +191,8 @@ describe("GridController", () => {
 
   it("the same count at a new width jumps, but glides as part of a movement", async () => {
     const { ctl, scroller, moves } = await drawnGrid();
-    const wider = (clientWidth: number) => {
-      Object.assign(scroller, { clientWidth });
+    const wider = (offsetWidth: number) => {
+      Object.assign(scroller, { offsetWidth });
       ctl.measure();
     };
     wider(230);
@@ -202,8 +212,8 @@ describe("GridController", () => {
 
   it("cards from further to the left are not cut on their way, and no measure counts that room", async () => {
     const { ctl, scroller, moves } = await drawnGrid();
-    const at = (left: number, clientWidth: number) => {
-      Object.assign(scroller, { getBoundingClientRect: () => ({ left, top: 50 }), clientWidth });
+    const at = (left: number, offsetWidth: number) => {
+      Object.assign(scroller, { getBoundingClientRect: () => ({ left, top: 50 }), offsetWidth });
       ctl.measure();
     };
     ctl.glideNext();

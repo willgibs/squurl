@@ -8,7 +8,7 @@
 .sq-boards {
   position: absolute;
   inset: 0;
-  overflow: auto;
+  overflow: hidden auto;
   box-sizing: border-box;
   padding: 76px var(--sq-grid-gutter) var(--sq-space-8);
 }

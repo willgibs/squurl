@@ -1,0 +1,32 @@
+/*
+ * Where bars always show (`data-bars`, @squurl/ui bars.css), the pages that end at the window's edge
+ * have theirs in their margin there, so everything stands as it does without one. It starts under the
+ * toolbar, where the order by color has its own.
+ */
+:root[data-bars] :is(.sq-grid, .sq-boards, .sq-collections)::-webkit-scrollbar {
+  width: 16px;
+}
+:root[data-bars] :is(.sq-grid, .sq-boards, .sq-collections)::-webkit-scrollbar-track {
+  margin-block: calc(var(--sq-toolbar-top) + 60px) 12px;
+}
+:root[data-bars] :is(.sq-grid, .sq-boards, .sq-collections)::-webkit-scrollbar-thumb {
+  border-width: 0 4px;
+  border-radius: 8px;
+}
+/* The room is taken before it is needed, or a page that just fits would go to and fro. */
+:root[data-bars] :is(.sq-boards, .sq-collections) {
+  overflow-y: scroll;
+}
+:root[data-bars] .sq-boards {
+  padding-right: calc(var(--sq-grid-gutter) - var(--sq-edge-bar));
+}
+
+/* The sidebar's stands between its rows and its edge. */
+:root[data-bars] .sq-shell-rail-list {
+  margin-right: -10px;
+  padding-right: 2px;
+  overflow-y: scroll;
+}
+:root[data-bars] .sq-shell-rail-list::-webkit-scrollbar {
+  width: 8px;
+}

@@ -44,9 +44,23 @@
     position: absolute;
     inset: 0 0 0 calc(var(--sq-window-inset) + var(--sq-rail-width));
     box-sizing: border-box;
-    padding: 36px 40px 40px;
+    padding: 36px calc(40px - var(--sq-edge-bar)) 40px 40px;
     overflow: auto;
     overscroll-behavior: contain;
+  }
+  /* Where bars always show it has its own in its margin (bars.css), also before it is needed. */
+  :root[data-bars] .sq-settings-main {
+    overflow-y: scroll;
+  }
+  :root[data-bars] .sq-settings-main::-webkit-scrollbar {
+    width: 16px;
+  }
+  :root[data-bars] .sq-settings-main::-webkit-scrollbar-track {
+    margin-block: 12px;
+  }
+  :root[data-bars] .sq-settings-main::-webkit-scrollbar-thumb {
+    border-width: 0 4px;
+    border-radius: 8px;
   }
   /* Every page is one column of 760 px at most, centred in the room beside the rail, the same on
      every page so a page sits in the window as a Mac settings page does and its title stays put

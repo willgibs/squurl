@@ -4,7 +4,7 @@
 import type { Item } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type Catalog, colorHex, LibraryStore, tileOf } from "@squurl/data";
-import { Icon, Kbd } from "@squurl/ui";
+import { Icon, Kbd, watchBars } from "@squurl/ui";
 import { Check, Search } from "lucide-react";
 import {
   type CSSProperties,
@@ -88,6 +88,7 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
   /** Return was pressed before the words in the field were answered: it is for what they find. */
   const early = useRef<"copy" | "show" | "keep" | null>(null);
   const [width, body] = useWidth();
+  useLayoutEffect(watchBars, []);
 
   const items = useMemo(() => [...shown.items, ...shown.opened], [shown]);
   const layout = useMemo(() => layoutOf(shown, width - 2 * PAD), [shown, width]);
