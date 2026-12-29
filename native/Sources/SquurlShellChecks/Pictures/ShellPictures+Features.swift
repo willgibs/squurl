@@ -269,9 +269,10 @@ extension ShellPictures {
             const line = () => P.all(".sq-focus-track")[0];
             const frame = () => Number(P.all(".sq-focus-closely")[0]?.textContent.match(/\\d+/)?.[0] ?? 0);
             if (!(await P.until(() => frame() > 0 && line(), 5000))) return P.done(false, "the line for its frames did not open");
-            P.press(line());
-            if (!(await P.until(() => frame() > 20 && drawn > 1, 15000)))
-              return P.done(false, `the video says frame ${frame()} and shows ${drawn.toFixed(2)} s, not its middle`);
+            // Its middle looks as its beginning does; the last quarter as nothing before it.
+            P.press(line(), 0.75);
+            if (!(await P.until(() => frame() > 50 && drawn > 2, 15000)))
+              return P.done(false, `the video says frame ${frame()} and shows ${drawn.toFixed(2)} s, not its last quarter`);
             P.stir();
             const bar = P.all(".sq-focus-bar")[0];
             if (!bar) return P.done(false, "the video has no bar");

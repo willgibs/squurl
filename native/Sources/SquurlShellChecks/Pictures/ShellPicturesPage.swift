@@ -42,9 +42,10 @@ extension ShellPictures {
           }
         };
         // A click as a mouse makes it, in the page only: pointer and mouse down and up, then click.
-        const press = (el) => {
+        // `along`: how far from its left edge, of its width.
+        const press = (el, along = 0.5) => {
           const r = el.getBoundingClientRect();
-          const at = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2,
+          const at = { bubbles: true, cancelable: true, clientX: r.left + r.width * along,
             clientY: r.top + r.height / 2, button: 0, detail: 1, pointerType: "mouse", isPrimary: true };
           el.dispatchEvent(new PointerEvent("pointerdown", at));
           el.dispatchEvent(new MouseEvent("mousedown", at));
