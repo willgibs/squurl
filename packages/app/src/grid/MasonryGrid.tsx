@@ -484,14 +484,17 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   }, [ctl, paddingTop]);
 
   // One layout for a change of count, of the plain height (a change of card size brings both) and
-  // of the missing files, which leave their picture's height.
+  // of the missing files, which leave their picture's height. The page is asked for the count: its
+  // own word comes a moment after the height, and a layout between the two can bring an earlier
+  // card into view, which the next one would hold in place of the first.
   const plainHeight = props.plainHeight ?? 0;
   const plainMissing = props.missingOf ?? null;
   const textHeight = props.textHeight ?? null;
   const pageRule = props.pageRule ?? null;
   useLayoutEffect(() => {
+    const columns = ctl.opts.columnsNow?.() ?? props.columns;
     ctl.batch(() =>
-      ctl.setColumns(props.columns, ctl.setPlain(plainHeight, plainMissing, textHeight, pageRule)),
+      ctl.setColumns(columns, ctl.setPlain(plainHeight, plainMissing, textHeight, pageRule)),
     );
   }, [ctl, props.columns, plainHeight, plainMissing, textHeight, pageRule]);
 
