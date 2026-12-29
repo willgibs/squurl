@@ -270,12 +270,37 @@ export function useBoards(o: {
     });
   }, [client, ready]);
 
+  /** What was asked for last before the code of boards was here: done once it is. */
+  const early = useRef<{ begin(): void; drop(): void } | null>(null);
+  const once = useCallback((begin: () => void, drop = () => {}) => {
+    early.current?.drop();
+    early.current = { begin, drop };
+  }, []);
+  useEffect(() => {
+    if (!drawn) return;
+    const was = early.current;
+    early.current = null;
+    was?.begin();
+  }, [drawn]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another client is another library.
+  useEffect(
+    () => () => {
+      early.current?.drop();
+      early.current = null;
+    },
+    [client],
+  );
+
   /** The latest board asked for: a slower answer for an earlier one is dropped. */
   const asked = useRef<BoardID | "new" | null>(null);
-  const show = useEvent((id: BoardID) => {
+  const show = useEvent((id: BoardID): void => {
     const records = drawn?.records;
     const now = shown.current;
-    if (!records || asked.current === id || (now?.session.id === id && !now.leaving)) return;
+    if (!records) {
+      once(() => show(id));
+      return;
+    }
+    if (asked.current === id || (now?.session.id === id && !now.leaving)) return;
     asked.current = id;
     void boardPart
       .load()
@@ -324,7 +349,14 @@ export function useBoards(o: {
 
   const create = useEvent(async (from: BoardStart = {}, by?: Origin): Promise<boolean> => {
     const records = drawn?.records;
-    if (!records || asked.current === "new") return false;
+    if (!records)
+      return new Promise((made) => {
+        once(
+          () => made(create(from, by)),
+          () => made(false),
+        );
+      });
+    if (asked.current === "new") return false;
     const { itemIds, collectionId, name, things } = from;
     if ((itemIds?.length ?? 0) > BOARD_THINGS_MOST || (things?.length ?? 0) > BOARD_THINGS_MOST) {
       toast(TOO_MANY);

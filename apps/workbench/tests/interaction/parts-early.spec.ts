@@ -30,6 +30,29 @@ async function hold(page: Page, part: RegExp): Promise<() => Promise<void>> {
   };
 }
 
+/** The same for the code of boards, whose file is called `part` like others and is told by what is in it. */
+async function holdBoards(page: Page): Promise<() => Promise<void>> {
+  let letGo = () => {};
+  let asked = 0;
+  const held = new Promise<void>((r) => {
+    letGo = r;
+  });
+  await page.route(/\/part-[^/]*\.js/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes("sq-board-page")) {
+      asked += 1;
+      await held;
+    }
+    await route.fulfill({ response, body });
+  });
+  return async () => {
+    await expect.poll(() => asked).toBe(1);
+    letGo();
+    await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+  };
+}
+
 /** The story with a part held back, for which `openStory` would wait. */
 async function open(page: Page, story: string, width = 1280): Promise<void> {
   await page.setViewportSize({ width, height: 800 });
@@ -340,6 +363,25 @@ test("of two collection files given before what opens them is here, the first on
   await expect(page.locator(".sq-opened")).toBeVisible();
   // The one that opens has let go of its own, and nothing is let go of twice.
   await expect.poll(gone).toEqual([1, 2]);
+});
+
+test("a board pressed in the sidebar before the code of boards is here opens once it is", async ({
+  page,
+}) => {
+  const letGo = await holdBoards(page);
+  await open(page, "app-boards--library");
+  await drawn(page);
+  const boards = page.getByRole("navigation", { name: "Boards" }).getByRole("link");
+  const [first, last] = [boards.nth(0), boards.nth(1)];
+  const name = (await last.textContent()) ?? "";
+  await first.click();
+  await last.click();
+  await frames(page);
+  await expect(page.locator(".sq-board-page")).toHaveCount(0);
+
+  await letGo();
+  await expect(page.locator(".sq-board-page")).toHaveCount(1);
+  await expect(page.locator(".sq-board-page").getByText(name, { exact: true })).toBeVisible();
 });
 
 test("an act whose code never comes says that it was not done", async ({ page }) => {

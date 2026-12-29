@@ -1,7 +1,7 @@
 import type { ItemID } from "@squurl/api/types";
 import { card, place, shows } from "./look.ts";
 import { added, expect, picture, test } from "./rig.ts";
-import { ours } from "./shell.ts";
+import { letIn, ours } from "./shell.ts";
 
 test("a collection the person hides is gone for an agent that knows its ids, and comes back", async ({
   squurl,
@@ -33,10 +33,7 @@ test("a collection the person hides is gone for an agent that knows its ids, and
   const question = page.getByRole("alertdialog", { name: /^Walker / });
   await expect(question).toBeVisible();
   await ours(question, "radio", "mayOrganize").click();
-  await expect(async () => {
-    await ours(question, "button", "allow").click();
-    await expect(question).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
+  await letIn(question);
   // It learns every id there is while the collection is in sight.
   expect(JSON.stringify(await asking)).toContain(client);
   const before = await agent.use("get_items", { ids: [risers] });

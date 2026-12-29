@@ -58,6 +58,8 @@ test("a run of screenshots is one stack, is opened, and is sorted with one key a
   await ours(page, "button", "sort").click();
   const bar = page.locator(".sq-sort-bar");
   await expect(bar).toContainText("3 screenshots of Harbor");
+  // Nothing is filed before its picture is there to be seen.
+  await expect(page.locator(".sq-morph")).toBeVisible();
   await page.keyboard.press("1");
   await expect.poll(inbox).toEqual([other]);
   const filed = { filter: { collectionIds: [collection.id] } };

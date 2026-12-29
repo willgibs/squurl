@@ -144,7 +144,10 @@ export function useUndoLog(o: {
       joinTo: (first, activityIds) => log.now()?.joinTo(shown, first, activityIds) ?? false,
       takeBack: (change, apart) => log.soon((s) => s.takeBack(real, change, apart)),
       tookBack: (change) => log.now()?.tookBack(real, change),
-      undoLatest: () => log.now()?.undoLatest(shown, openBoard()),
+      undoLatest: () => {
+        const board = openBoard();
+        log.soon((s) => s.undoLatest(shown, board));
+      },
       canUndo: () => log.now()?.latest(shown, openBoard()) !== undefined,
       redoLatest: () => log.now()?.redoLatest(shown, openBoard()),
       canRedo: () => log.now()?.latestUndone(shown, openBoard()) !== undefined,
