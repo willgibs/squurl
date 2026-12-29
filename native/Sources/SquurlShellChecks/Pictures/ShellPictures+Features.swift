@@ -253,18 +253,20 @@ extension ShellPictures {
             P.cmd("item.openFocused");
             const video = () => [...document.querySelectorAll("video")].find((v) => !v.closest(".sq-grid"));
             if (!(await P.until(() => video()?.readyState >= 2, 10000))) return P.done(false, "the video has no frame");
-            const button = (name) => P.all(`.sq-focus-bar [aria-label="${name}"]`)[0];
-            P.stir();
-            if (await P.until(() => button("Pause"), 3000)) button("Pause").click();
-            if (!(await P.until(() => video().paused, 3000))) return P.done(false, "the video cannot be paused");
-            // By the player's own line of time, with the line for its frames open. The number there is the
-            // frame that was asked for, and its picture comes later: the video itself says when.
+            // The video itself says which frame is drawn; the number in its bar is the one asked for.
             let drawn = 0;
             const hear = (_, frame) => {
               drawn = frame.mediaTime;
               video()?.requestVideoFrameCallback(hear);
             };
             video().requestVideoFrameCallback(hear);
+            // Paused before it has begun to play, WebKit draws no other frame of it until it plays.
+            if (!(await P.until(() => drawn > 0.2, 10000))) return P.done(false, "the video does not play");
+            const button = (name) => P.all(`.sq-focus-bar [aria-label="${name}"]`)[0];
+            P.stir();
+            if (await P.until(() => button("Pause"), 3000)) button("Pause").click();
+            if (!(await P.until(() => video().paused, 3000))) return P.done(false, "the video cannot be paused");
+            // By the player's own line of time, with the line for its frames open.
             P.key(".");
             const line = () => P.all(".sq-focus-track")[0];
             const frame = () => Number(P.all(".sq-focus-closely")[0]?.textContent.match(/\\d+/)?.[0] ?? 0);
