@@ -136,7 +136,7 @@ describe("the picture of a kept search", () => {
     } as unknown as CoreClient;
     const pictures = new SearchPictures(client);
     pictures.remember([], () => {});
-    pictures.follow([kept("sch_a"), kept("sch_b"), kept("sch_c")]);
+    pictures.follow([kept("sch_a", { words: "sch_a" }), kept("sch_b"), kept("sch_c")]);
     pictures.want("sch_a" as SearchID);
     pictures.want("sch_b" as SearchID);
     await new Promise((r) => setTimeout(r, 8));
