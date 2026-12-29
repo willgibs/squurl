@@ -1209,6 +1209,21 @@ button.sq-first-days-way:hover {
 .sq-shell .sq-grid:focus-visible {
   outline: none;
 }
+/* Its last card gone, the grid keeps the focus, and what stands in its place shows so. */
+.sq-shell:not([data-by-pointer]) .sq-grid:focus-visible ~ .sq-shell-state > .sq-shell-state-title {
+  position: relative;
+}
+.sq-shell:not([data-by-pointer])
+  .sq-grid:focus-visible
+  ~ .sq-shell-state
+  > .sq-shell-state-title::before {
+  content: "";
+  position: absolute;
+  inset: -4px -10px;
+  border-radius: var(--sq-radius-row);
+  box-shadow: var(--sq-focus-ring);
+  pointer-events: none;
+}
 
 /* --------------------------------------------------------------- selection */
 

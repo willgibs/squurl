@@ -1040,6 +1040,25 @@ describe("replaceRows with select all", () => {
     expect(ctl.selection.has(0)).toBe(true);
     expect(ctl.selection.size(ctl.total)).toBe(9);
   });
+
+  it("tells how many are left as some leave, and selects nothing once all have", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    const told: number[] = [];
+    ctl.callbacks = { onSelectionChange: (s) => told.push(s.size(ctl.total)) };
+    ctl.setViewport(200, 300);
+    const a = manualSource(10);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 10), null);
+    ctl.selectAll();
+    ctl.replaceRows(rowsFor(0, 6));
+    expect(told).toEqual([10, 6]);
+    ctl.replaceRows([]);
+    expect(told).toEqual([10, 6, 0]);
+    // What comes back, as after an undo, is not selected.
+    ctl.replaceRows(rowsFor(0, 10));
+    expect(ctl.selection.all).toBe(false);
+    expect(ctl.selection.size(ctl.total)).toBe(0);
+  });
 });
 
 describe("decoded image memory", () => {

@@ -264,6 +264,28 @@ test("a save, a move to Trash and an undo are announced", async ({ page }) => {
   await expect.poll(() => total(page)).toBe(before + 1);
 });
 
+test("a view emptied by keys keeps the focus and shows it, and an undo brings its cards back under it", async ({
+  page,
+}) => {
+  await page.locator('.sq-shell-rail a[href="#inbox"]').click();
+  const cards = page.locator(".sq-shell-grid [role='option']");
+  await cards.first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+  const title = page.getByRole("heading", { name: "The Inbox is empty" });
+  await expect(title).toBeVisible();
+  await expect(page.locator(".sq-shell-grid")).toBeFocused();
+  await expect(page.locator(".sq-shell-selection[data-open]")).toHaveCount(0);
+  const ring = () => title.evaluate((el) => getComputedStyle(el, "::before").boxShadow);
+  expect(await ring()).not.toBe("none");
+  // A press of the pointer needs no ring to say where it was.
+  await title.click();
+  expect(await ring()).toBe("none");
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(cards.first()).toBeVisible();
+});
+
 test("the card size menu exposes which size is chosen", async ({ page }) => {
   await page.getByRole("button", { name: "View", exact: true }).click();
   const menu = page.getByRole("menu");
