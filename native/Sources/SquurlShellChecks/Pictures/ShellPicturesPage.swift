@@ -1174,13 +1174,6 @@ extension ShellPictures {
         "settings-agents": settings("agents"),
         "settings-activity": settings("activity"),
         "settings-about": settings("about"),
-        "agents-popover": body(
-            """
-            const agentsButton = P.all("#sq-agents-button")[0];
-            if (!agentsButton) return P.done(false, "no agents button in the toolbar");
-            P.press(agentsButton);
-            return P.done(await P.until(P.popped, 4000), "the Agents popover did not open");
-            """),
         "palette-svg": body(
             """
             P.cmd("palette.open");

@@ -206,7 +206,6 @@ export function Inspector({
               edits={edits}
               onNote={onNote}
               title={titled ? undefined : () => setTitling(true)}
-              maker={made || crediting ? undefined : () => setCrediting(true)}
               pointed={pointed}
             />
             {pointed ? <PointedList key={item.id} item={item} pointed={pointed} /> : null}

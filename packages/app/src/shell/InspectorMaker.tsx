@@ -23,11 +23,11 @@ export function InspectorMaker(p: {
   if (!name && !p.writing) return null;
   const leave = (byKey: boolean) => {
     p.onWriting(false);
-    // Back to the pencil, or to the offer where nobody is named.
+    // Back to the pencil, or to what can be added where nobody is named.
     if (byKey) {
       const label = line.current?.closest(".sq-shell-inspector-body");
       requestAnimationFrame(() =>
-        label?.querySelector<HTMLElement>("[data-edit='maker'], [data-offer='maker']")?.focus(),
+        label?.querySelector<HTMLElement>("[data-edit='maker'], [data-offer]")?.focus(),
       );
     }
   };

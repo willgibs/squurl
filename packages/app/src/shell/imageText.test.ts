@@ -11,6 +11,7 @@ import { InspectorText } from "./InspectorText.tsx";
 import {
   languagesLine,
   STOP_LINES,
+  saysSomething,
   showAllLabel,
   shownText,
   stopsByLines,
@@ -26,6 +27,16 @@ const BOARD = [
   "SUMMER 2026",
   "harborfestival.example",
 ].join("\n");
+
+describe("what is worth showing", () => {
+  it.each(["Six floors", "Go", "1926", "$ 450", "茶", "ですか", "5 mm"])(
+    "%s says something",
+    (text) => expect(saysSomething(text)).toBe(true),
+  );
+  it.each(["0\n2\n3\n5\n10", "7", "A 4", "+ -"])("%j is only figures and marks", (text) =>
+    expect(saysSomething(text)).toBe(false),
+  );
+});
 
 describe("the word count", () => {
   afterEach(() => void vi.restoreAllMocks());

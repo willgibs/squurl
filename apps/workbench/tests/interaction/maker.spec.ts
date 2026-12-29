@@ -11,9 +11,15 @@ const LENA = "Lena Orsund";
 const line = (p: Page) => p.locator(".sq-inspector-maker");
 const name = (p: Page) => line(p).getByRole("button", { name: LENA, exact: true });
 const field = (p: Page) => p.getByRole("textbox", { name: "Maker" });
-const offer = (p: Page) => p.locator("[data-offer='maker']");
 const toast = (p: Page) => p.locator(".sq-toast");
 const card = (p: Page, at: number) => p.locator(`.sq-grid [role='option'][data-idx='${at}']`);
+
+/** Asked for by its command: the Inspector offers what is added often. */
+async function addMaker(page: Page): Promise<void> {
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Add Maker");
+  await page.getByRole("option", { name: "Add Maker" }).click();
+}
 
 async function show(page: Page, at: number): Promise<void> {
   await openStory(page, "app-maker--library");
@@ -60,21 +66,20 @@ test("Escape leaves the name as it was, and the picture stays open", async ({ pa
   expect(await makers(page)).toEqual(BEFORE);
 });
 
-test("where nobody is named there is only the offer, and an emptied name is one again", async ({
+test("where nobody is named no line stands, and an emptied name takes it away again", async ({
   page,
 }) => {
   await show(page, 3);
   await expect(line(page)).toHaveCount(0);
-  await offer(page).click();
+  await addMaker(page);
   await field(page).fill("Ada Lind");
   await page.keyboard.press("Enter");
   await expect(line(page)).toHaveText("byAda Lind");
-  await expect(offer(page)).toHaveCount(0);
   await line(page).getByRole("button", { name: "Edit Maker" }).click();
   await field(page).fill("");
   await page.keyboard.press("Enter");
   await expect(line(page)).toHaveCount(0);
-  await expect(offer(page)).toBeFocused();
+  await expect(page.locator("[data-offer]").first()).toBeFocused();
   await expect(toast(page).filter({ hasText: "Removed the maker" })).toHaveCount(1);
   expect(await makers(page)).toEqual(BEFORE);
 });

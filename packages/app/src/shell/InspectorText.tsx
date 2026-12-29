@@ -21,7 +21,14 @@ import {
 } from "react";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { copyText } from "./clipboard.ts";
-import { languagesLine, showAllLabel, shownText, stopsByLines, wordCount } from "./imageText.ts";
+import {
+  languagesLine,
+  saysSomething,
+  showAllLabel,
+  shownText,
+  stopsByLines,
+  wordCount,
+} from "./imageText.ts";
 
 const unsubscribed = () => () => {};
 
@@ -48,8 +55,11 @@ export function InspectorText({
   const state = useSyncExternalStore(texts?.subscribe ?? unsubscribed, known, known);
   const value = read && state?.status === "text" ? state.value : null;
   // A text with nothing left to show once cleaned (only spaces, breaks or invisible characters) is
-  // no text: no section.
-  const shown = useMemo(() => (value ? shownText(value.text) : ""), [value]);
+  // no text, and so are the figures on a ruler: no section.
+  const shown = useMemo(() => {
+    const text = value ? shownText(value.text) : "";
+    return saysSomething(text) ? text : "";
+  }, [value]);
   if (value && shown) return <TextSection key={item.id} value={value} shown={shown} />;
   return null;
 }
