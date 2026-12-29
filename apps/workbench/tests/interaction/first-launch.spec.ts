@@ -1017,6 +1017,32 @@ test("the samples opened by Return come in as by the pointer, and the grid stays
   expect(await page.locator(".sq-grid").evaluate((el) => el.scrollTop)).toBe(0);
 });
 
+test("a button the narrow toolbar has no room for does not open and go again as the samples open", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 720, height: 820 });
+  await open(page, "empty");
+  await page.evaluate(() => {
+    const seen: number[] = [];
+    Object.assign(window, { __wide: seen });
+    const look = () => {
+      const button = document.querySelector(".sq-shell-everything");
+      if (button) seen.push(button.getBoundingClientRect().width);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.getByRole("button", { name: "Try the Sample Library" }).click();
+  await expect(sidebar(page)).toBeVisible();
+  await expect(start(page)).toHaveCount(0);
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-start-gone");
+  await expect(page.getByRole("button", { name: "View", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __wide: number[] }).__wide)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("a first save does not wait for its thumbnail, nor stop when it comes", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "empty-late-thumbs");

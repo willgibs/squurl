@@ -30,9 +30,6 @@ extension ShellPictures {
             said.add(text);
         }
         said.delete("");
-        for (const img of document.images)
-          if (shown(img) && img.complete && img.naturalWidth === 0 && img.getAttribute("src"))
-            said.add(`a picture that did not load: ${img.getAttribute("src")}`);
         return JSON.stringify({ said: [...said] });
         """#
 

@@ -142,17 +142,23 @@ function useToolbarFold(
     if (!bar || !actions) return;
     const width = (x: Element | null) => x?.getBoundingClientRect().width ?? 0;
     if (el && !el.hasAttribute("data-icon-only")) words.current.set(label, width(el));
+    // As the start leaves, the buttons open from nothing (start.css). They are square, so the height
+    // of each says how wide it will stand, and what has no room then never begins to open.
+    const height = (x: Element) => x.getBoundingClientRect().height;
+    let opening = 0;
+    for (const x of actions.querySelectorAll(".sq-icon-button")) opening += height(x) - width(x);
     const shown = actions.querySelectorAll(".sq-shell-wall-button");
     if (shown[0])
       wall.current =
-        width(shown[0]) + (Number.parseFloat(getComputedStyle(actions).columnGap) || 0);
+        height(shown[0]) + (Number.parseFloat(getComputedStyle(actions).columnGap) || 0);
     const everything = walls * wall.current;
     const next = toolbarFold({
       bar: width(bar),
       places: width(bar.firstElementChild),
       gap: Number.parseFloat(getComputedStyle(bar).columnGap) || 0,
       actions:
-        width(actions) -
+        width(actions) +
+        opening -
         (el ? width(el) - (words.current.get(label) ?? 0) : 0) +
         (walls - shown.length) * wall.current,
       everything,
