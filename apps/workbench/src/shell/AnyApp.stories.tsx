@@ -13,7 +13,7 @@ import museum from "../../museum/library.json";
 
 declare global {
   interface Window {
-    /** Test hook: the core under the panel, what the host was asked, and the shell's call to open. */
+    /** Test hook: the core under the panel, another client of it, what the host was asked, and the shell's call to open. */
     __anyApp?: {
       library: MockLibrary;
       client: CoreClient;
@@ -40,6 +40,9 @@ const WORDS: { kind: ItemKind; title?: string; note?: string; url?: string }[] =
 ];
 const LONG =
   "Capriccio: A Palace with a Courtyard by the Lagoon, with Figures, Boats and a Distant View of the Church";
+
+/** All the app's panel may ask of the library (`PanelSession.commands` in SquurlShell). */
+const MAY_ASK = ["library.info", "collections.list", "tags.list", "items.query", "items.get"];
 
 interface Setup {
   /** What stands behind the panel. */
@@ -75,12 +78,19 @@ function make(s: Setup, setHeight: (height: number) => void) {
       const none = { title: undefined, sourceUrl: undefined, sourceTitle: undefined };
       if (row) Object.assign(row, none, { width: 0, height: 0, color: undefined }, words);
     }
-  const client = createCoreClient(inProcessTransport(library.connect()));
+  const line = inProcessTransport(library.connect());
+  const client = createCoreClient({
+    ...line,
+    send: (request) =>
+      MAY_ASK.includes(request.command)
+        ? line.send(request)
+        : Promise.reject(new Error(`The panel may not ask for ${request.command}`)),
+  });
   const asked: [string, unknown?][] = [];
   let open = () => {};
   const test: NonNullable<Window["__anyApp"]> = {
     library,
-    client,
+    client: createCoreClient(inProcessTransport(library.connect())),
     asked,
     open: () => open(),
     refuse: false,
@@ -126,7 +136,7 @@ function make(s: Setup, setHeight: (height: number) => void) {
     copied: () => asked.push(["copied"]),
     show: (id) => asked.push(["show", id]),
   };
-  return { host, test };
+  return { client, host, test };
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -157,7 +167,7 @@ async function run(s: Setup, open: () => void): Promise<void> {
 
 function Desk(s: Setup): ReactElement {
   const [height, setHeight] = useState(PANEL.height);
-  const [{ host, test }] = useState(() => make(s, setHeight));
+  const [{ client, host, test }] = useState(() => make(s, setHeight));
   const [settling, setSettling] = useState(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: driven once.
   useEffect(() => {
@@ -169,7 +179,7 @@ function Desk(s: Setup): ReactElement {
       <style>{DESK}</style>
       {s.over === "editor" ? <pre>{CODE.repeat(3)}</pre> : null}
       <div className="glass" style={{ width: PANEL.width, height }}>
-        <AnyApp client={test.client} host={host} now={() => new Date(NOW)} />
+        <AnyApp client={client} host={host} now={() => new Date(NOW)} />
       </div>
       {settling ? <span data-settling="" hidden /> : null}
     </div>

@@ -13,6 +13,8 @@ test("opened: the keyboard is in the field, and Return copies what is first", as
   // As the window's own search says.
   await expect(field(page)).toHaveAttribute("placeholder", "Search the library");
   await expect(page.getByText("Recently saved")).toBeVisible();
+  await expect(page.getByText("Recently opened")).toBeVisible();
+  await expect(page.locator(".sq-any-message")).toHaveCount(0);
   expect(await names(page)).toContain("drawn");
   await expect(chosen(page)).toHaveAttribute("data-state", "first");
   await page.keyboard.press("Enter");

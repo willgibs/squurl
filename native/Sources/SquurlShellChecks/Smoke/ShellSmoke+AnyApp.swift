@@ -56,6 +56,9 @@ extension ShellSmoke {
         check(
             "the panel shows what was saved last, and a word finds one of them",
             recent > 0 && found["there"] as? Bool == true, "\(recent) recent; \(found)")
+        check(
+            "the panel's page is refused nothing it asks for by itself, and says no error",
+            found["says"] as? String == "", "\(found["says"] ?? "nothing came")")
         let refused = try await evaluate(
             page,
             """
@@ -210,6 +213,9 @@ extension ShellSmoke {
         const tiles = () => [...document.querySelectorAll(".sq-any-tile")];
         await until(() => tiles().length > 0);
         const recent = tiles().length;
+        // An error of the lists stands behind the pictures, and leaves them a panel too low.
+        await new Promise((r) => setTimeout(r, 300));
+        const says = document.querySelector(".sq-any-message")?.textContent ?? "";
         const id = tiles()[0]?.id;
         const words = document.querySelector(".sq-any-what")?.textContent ?? "";
         const word = words.split(/[^\\p{L}\\p{N}]+/u).find((w) => w.length > 2) ?? words;
@@ -218,6 +224,6 @@ extension ShellSmoke {
         input.dispatchEvent(new Event("input", { bubbles: true }));
         await until(() => !document.querySelector(".sq-any-name"));
         const there = await until(() => tiles().some((t) => t.id === id));
-        return JSON.stringify({ recent, word, there: there === true, shown: tiles().length });
+        return JSON.stringify({ recent, says, word, there: there === true, shown: tiles().length });
         """
 }
