@@ -6,6 +6,7 @@
 // in Tooltip.tsx, a toast in its manager.
 import { type ReactElement, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useToastRoom } from "./components/toastRoom.ts";
 import { lazyPart } from "./lazy.ts";
 
 export type Popups = typeof import("./popups.ts");
@@ -25,8 +26,9 @@ export function usePopups(): Popups | null {
  * or that a menu did not open. `usePart` goes on asking.
  */
 export function PopupLate({ words }: { words?: string }): ReactElement {
+  const room = useToastRoom();
   return createPortal(
-    <div className="sq-toast-viewport">
+    <div className="sq-toast-viewport" style={room}>
       <div className="sq-glass sq-toast" data-shape="capsule" role="alert">
         <p className="sq-toast-title" style={{ paddingInlineEnd: 12 }}>
           {words ?? "This could not be opened. Squurl is trying again."}

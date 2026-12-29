@@ -48,6 +48,8 @@ class Film extends EventTarget {
   /** The page holds too much memory: a pause lets go of the pictures, until it plays. */
   short = false;
   private bare = false;
+  /** So many of those pauses come too late for the next frame. */
+  runsOn = 0;
   /** So many of the frames that come as it plays are not named. */
   unnamed = 0;
   readonly videoTracks = [new Track(() => this.readAnew())];
@@ -124,11 +126,16 @@ class Film extends EventTarget {
     this.paused = true;
     this.dispatchEvent(new Event("pause"));
     clearTimeout(this.timer);
+    const on = this.seen + 1;
     if (this.short) {
       this.bare = true;
+      if (this.runsOn > 0) {
+        this.runsOn--;
+        // Not taken back by the seek that follows, which draws nothing.
+        setTimeout(() => this.draw(on), 3);
+      }
       return;
     }
-    const on = this.seen + 1;
     this.timer = setTimeout(() => this.draw(on), 3);
   }
   async play(): Promise<void> {
@@ -543,6 +550,20 @@ describe("a video whose pictures were let go of as it was paused", () => {
     expect(said.length).toBeGreaterThan(0);
     expect(said.filter((s) => s.playing || s.muted)).toEqual([]);
     expect([film.muted, film.playbackRate, film.paused]).toEqual([false, 1, true]);
+  });
+
+  it("is played over again where the next frame was drawn after the pause", async () => {
+    for (const [go, seen] of [
+      [() => reel.take(0.81), 20],
+      [() => reel.step(1, false), 21],
+      [() => reel.step(1, false), 22],
+      [() => reel.step(-1, false), 21],
+    ] as [() => void, number][]) {
+      film.runsOn = 1;
+      go();
+      await pass(2500);
+      expect([film.seen, reel.frame, film.runsOn, film.paused]).toEqual([seen, seen, 0, true]);
+    }
   });
 
   it("is played over again where the frame went by without being named", async () => {

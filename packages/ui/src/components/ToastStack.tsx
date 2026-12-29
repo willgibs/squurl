@@ -13,6 +13,7 @@ import {
 import { Button, IconButton } from "./Button.tsx";
 import { swallowHeldReturn } from "./heldReturn.ts";
 import type { ToastAlso, ToastManager } from "./Toast.tsx";
+import { useToastRoom } from "./toastRoom.ts";
 import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
@@ -47,6 +48,7 @@ export function ToastStack({
   timeout: number;
   aboveSelectionBar: boolean;
 }): ReactElement {
+  const room = useToastRoom();
   return (
     <BaseToast.Provider timeout={timeout} limit={1}>
       <Connect toasts={toasts} />
@@ -54,6 +56,7 @@ export function ToastStack({
         <BaseToast.Viewport
           className="sq-toast-viewport"
           data-above-selection-bar={aboveSelectionBar ? "" : undefined}
+          style={room}
           onFocus={toItsButton}
         >
           <ToastList />

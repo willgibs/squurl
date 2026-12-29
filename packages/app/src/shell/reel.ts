@@ -51,6 +51,8 @@ const OVER_MS = 600;
 const OVERS = 4;
 /** As long as it is not known that this is what helps. */
 const FIRST_OVERS = 2;
+/** The next frame, if it was on its way as the video was stopped, is drawn within so long. */
+const STAYS_MS = 50;
 /** Where a seek draws nothing it ends within a few milliseconds, or never. */
 const BLIND_LOST_MS = 250;
 
@@ -533,8 +535,9 @@ export class FilmReel extends Reel {
         v.play().catch(() => {});
         v.currentTime = start;
       });
+      const stays = there && (await this.stays(i));
       if (this.gone || turn !== this.turn || trip !== this.trip) return false;
-      if (!there) {
+      if (!stays) {
         // On its way still, it would never arrive (`lookAfter`).
         if (v.seeking) this.readAnew();
         continue;
@@ -546,6 +549,24 @@ export class FilmReel extends Reel {
     FilmReel.blind = false;
     v.currentTime = this.aimed;
     return false;
+  }
+
+  /** Whether it has stopped on this frame. A pause can come too late for the next one, which is then
+   * what stays, with this one's number beside it. */
+  private stays(i: number): Promise<boolean> {
+    return new Promise((done) => {
+      const finish = (is: boolean) => {
+        clearTimeout(timer);
+        this.hears = null;
+        this.stop = null;
+        done(is);
+      };
+      const timer = setTimeout(() => finish(true), STAYS_MS);
+      this.stop = () => finish(false);
+      this.hears = (seen) => {
+        if (seen !== i) finish(false);
+      };
+    });
   }
 
   /** Hears of every frame the engine draws. */
