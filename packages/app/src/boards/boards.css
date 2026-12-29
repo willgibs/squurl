@@ -572,8 +572,9 @@ body:has(.sq-board-show) .sq-toast-viewport {
 .sq-board-export-facts > :first-child {
   font-variant-numeric: tabular-nums;
 }
+/* Lines as long as there is room for, and no word alone on the last. */
 .sq-board-export-facts > :last-child {
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 /* What floats over the board keeps to the part the panel leaves. */
