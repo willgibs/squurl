@@ -150,8 +150,10 @@ const WALKS: Record<string, Walk[]> = {
         await select(page, true);
         await press(button(bar(page), "Add to Collection"));
         await press(row(page, /./));
+        await expect(bar(page)).toHaveCount(0);
       },
-      /^button "Rediscover"/,
+      // The emptied list keeps it, its title under the ring: an undo brings the cards back there.
+      /^listbox "Library"/,
     ],
   ],
   toasts: [
