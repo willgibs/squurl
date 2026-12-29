@@ -2,7 +2,7 @@
 // popover a click on it opens (round 12, board 1, option A), on the in-browser mock core. A still clock keeps a
 // working app working and each row its age, so the pictures hold; the Live story uses the real
 // clock for the interaction tests.
-import type { ItemID } from "@squurl/api/types";
+import type { AgentAppSetup, ItemID } from "@squurl/api/types";
 import { App, type HostServices } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -10,6 +10,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { AgentClock } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import { drawnIcon } from "./drawnIcons.ts";
 import { storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
@@ -32,6 +33,8 @@ declare global {
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 10, 30, 21, 40);
+/** Which app one is, where it is known; any other is one by its name alone, as a program is. */
+const KNOWN: Record<string, AgentAppSetup> = { "Claude Desktop": "claude_desktop" };
 
 interface Drive {
   app: (name: string) => CoreClient;
@@ -58,6 +61,8 @@ interface Setup {
   size?: number;
   /** The real clock (interaction tests), not the still one. */
   live?: boolean;
+  /** The host has the icons of the apps it knows. */
+  icons?: boolean;
 }
 
 const frame = () => new Promise((r) => requestAnimationFrame(r));
@@ -77,6 +82,7 @@ function AgentsStory({
   open,
   live,
   size = 60,
+  icons = false,
 }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: size, seed: 3, agentAccess: !off });
@@ -84,7 +90,12 @@ function AgentsStory({
     const app = (name: string) => {
       let c = conns.get(name);
       if (!c) {
-        c = library.connect({ kind: "agent", name, scopes: ["read", "add", "organize", "canvas"] });
+        c = library.connect({
+          kind: "agent",
+          name,
+          scopes: ["read", "add", "organize", "canvas"],
+          ...(KNOWN[name] ? { app: KNOWN[name] } : {}),
+        });
         conns.set(name, c);
       }
       return createCoreClient(inProcessTransport(c));
@@ -136,7 +147,10 @@ function AgentsStory({
         timers.delete(timer as Timer);
       },
     };
-    const host: HostServices = { mediaUrl: storyMediaUrl };
+    const host: HostServices = {
+      mediaUrl: storyMediaUrl,
+      ...(icons ? { appIcon: drawnIcon } : {}),
+    };
     return {
       client,
       host,
@@ -267,8 +281,9 @@ const fiveThings = async ({ app, own, at, items }: Drive) => {
   const twelve = items.filter((id) => !kept.has(id)).slice(0, 12);
   await claude.call("collections.addItems", { id: interiors.id, itemIds: twelve });
 };
+/** One with its own icon, as on the Agents page, and one there is none for, which has its letter. */
 export const Popover: Story = {
-  args: { connected: ["Claude Desktop", "Cursor"], drive: fiveThings, open: "hover" },
+  args: { connected: ["Claude Desktop", "Cursor"], drive: fiveThings, open: "hover", icons: true },
 };
 /** Round 15: twelve apps at the smallest window; the apps and "Recent activity" scroll between the head
  * and the foot, which stay. */

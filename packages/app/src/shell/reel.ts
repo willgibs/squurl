@@ -42,6 +42,17 @@ const HELP_AGAIN_MS = 240;
 const HELPED_MS = 10_000;
 /** Without the frames' times, the next one is looked for in steps of this many seconds. */
 const FEEL = 0.008;
+/** Played over for its picture, a frame lasts so many seconds: long enough to stop on it. */
+const OVER_S = 0.16;
+/** It begins to play so many seconds before the frame does. */
+const HAIR_S = 0.005;
+/** So long, and so often, a frame is waited for that way. */
+const OVER_MS = 600;
+const OVERS = 4;
+/** As long as it is not known that this is what helps. */
+const FIRST_OVERS = 2;
+/** Where a seek draws nothing it ends within a few milliseconds, or never. */
+const BLIND_LOST_MS = 250;
 
 const tick = () => new Promise<number>((r) => requestAnimationFrame(r));
 
@@ -334,6 +345,15 @@ export class FilmReel extends Reel {
   private helpedUntil = 0;
   private helps = 0;
   private anew = false;
+  /** Paused, a video of this page drew nothing and playing it did: each is played over a frame then as
+   * soon as one stays away, until one draws again while it is paused. */
+  static blind = false;
+  /** On its way from one place it was taken to, by playing over, to the last one. */
+  private chasing = false;
+  /** It plays for the picture of one frame, and is paused for everybody else. */
+  private peeking = false;
+  /** Whether its sound was off before it was silenced here; null while nothing is. */
+  private hushed: boolean | null = null;
   /** When it was sent back to a stretch's start, and how long that takes here. */
   private turnedAt = 0;
   private takes = TURN_MS;
@@ -348,13 +368,34 @@ export class FilmReel extends Reel {
   }
 
   get playing(): boolean {
-    return this.slowly || (!this.v.paused && !this.v.ended);
+    return this.slowly || (!this.peeking && !this.v.paused && !this.v.ended);
+  }
+  /** Whether its sound is off for the person, whatever it is silenced for here. */
+  get muted(): boolean {
+    return this.hushed ?? this.v.muted;
+  }
+  set muted(to: boolean) {
+    if (this.hushed === null) this.v.muted = to;
+    else {
+      // The element says nothing of it.
+      this.hushed = to;
+      this.changed();
+    }
+  }
+  private hush(): void {
+    this.hushed ??= this.v.muted;
+    this.v.muted = true;
+  }
+  private unhush(): void {
+    if (this.hushed !== null) this.v.muted = this.hushed;
+    this.hushed = null;
   }
   protected get round(): boolean {
     return repeats(this.v.duration);
   }
   get moment(): number {
     const exact = this.slowly || this.standing;
+    if ((this.peeking || this.chasing) && !exact) return this.aimed;
     if (exact && this.times && this.frame >= 0) return frameStart(this.times, this.frame);
     return exact && this.any ? this.named : this.v.currentTime;
   }
@@ -437,12 +478,74 @@ export class FilmReel extends Reel {
     this.helps++;
     this.anew = false;
     if (ask) return this.goTo(this.aimed);
+    if (this.helps === 2) {
+      if (await this.playOver(frameAt(t, this.aimed))) return;
+      if (over()) return;
+    }
     this.readAnew();
     this.proveIn(2 * NAMED_MS, trip);
   }
   private proveIn(ms: number, trip: number, waited = false): void {
     clearTimeout(this.proving);
     this.proving = setTimeout(() => void this.prove(trip, waited), ms);
+  }
+
+  /**
+   * Where the page holds much memory, or the Mac has little left, WebKit lets go of a video's pictures
+   * as it is paused. Each seek ends then as if it had arrived, at once and with the old picture, until
+   * the video has played, also when there is room again (docs/notes/shell-and-webkit.md). So it plays
+   * over the beginning of the frame, slowly and without a sound, and stops as soon as that one is
+   * named. True once it is; its clock then stands where it was sent to.
+   */
+  private async playOver(i: number): Promise<boolean> {
+    const { v, turn, trip } = this;
+    const t = this.times;
+    if (!t) return false;
+    const from = frameStart(t, i);
+    const lasts = frameEnd(t, i) - from;
+    const most = FilmReel.blind ? OVERS : FIRST_OVERS;
+    for (let n = 0; n < most; n++) {
+      const there = await new Promise<boolean>((done) => {
+        // All of it in one go: who ends this may play the video in the same breath.
+        const finish = (is: boolean) => {
+          clearTimeout(timer);
+          this.hears = null;
+          this.stop = null;
+          this.peeking = false;
+          v.pause();
+          v.playbackRate = 1;
+          this.unhush();
+          done(is);
+        };
+        const timer = setTimeout(() => finish(false), OVER_MS);
+        this.stop = () => finish(false);
+        this.hears = (seen) => {
+          if (seen === i) finish(true);
+          // Gone past it. Until it has arrived, the old picture may still be named.
+          else if (seen > i && !v.seeking) finish(false);
+        };
+        this.peeking = true;
+        this.hush();
+        v.playbackRate = Math.min(0.5, Math.max(0.0625, lasts / OVER_S));
+        const start = Math.max(0, from - Math.min(HAIR_S, lasts / 4));
+        // Played at its end, it would begin with its first frame.
+        if (v.ended) v.currentTime = start;
+        v.play().catch(() => {});
+        v.currentTime = start;
+      });
+      if (this.gone || turn !== this.turn || trip !== this.trip) return false;
+      if (!there) {
+        // On its way still, it would never arrive (`lookAfter`).
+        if (v.seeking) this.readAnew();
+        continue;
+      }
+      FilmReel.blind = true;
+      v.currentTime = this.aimed;
+      return true;
+    }
+    FilmReel.blind = false;
+    v.currentTime = this.aimed;
+    return false;
   }
 
   /** Hears of every frame the engine draws. */
@@ -454,6 +557,8 @@ export class FilmReel extends Reel {
       this.watch();
       this.any = true;
       this.named = this.shown = meta.mediaTime;
+      // It draws as it should again.
+      if (v.paused) FilmReel.blind = false;
       const t = this.times;
       if (!t) {
         this.hears?.(-1);
@@ -467,14 +572,8 @@ export class FilmReel extends Reel {
         // The picture can go one frame on after a pause, and no event says so.
         if (on && !this.playing) this.changed();
       }
-      if (this.stretch && !this.slowly && !v.paused)
-        this.goesRound(
-          t,
-          this.stretch,
-          seen,
-          meta.expectedDisplayTime - meta.mediaTime * 1000,
-          meta.expectedDisplayTime,
-        );
+      if (this.stretch && this.playing && !this.slowly)
+        this.goesRound(t, this.stretch, seen, meta.mediaTime, meta.expectedDisplayTime);
     });
   }
 
@@ -483,6 +582,7 @@ export class FilmReel extends Reel {
   protected run(): void {
     const v = this.v;
     this.settled = false;
+    this.unhush();
     if (this.speed === 1) {
       this.slowly = false;
       const s = this.stretch;
@@ -506,6 +606,7 @@ export class FilmReel extends Reel {
     this.turnedAt = 0;
     this.settled = false;
     this.v.pause();
+    this.unhush();
   }
 
   /**
@@ -515,17 +616,7 @@ export class FilmReel extends Reel {
   private async slow(turn: number): Promise<void> {
     const t = await this.know();
     if (turn !== this.turn || this.gone) return;
-    const v = this.v;
-    if (!t) {
-      // No times: the engine's own slow play, in silence as this is.
-      this.slowly = false;
-      const { muted } = v;
-      v.muted = true;
-      v.playbackRate = this.speed;
-      await v.play().catch(() => {});
-      v.addEventListener("pause", () => (v.muted = muted), { once: true });
-      return;
-    }
+    if (!t) return this.slowItself();
     let i = Math.max(0, this.frame);
     const s = this.stretch;
     if ((s && (i < s.from || i > s.to)) || (!s && !this.round && i >= t.at.length - 1)) {
@@ -557,9 +648,21 @@ export class FilmReel extends Reel {
       }
       await this.show(next);
       if (turn !== this.turn) return;
+      // Each frame played over by itself would come too late.
+      if (FilmReel.blind) return this.slowItself();
       i = next;
       this.drew();
     }
+  }
+
+  /** The engine's own slow play, in silence as the other is: where frames cannot be asked for. */
+  private slowItself(): void {
+    const v = this.v;
+    this.slowly = false;
+    this.settled = false;
+    this.hush();
+    v.playbackRate = this.speed;
+    v.play().catch(() => this.changed());
   }
 
   /**
@@ -567,9 +670,9 @@ export class FilmReel extends Reel {
    * is there it keeps the picture it had when it was asked. So it is asked a little before the end,
    * but not before the last frame is seen; only where frames are very short does that one give way,
    * for one from beyond the stretch, across a cut, would be a flash. `shown` is when the frame that
-   * is seen came, and `began` when the video's start would have been, on the page's clock.
+   * is seen came, on the page's clock, and `at` its time in the video.
    */
-  private goesRound(t: FrameTimes, s: Stretch, seen: number, began: number, shown: number): void {
+  private goesRound(t: FrameTimes, s: Stretch, seen: number, at: number, shown: number): void {
     if (this.turnedAt > 0 && seen < s.to) {
       this.takes += (Math.min(200, Math.max(0, shown - this.turnedAt)) - this.takes) / 2;
       this.turnedAt = 0;
@@ -579,9 +682,10 @@ export class FilmReel extends Reel {
     const from = lasts < SHORT_S ? s.to - 1 : s.to;
     if (seen < from) return;
     // A timer comes late on a busy Mac: never so close to the end that it could miss it.
-    const most = (frameEnd(t, s.to) - frameStart(t, from)) * 1000 - UP_MS;
+    const second = 1000 / this.v.playbackRate;
+    const most = (frameEnd(t, s.to) - frameStart(t, from)) * second - UP_MS;
     const lead = Math.min(most, Math.max(this.takes, LATE_MS));
-    const wait = began + frameEnd(t, s.to) * 1000 - lead - performance.now();
+    const wait = shown + (frameEnd(t, s.to) - at) * second - lead - performance.now();
     const { turn } = this;
     this.turning = setTimeout(
       () => {
@@ -597,6 +701,7 @@ export class FilmReel extends Reel {
 
   /** The video came to its end by itself. True where a stretch goes on from its start. */
   ended(): boolean {
+    if (this.peeking) return true;
     const t = this.times;
     if (!this.stretch || !t || this.slowly || this.standing) return false;
     clearTimeout(this.turning);
@@ -619,17 +724,40 @@ export class FilmReel extends Reel {
   /** Takes it to another time, by the bar or a key: playing, it plays on from there. A step that is
    * under way would bring it back to its own frame. */
   take(to: number): void {
-    this.end();
+    const { chasing } = this;
+    if (!chasing) this.end();
     this.helpedUntil = performance.now() + HELPED_MS;
     this.helps = 0;
     this.anew = false;
-    this.goTo(to);
+    if (chasing) this.aimed = to;
+    else if (FilmReel.blind && this.times && this.v.paused) void this.chase(this.times, to);
+    else this.goTo(to);
     this.settled = false;
     // The engine names its frame only once the picture is there, and a step may come before that.
     this.named = to;
     this.any = true;
     if (this.times) this.frame = frameAt(this.times, to);
     if (this.slowly) void this.slow(this.turn);
+  }
+
+  /** To one place after the other by playing over, so that pictures come along the way too: dragged
+   * along its line, it would otherwise be sent on before any was there. */
+  private async chase(t: FrameTimes, first: number): Promise<void> {
+    const { turn } = this;
+    this.chasing = true;
+    this.aimed = first;
+    for (;;) {
+      const to = this.aimed;
+      const i = frameAt(t, to);
+      const seen = () => frameAt(t, this.shown) === i;
+      // It may draw again by itself, as there is room.
+      const there = await this.go(to, NAMED_MS / 2, (is) => is === i, seen);
+      if (turn === this.turn && !there) await this.playOver(i);
+      if (this.gone || turn !== this.turn) return;
+      if (this.aimed === to) break;
+    }
+    this.chasing = false;
+    this.changed();
   }
 
   // ---------------------------------------------------------------- standing
@@ -642,6 +770,7 @@ export class FilmReel extends Reel {
   }
 
   protected override drop(): void {
+    this.chasing = false;
     this.stop?.();
   }
 
@@ -650,15 +779,25 @@ export class FilmReel extends Reel {
     if (!t || (this.settled && this.frame === i)) return;
     const { turn } = this;
     if (!this.v.paused) this.v.pause();
+    const on = (aim: Aim) => {
+      this.aim = aim;
+      this.frame = i;
+      this.settled = true;
+    };
+    const drawn = this.shown;
     for (const aim of new Set<Aim>([this.aim, "middle", "start", "end"])) {
       const there = await this.seek(this.in(t, i, aim), i);
       if (this.gone || turn !== this.turn) return;
-      if (there) {
-        this.aim = aim;
-        this.frame = i;
-        this.settled = true;
-        return;
-      }
+      if (there) return on(aim);
+      if (FilmReel.blind) break;
+    }
+    // Another picture than before says that it draws, and that nothing leads to this one.
+    if (this.shown === drawn) {
+      const { aim } = this;
+      this.aimed = this.in(t, i);
+      const there = await this.playOver(i);
+      if (this.gone || turn !== this.turn) return;
+      if (there) return on(aim);
     }
     // What is seen is what is said, whatever was asked for.
     if (this.any) this.frame = frameAt(t, this.named);
@@ -696,7 +835,7 @@ export class FilmReel extends Reel {
         this.stop = null;
         done(there);
       };
-      let timer = setTimeout(() => finish(false), LOST_MS);
+      let timer = setTimeout(() => finish(false), FilmReel.blind ? BLIND_LOST_MS : LOST_MS);
       const onSeeked = () => {
         clearTimeout(timer);
         timer = setTimeout(() => finish(last()), patience);

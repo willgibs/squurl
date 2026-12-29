@@ -1055,6 +1055,7 @@ export function Shell({
     announce,
     onUndone: record,
     notice,
+    icon: realHost.appIcon,
   });
   const changed = useCollectionMarks(real, agents, {
     current: mode === "library" ? openId : null,

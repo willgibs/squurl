@@ -547,6 +547,11 @@ export class Sorting {
     for (const id of ids) {
       const card = this.waiting(id);
       if (!card) continue;
+      // Its run came back meanwhile, by an undo: nothing was asked of the others.
+      if (card.ids.some((each) => !all.includes(each))) {
+        this.stale.add(card.id);
+        continue;
+      }
       if (card.ids.length > 1) this.leaveOut(card, records);
       card.item = records.get(card.id) ?? null;
       // What was done here shows in the record now, unless more was done meanwhile.

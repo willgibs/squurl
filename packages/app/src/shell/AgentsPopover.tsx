@@ -26,6 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { HostServices } from "../host.ts";
 import { usePart } from "../lazy.ts";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { AGENTS_PAUSED, agentsWorking } from "./messages.ts";
@@ -48,7 +49,13 @@ export interface AgentsAtWork {
     paired: readonly string[] | null;
   };
   /** Paired apps with a live connection, in the order they were paired. */
-  connected: readonly { id: string; name: string; working: boolean }[];
+  connected: readonly {
+    id: string;
+    name: string;
+    /** Address of its own icon, as on the Agents page. */
+    icon: string | undefined;
+    working: boolean;
+  }[];
   working: readonly AgentAtWork[];
   /** A pause or a resume on its way. */
   pausing: boolean;
@@ -145,9 +152,10 @@ export function useAgentsAtWork(
     announce: (text: string) => void;
     onUndone: AgentsAtWork["onUndone"];
     notice: AgentsAtWork["notice"];
+    icon: HostServices["appIcon"];
   },
 ): AgentsAtWork {
-  const { clock, announce, onUndone, notice } = options;
+  const { clock, announce, onUndone, notice, icon } = options;
   const clients = useAgentClients(client);
   const { watch, marks } = useHeard(client, after, clock);
   const snap = useSyncExternalStore(
@@ -170,7 +178,12 @@ export function useAgentsAtWork(
   );
   const connected = paired
     .filter((c) => c.sessions > 0 || busy.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, working: busy.has(c.id) }));
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      icon: c.app && icon?.(c.app),
+      working: busy.has(c.id),
+    }));
   const state = paused
     ? "paused"
     : working.length > 0

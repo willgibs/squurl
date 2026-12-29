@@ -79,7 +79,7 @@ export const makingPDF = (drawn: { done: number; of: number } | null): string =>
 
 /** What is on no page. */
 export const outsideFrames = (count: number, made: "PDF" | "movie"): string =>
-  `${plural(count, "thing")} outside the frames ${count === 1 ? "is" : "are"} not in the ${made}.`;
+  `${plural(count, "thing")} outside the frames ${count === 1 ? "is" : "are"} not in the\u00a0${made}.`;
 
 /** What the credits will not say, before the PDF is saved. */
 export function withoutMaker(without: number, of: number, listed: number): string {

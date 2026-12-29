@@ -42,8 +42,8 @@ test("one that is a moment too long is not said to be as long as it may be", () 
 test("one and several are told apart", () => {
   expect(standStill(1)).toBe("1 item cannot be played and stands still");
   expect(standStill(3)).toBe("3 items cannot be played and stand still");
-  expect(outsideFrames(1, "movie")).toBe("1 thing outside the frames is not in the movie.");
-  expect(outsideFrames(3, "PDF")).toBe("3 things outside the frames are not in the PDF.");
+  expect(outsideFrames(1, "movie")).toBe("1 thing outside the frames is not in the\u00a0movie.");
+  expect(outsideFrames(3, "PDF")).toBe("3 things outside the frames are not in the\u00a0PDF.");
   expect(includesHidden(1)).toBe("Includes 1 hidden item");
   expect(includesHidden(2)).toBe("Includes 2 hidden items");
 });

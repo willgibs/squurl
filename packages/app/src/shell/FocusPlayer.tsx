@@ -115,7 +115,8 @@ const TOLD_MS = 300;
 /** A short clip repeats, but only while it plays: held at its end, it would be taken to its start.
  * A stretch of it goes round by itself. */
 function goesRound(v: HTMLVideoElement, reel: Reel | null): void {
-  const on = !v.paused && repeats(v.duration) && !reel?.stretch;
+  const plays = !v.paused && reel?.playing !== false;
+  const on = plays && repeats(v.duration) && !reel?.stretch;
   if (v.loop !== on) v.loop = on;
 }
 
@@ -213,7 +214,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     let gone = false;
     const sync = () => {
       goesRound(v, film);
-      setS((was) => ({ ...was, ...stateOf(film), muted: v.muted, volume: v.volume }));
+      setS((was) => ({ ...was, ...stateOf(film), muted: film.muted, volume: v.volume }));
       rested(film);
       paint();
     };
@@ -513,10 +514,11 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
 
   const sound = () => {
     const v = video.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    if (!v.muted && v.volume === 0) v.volume = 1;
-    say(v.muted ? "Sound off" : "Sound on");
+    const r = reel.current;
+    if (!v || !(r instanceof FilmReel)) return;
+    r.muted = !r.muted;
+    if (!r.muted && v.volume === 0) v.volume = 1;
+    say(r.muted ? "Sound off" : "Sound on");
   };
   const seek = (to: number): number | null => {
     const r = reel.current;

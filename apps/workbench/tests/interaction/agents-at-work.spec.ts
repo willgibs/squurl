@@ -170,6 +170,24 @@ test("Undo on a row undoes that change and the row says so; Cmd+Z takes the undo
     .toEqual({ command: "collections.create", undone: false });
 });
 
+test("an app in the popover has its own icon, as on the Agents page, and its letter only without one", async ({
+  page,
+}) => {
+  await openStory(page, "app-agents-at-work--popover");
+  const tile = (app: string) =>
+    popover(page).getByRole("listitem").filter({ hasText: app }).first().locator(".sq-app-tile");
+  await expect(tile("Claude Desktop")).toHaveAttribute("data-icon", "");
+  await expect(tile("Claude Desktop").locator("img")).toBeVisible();
+  await expect(tile("Cursor")).toHaveText("C");
+  await expect(tile("Cursor").locator("img")).toHaveCount(0);
+  // Both take the same room, so the names stand under each other.
+  const room = async (app: string) => {
+    const box = await tile(app).boundingBox();
+    return [box?.x, box?.width, box?.height];
+  };
+  expect(await room("Claude Desktop")).toEqual(await room("Cursor"));
+});
+
 test("a read is a row in the history's words with no Undo, also when it comes while the popover is open", async ({
   page,
 }) => {

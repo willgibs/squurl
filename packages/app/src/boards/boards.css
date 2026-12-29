@@ -572,9 +572,6 @@ body:has(.sq-board-show) .sq-toast-viewport {
 .sq-board-export-facts > :first-child {
   font-variant-numeric: tabular-nums;
 }
-.sq-board-export-facts > :last-child {
-  text-wrap: balance;
-}
 
 /* What floats over the board keeps to the part the panel leaves. */
 .sq-board-page[data-library] :is(.sq-board-zoom, .sq-board-bar, .sq-board-empty) {

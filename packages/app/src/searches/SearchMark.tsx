@@ -1,6 +1,6 @@
 // A kept search's mark: one picture from what it finds (`SearchPictures`), round where a collection's
-// is a rounded square. One that has none yet shows the magnifier. Like a collection's it asks for its
-// picture only while it is in sight.
+// is a rounded square. One that finds none shows the magnifier, and until that is known the place is
+// held. Like a collection's it asks for its picture only while it is in sight.
 import type { SearchID } from "@squurl/api/types";
 import { Icon, PictureMark } from "@squurl/ui";
 import { Search } from "lucide-react";

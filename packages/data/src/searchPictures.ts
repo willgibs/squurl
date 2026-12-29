@@ -6,11 +6,12 @@
 // next launch change nothing, since a mark is learned. It changes only when the picture is no longer
 // among what the search finds, also after the person has kept a change to it.
 //
-// It costs no search: a picture is chosen from what the search is found to hold where somebody looks
-// at it anyway, in the grid and on the Collections page (`found`), and stays, from one launch to the
-// next (`remember`). So a sidebar of kept searches asks one `items.get` as it is first drawn, and an
-// import or an app at work asks nothing of it. Only a picture that has left, deleted or hidden, is
-// looked for again, with one search.
+// It costs next to no search: a picture is chosen from what the search is found to hold where
+// somebody looks at it anyway, in the grid and on the Collections page (`found`), and stays, from one
+// launch to the next (`remember`). So a sidebar of kept searches asks one `items.get` as it is first
+// drawn, and an import or an app at work asks nothing of it. One search is asked, once, for a mark
+// that nobody has opened yet, as when an agent kept it: it has its picture from the first, not a
+// magnifier until then. And one where a picture has left, deleted or hidden.
 //
 // A search for pictures like one has that picture. Once that is deleted for good the mark keeps what
 // it shows until the search is opened, which says why it finds nothing.
@@ -57,7 +58,11 @@ export class SearchPictures {
   private lastRead = Number.NEGATIVE_INFINITY;
   private waiting: (() => void) | null = null;
   private loading = false;
+  /** A mark came into sight while others were read. */
+  private more = false;
   private listed = false;
+  /** What earlier launches chose is known: before that none is looked for. */
+  private remembered = false;
   private followed: readonly KeptSearch[] = [];
   private disposed = false;
   private readonly offs: (() => void)[] = [];
@@ -100,9 +105,9 @@ export class SearchPictures {
   /** The picks of earlier launches, and where to keep those of this one. */
   remember(picks: SearchPicks, save: (picks: SearchPicks) => void): void {
     this.save = save;
+    this.remembered = true;
     this.picks = new Map([...picks, ...this.picks]);
     this.kept = picks;
-    for (const [id] of picks) if (this.pictures.get(id) === "none") this.due.add(id);
     this.keepPicks();
     this.soon();
   }
@@ -167,7 +172,11 @@ export class SearchPictures {
       return;
     }
     void this.items(ids.slice(0, ROWS)).then(
-      (items) => this.pick(s, [...items.values()]),
+      (items) => {
+        // Meanwhile it was given one of these (`find`).
+        const now = this.picks.get(id);
+        if (now === pick || !now || !ids.includes(now)) this.pick(s, [...items.values()]);
+      },
       () => {},
     );
   }
@@ -194,10 +203,12 @@ export class SearchPictures {
   }
 
   private async load(): Promise<void> {
+    this.more = this.loading;
     if (this.loading || this.disposed || !this.listed) return;
     const now = [...this.wanted.keys()].flatMap((id) => {
       const s = this.searches.get(id);
-      return s && (this.due.has(id) || !this.pictures.has(id)) ? [s] : [];
+      if (!s || !(this.due.has(id) || !this.pictures.has(id))) return [];
+      return this.remembered || likeIn(s) || this.picks.has(id) ? [s] : [];
     });
     if (now.length === 0) return;
     this.loading = true;
@@ -212,30 +223,38 @@ export class SearchPictures {
         const item = id && items.get(id);
         if (item && (showable(item) || (likeIn(s) && item.hiddenAt === undefined))) {
           this.show(s.id, item);
-        } else if (!id) this.show(s.id, "none");
-        else if (!likeIn(s)) left.push(s);
+        } else if (!likeIn(s)) left.push(s);
         // The picture it is about has gone. What the mark shows stays until the search is opened.
         else if (item || !this.pictures.has(s.id)) this.show(s.id, "none");
       }
-      for (const s of left) await this.find(s);
+      for (const s of left) {
+        await this.find(s).catch(() => {
+          // One that cannot be asked keeps none of the others from theirs.
+          if (!this.pictures.has(s.id)) this.show(s.id, "none");
+        });
+      }
     } catch {
       // The pictures shown stay; the next change asks again.
     } finally {
       this.loading = false;
     }
-    if (this.due.size > 0) this.soon();
+    if (this.due.size > 0 || this.more) this.soon();
   }
 
-  /** Its picture has left: the search is asked for another. */
+  /** It has no picture yet, or that has left: the search is asked for one. */
   private async find(s: KeptSearch): Promise<void> {
+    const had = this.picks.get(s.id);
     const { filter, sort } = searchQuery(s, this.today());
     const { rows } = await this.client.call("items.query", {
       filter,
       limit: ROWS,
       ...(sort ? { sort } : {}),
     });
+    const items = await this.items(rows.map(([id]) => id));
+    // Meanwhile somebody opened it (`found`).
+    if (this.picks.get(s.id) !== had) return;
     this.picks.delete(s.id);
-    this.pick(s, [...(await this.items(rows.map(([id]) => id))).values()]);
+    this.pick(s, [...items.values()]);
   }
 
   /** For a color the picture that holds the most of it, else the first that is recognized. */
