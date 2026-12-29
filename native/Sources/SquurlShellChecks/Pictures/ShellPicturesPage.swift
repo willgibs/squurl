@@ -75,6 +75,7 @@ extension ShellPictures {
         };
         const overlaid = () => all("[role=dialog], [role=menu], [data-side], .sq-focus-stage").length > 0;
         const searchInput = () => all("input").find((i) => i.closest("[class*=search]"));
+        const searched = () => all(".sq-shell-search-button[data-pressed], .sq-search-clear").length > 0;
         const done = async (reached = true, reason = "") =>
           reached ? { ok: true, settled: await settle() } : { ok: false, reason };
         // A move in the page (never the system's pointer), clear of the stage's edges, as a person's.
@@ -198,19 +199,20 @@ extension ShellPictures {
             await rpc("descriptions.write", { descriptions: [{ id, words: null }] });
           const input = searchInput();
           if (input && input.value) { setValue(input, ""); key("Escape", input); }
-          // A search can hold more than words: a color, a picture that the others are to be like. In a
-          // narrow window its field is there only once it is asked for.
-          if (window.__picsChip) {
-            window.__picsChip = false;
+          input?.blur();
+          for (const c of ["mode.library", "view.all", "order.newest", "selection.none", "cards.medium"]) cmd(c);
+          await settle(4000, 150);
+          // A search can hold more than words, and in a narrow window its field is away with words in it.
+          if (searched()) {
             cmd("view.search");
             const clear = () => all(".sq-search-clear")[0];
             if (await until(clear, 4000)) press(clear());
             await settle(2000, 150);
             key("Escape", searchInput());
+            searchInput()?.blur();
+            if (!(await until(() => !searched(), 2000))) return { left: "the search of a state before it is still on" };
+            await settle(4000, 150);
           }
-          input?.blur();
-          for (const c of ["mode.library", "view.all", "order.newest", "selection.none", "cards.medium"]) cmd(c);
-          await settle(4000, 150);
           if (window.__picsRealPlace) await place(false);
           // Show in Squurl (focus, below) scrolls to its save: only a scroll the walk did not ask
           // for is noted.
@@ -548,7 +550,10 @@ extension ShellPictures {
             "first-launch-samples": body(
                 """
                 \(startAgain)
-                P.named("button", "Try the Sample Library").click();
+                // Not offered while the samples of the picture before are still closing.
+                const samples = () => P.named("button", "Try the Sample Library");
+                if (!(await P.until(samples))) return P.done(false, "the start does not offer the samples");
+                samples().click();
                 if (!(await P.until(() => all(".sq-shell-sample-note").length))) return P.done(false, "the samples did not open");
                 return P.done();
                 """),
@@ -1045,7 +1050,7 @@ extension ShellPictures {
         "search-described": search(
             "\"snail shell\"", "await P.say(I.risers, \"\(risersWords)\");"),
         // The brick red of the brief's first page: the PDF stands among the pictures that have it.
-        "search-color-pdf": search(#""color:9C3B29""#, "window.__picsChip = true;"),
+        "search-color-pdf": search(#""color:9C3B29""#),
         "like-pdf": body(
             """
             const read = async () => (await P.rpc("items.get", { ids: [I.pdf] })).items[0]?.analysis === "done";
@@ -1060,7 +1065,6 @@ extension ShellPictures {
               clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2 }));
             const row = () => P.all("[role=menuitem]").find((m) => m.textContent.includes("More Like This"));
             if (!(await P.until(row, 4000))) return P.done(false, "its menu has no More Like This");
-            window.__picsChip = true;
             P.press(row());
             // Among the saves the view it is shown in holds, as the core has them.
             const near = await P.rpc("items.similar", { id: I.pdf, filter: { scope: "unsorted" } });
