@@ -689,6 +689,8 @@ enum ShellSmoke {
 
             begin("a board on the real core")
             try await checkBoards(host, check)
+            begin("things opened and closed many times")
+            try await checkAlive(host, check)
             begin("files given to the window by their paths")
             try await checkGivenFiles(host, library, check)
             begin("a folder given to the window by its path")
