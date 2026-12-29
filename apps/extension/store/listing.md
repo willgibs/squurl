@@ -18,6 +18,8 @@ Right-click an image, a video, a link or the page and choose Save to Squurl. (A 
 
 Choose Pictures lays out the page’s pictures and videos, largest first. Press the ones you want, or save them all. Each item arrives in Squurl with the page it came from.
 
+After a save, the panel says where it went. Choose another collection there, or write a line on why you kept it.
+
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 
 What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It sees a page only when you use it there, and runs nothing in a page except when you press Capture Whole Page, which scrolls that page to its end and back, or Choose Pictures, which looks for the page’s pictures, or save a picture, a video or the page, which reads who the page says made it. To show you those, Chrome loads them once more from where the page has them, without cookies. It makes no other request, and has no account, no server and no analytics. Squurl itself downloads a picture or a video you save from its own address.

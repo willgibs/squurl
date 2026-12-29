@@ -12,13 +12,14 @@
 //   pnpm --filter @squurl/extension store-pictures
 //
 // Only the sample library's pictures appear, which are our own (brand/PROVENANCE.md), on pages of our
-// own markup served at the site's own address; the saved picture's address is an example one.
+// own markup served at the site's own address; the saved page's address is an example one.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { type BrowserContext, chromium, type Page } from "@playwright/test";
 import { startServer } from "../../site/scripts/serve.ts";
+import type { Places } from "../src/after-save.ts";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
 import { picturesInPage } from "../src/in-page-pictures.ts";
 import type { LastSave } from "../src/last-save.ts";
@@ -126,11 +127,14 @@ async function inSquurl(page: Page, origin: string): Promise<string[]> {
   await page.waitForFunction(ready, undefined, { timeout: 60_000 });
   await page.locator('a[aria-label^="Inbox"]').click();
   const first = page.locator("[role='option'][aria-posinset='1']");
+  // The library's own grid stands until the Inbox has come, and holds far more. Pictures that belong
+  // together are one card, so the Inbox may have fewer cards than its number of items.
   await page.waitForFunction(
     () => {
-      const total = document.querySelector('a[aria-label^="Inbox"]')?.getAttribute("aria-label");
-      const set = document.querySelector("[role='option']")?.getAttribute("aria-setsize");
-      return total !== null && set !== null && total?.endsWith(`, ${set}`);
+      const inbox = document.querySelector('a[aria-label^="Inbox"]')?.getAttribute("aria-label");
+      const cards = document.querySelector("[role='option'][aria-setsize]");
+      const count = Number(cards?.getAttribute("aria-setsize"));
+      return count > 0 && count <= Number(inbox?.split(", ").at(-1));
     },
     undefined,
     { timeout: 30_000 },
@@ -244,24 +248,60 @@ async function wall(context: BrowserContext, found: PagePictures): Promise<Buffe
   return shot;
 }
 
-/** The popup in its saved state for `name`. */
-async function panel(context: BrowserContext, name: string): Promise<Buffer> {
-  const address = `https://${SITE}/media/${name}`;
+/** The popup after the page behind it was saved with the picture `shot` of it, and a note was kept. */
+async function panel(context: BrowserContext, shot: Buffer): Promise<Buffer> {
+  const item = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
+  const place = { id: "col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", name: "Still life" };
+  const title = "References for spring";
   const last: LastSave = {
     id: "store-picture",
     phase: "saved",
-    kind: "image",
-    name,
+    kind: "page",
+    name: title,
     site: SITE,
-    address,
+    address: PAGE_URL,
     at: 0,
-    retry: { info: { srcUrl: address, pageUrl: PAGE_URL } },
-    item: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E",
+    retry: { info: { pageUrl: PAGE_URL }, title },
+    item,
+    thumb: await small(context, shot),
+    after: {
+      items: [item],
+      place,
+      note: "The paper dahlia: how the light falls into the folds.",
+      said: { of: "note" },
+    },
   };
-  const page = await popup(context, { width: 320, height: 400 }, { lastSave: last });
-  const shot = await page.locator("body").screenshot();
+  const places: Places = { list: [place] };
+  const page = await popup(context, { width: 320, height: 500 }, { lastSave: last, places });
+  await page.waitForFunction(() => {
+    const thumb = document.querySelector<HTMLImageElement>(".th img");
+    return thumb?.complete && thumb.naturalWidth > 0;
+  });
+  const picture = await page.locator("body").screenshot();
   await page.close();
-  return shot;
+  return picture;
+}
+
+/** A picture as small as the worker keeps one of a page, a JPEG `data:` address. */
+async function small(context: BrowserContext, shot: Buffer): Promise<string> {
+  const page = await context.newPage();
+  const address = await page.evaluate(
+    async (from) => {
+      const picture = new Image();
+      picture.src = from;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = 96;
+      canvas.height = Math.round((96 * picture.naturalHeight) / picture.naturalWidth);
+      const g = canvas.getContext("2d");
+      if (g) g.imageSmoothingQuality = "high";
+      g?.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.85);
+    },
+    `data:image/png;base64,${shot.toString("base64")}`,
+  );
+  await page.close();
+  return address;
 }
 
 const server = await startServer(here("../../site/dist"), 0);
@@ -312,8 +352,11 @@ try {
   await ourPage(page, origin, grid(many, chosen, 4), WIDTH, HEIGHT);
   write("2-choose-pictures.png", await page.screenshot());
 
-  const name = samples[0]?.split("/").pop() ?? "";
-  const saved = await opened("/__store-panel.png", await panel(context, name));
+  await ourPage(page, origin, grid(samples, ""), WIDTH, HEIGHT);
+  const saved = await opened(
+    "/__store-panel.png",
+    await panel(context, await page.screenshot({ type: "png" })),
+  );
   await ourPage(page, origin, grid(samples, saved), WIDTH, HEIGHT);
   write("3-the-panel.png", await page.screenshot());
 
