@@ -1,4 +1,5 @@
 import type { ItemID, UndoTarget } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
 import { addToCollection, changeState } from "./actions.ts";
 import { type Given, given, held, quiet, type Save } from "./given.fixture.ts";
@@ -401,6 +402,59 @@ describe("a run of screenshots", () => {
     await quiet();
     expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 6 });
     expect(await inboxOf(g)).toHaveLength(6);
+  });
+
+  it("comes back whole by an undo while its first picture is being read by itself", async () => {
+    const h = held();
+    let came = () => {};
+    const late = new Promise<void>((done) => {
+      came = done;
+    });
+    let alone = 0;
+    const g = await given(shots, COLLECTIONS, {
+      wrap: (client) => {
+        const inner = h.wrap(client);
+        return {
+          subscribe: inner.subscribe,
+          call: (async (command: string, ...args: unknown[]) => {
+            const answer = await (inner.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+              command,
+              ...args,
+            );
+            const ids = (args[0] as { ids?: ItemID[] } | undefined)?.ids;
+            // The core has answered, and the answer is on its way for long.
+            if (command === "items.get" && ids?.length === 1 && filed && !undoing) {
+              alone++;
+              await late;
+            }
+            return answer;
+          }) as CoreClient["call"],
+        };
+      },
+    });
+    let [filed, undoing] = [false, false];
+    const s = await sorting(g);
+    // Its picture is read again as something about it changes, twice, while the core is slow.
+    h.hold();
+    for (const title of ["One", "Two"]) {
+      await g.other.call("items.update", { id: g.id("h1"), title });
+      await quiet();
+    }
+    filed = true;
+    const adding = add(g, s, "Posters");
+    h.release();
+    const done = await adding;
+    await quiet();
+    expect(alone).toBeGreaterThan(0);
+    undoing = true;
+    const undone = s.undo(["h1", "h2", "h3"].map(g.id), () =>
+      undo(g.client, done?.undo as UndoTarget),
+    );
+    came();
+    await undone;
+    await quiet();
+    expect(at(g, s)).toEqual({ run: "h1 h2 h3", app: "Harbor", left: 6 });
+    expect(s.getSnapshot().current?.item?.title).toBe("Two");
   });
 
   it("goes to the Trash whole, and back is the whole of it", async () => {
