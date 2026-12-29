@@ -288,6 +288,9 @@ export function Palette({
         }),
       });
     }
+    // Under the items, whose first one Return opens: "orange" is a fruit as well.
+    const color = text && saves.items ? cond.colorRow(run) : null;
+    if (color) out.push(color);
     if (text) {
       const cs = matchByName(collections ?? [], text, (c) => [clean(c.name)], NAMED);
       if (cs.length > 0) {

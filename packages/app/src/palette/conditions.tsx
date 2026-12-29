@@ -4,9 +4,11 @@
 import type { ItemKind } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
+  addCondition,
   type Condition,
   choices,
   choose,
+  colorHex,
   complete,
   conditionsFilter,
   ItemCount,
@@ -15,11 +17,19 @@ import {
   pictureOf,
   removeCondition,
   removeLabel,
+  saidColor,
   searchWords,
   typedForm,
   unreadColor,
 } from "@squurl/data";
-import { Icon, type PaletteGroup, type PaletteOption, PaletteTile } from "@squurl/ui";
+import {
+  cleanUntrustedText,
+  Icon,
+  type PaletteGroup,
+  type PaletteOption,
+  PaletteThumb,
+  PaletteTile,
+} from "@squurl/ui";
 import { FolderOpen, Search as SearchIcon, TagIcon, X } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -219,6 +229,34 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
     return out;
   };
 
+  /** A color said in plain words ("teal", "#2F7D4F"), as the toolbar's search offers it: what has it. */
+  const said = typed ? null : saidColor(words, conds);
+  const colorRow = (run: Map<string, () => void>): PaletteGroup | null => {
+    if (!said) return null;
+    run.set("search:color", () =>
+      onRunSearch({
+        view: placeView,
+        words: said.words,
+        conditions: addCondition(conds, { type: "color", color: said.color, word: said.word }),
+      }),
+    );
+    return {
+      id: "color",
+      label: "Color",
+      options: [
+        {
+          id: "search:color",
+          title: said.name,
+          subtitle: said.words
+            ? `Items with this color and “${cleanUntrustedText(said.words, 60)}”`
+            : "Items with this color",
+          leading: <PaletteThumb color={`#${colorHex(said.color)}`} />,
+          hint: "Show",
+        },
+      ],
+    };
+  };
+
   /** "Clear Conditions", listed first among the commands while there are chips. */
   const clearRow = (run: Map<string, () => void>): PaletteOption | null => {
     if (conds.length === 0 || unread) return null;
@@ -247,6 +285,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
     pending: query !== null && total === null,
     onInputKeyDown,
     rows,
+    colorRow,
     clearRow,
   };
 }
