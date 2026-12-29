@@ -120,7 +120,7 @@ export abstract class Reel {
   }
 
   /** What was under way ends here. */
-  private end(): void {
+  protected end(): void {
     this.turn++;
     this.goal = null;
     this.early = 0;
@@ -171,6 +171,8 @@ export abstract class Reel {
       this.changed();
     }
     this.moving = false;
+    // Pressed after what was under way had ended, and not taken up by it.
+    if (this.early !== 0 && !this.gone) void this.stepEarly();
   }
 
   /** The frame before or after one; at the ends of what goes round, the other end. */
@@ -614,8 +616,10 @@ export class FilmReel extends Reel {
     else this.goTo(at);
   }
 
-  /** Takes it to another time, by the bar or a key: playing, it plays on from there. */
+  /** Takes it to another time, by the bar or a key: playing, it plays on from there. A step that is
+   * under way would bring it back to its own frame. */
   take(to: number): void {
+    this.end();
     this.helpedUntil = performance.now() + HELPED_MS;
     this.helps = 0;
     this.anew = false;
@@ -625,10 +629,7 @@ export class FilmReel extends Reel {
     this.named = to;
     this.any = true;
     if (this.times) this.frame = frameAt(this.times, to);
-    if (this.slowly) {
-      this.turn++;
-      void this.slow(this.turn);
-    }
+    if (this.slowly) void this.slow(this.turn);
   }
 
   // ---------------------------------------------------------------- standing

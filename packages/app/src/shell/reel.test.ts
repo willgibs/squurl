@@ -298,6 +298,40 @@ describe("a step just after the video was taken elsewhere", () => {
   });
 });
 
+describe("the video taken elsewhere while a step is under way", () => {
+  // Nothing plays, and 7 is seen.
+  beforeEach(async () => {
+    film.pause();
+    await pass(50);
+    film.draw(7);
+  });
+
+  it("stays where it was taken to, whether or not the frames' times were read by then", async () => {
+    reel.step(1, false);
+    reel.take(0.8);
+    await pass(300);
+    expect([film.seen, reel.frame]).toEqual([20, 20]);
+    reel.step(1, false);
+    await pass(10);
+    reel.take(0.4);
+    await pass(300);
+    expect([film.seen, reel.frame]).toEqual([10, 10]);
+  });
+
+  it("goes on from there with the next step", async () => {
+    reel.step(1, false);
+    reel.take(0.8);
+    reel.step(1, false);
+    await pass(300);
+    expect([film.seen, reel.frame]).toEqual([21, 21]);
+    reel.step(1, false);
+    reel.take(0.4);
+    reel.step(1, false);
+    await pass(300);
+    expect([film.seen, reel.frame]).toEqual([11, 11]);
+  });
+});
+
 describe("a seek the player reads no further for", () => {
   const rests = async () => {
     film.pause();
