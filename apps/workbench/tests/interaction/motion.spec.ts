@@ -466,6 +466,34 @@ test("a frame asked for while a video plays stops it, and one dropped leaves it 
   await expect(page.locator(".sq-pointed-list li")).toHaveCount(0);
 });
 
+test("a video taken elsewhere while a step is under way stays there, and steps on from there", async ({
+  page,
+}) => {
+  await open(page, "numbered");
+  // In one go, so that the step cannot have ended: on, and to the end; then to the start, and on.
+  const both = (keys: string[]) =>
+    page.evaluate((keys) => {
+      const track = document.querySelector<HTMLElement>(".sq-focus-track");
+      track?.focus();
+      for (const key of keys)
+        track?.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+    }, keys);
+  await page.keyboard.press("p");
+  await expect(page.locator(".sq-focus-media")).toHaveJSProperty("paused", true);
+  const number = bar(page).locator(".sq-focus-number > span");
+  await both([".", "End"]);
+  await expect.poll(() => seen(page)).toBe(NUMBERS.at(-1));
+  expect(await settled(page)).toBe(NUMBERS.at(-1));
+  await both([",", "Home"]);
+  await expect.poll(() => seen(page)).toBe(NUMBERS[0]);
+  expect(await settled(page)).toBe(NUMBERS[0]);
+  await both([",", "Home", "."]);
+  await expect(number).toHaveText("2");
+  expect(await settled(page)).toBe(NUMBERS[1]);
+});
+
 // The Mac's player has read a little of the film by then and rests, and can miss that it needs more.
 for (const [how, wait] of [
   ["along its track", 100],

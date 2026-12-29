@@ -257,15 +257,21 @@ extension ShellPictures {
             P.stir();
             if (await P.until(() => button("Pause"), 3000)) button("Pause").click();
             if (!(await P.until(() => video().paused, 3000))) return P.done(false, "the video cannot be paused");
-            // By the player's own line of time, with the line for its frames open: that one says when the
-            // frame is drawn, which in a window nobody sees can take more than one asking.
+            // By the player's own line of time, with the line for its frames open. The number there is the
+            // frame that was asked for, and its picture comes later: the video itself says when.
+            let drawn = 0;
+            const hear = (_, frame) => {
+              drawn = frame.mediaTime;
+              video()?.requestVideoFrameCallback(hear);
+            };
+            video().requestVideoFrameCallback(hear);
             P.key(".");
             const line = () => P.all(".sq-focus-track")[0];
             const frame = () => Number(P.all(".sq-focus-closely")[0]?.textContent.match(/\\d+/)?.[0] ?? 0);
             if (!(await P.until(() => frame() > 0 && line(), 5000))) return P.done(false, "the line for its frames did not open");
             P.press(line());
-            if (!(await P.until(() => frame() > 20, 15000)))
-              return P.done(false, `the video stands at frame ${frame()}, not in its middle`);
+            if (!(await P.until(() => frame() > 20 && drawn > 1, 15000)))
+              return P.done(false, `the video says frame ${frame()} and shows ${drawn.toFixed(2)} s, not its middle`);
             P.stir();
             const bar = P.all(".sq-focus-bar")[0];
             if (!bar) return P.done(false, "the video has no bar");
