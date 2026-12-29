@@ -152,6 +152,7 @@ function CollectionsStory({
     prepare ? null : { mode: "collections" },
   );
   const [driving, setDriving] = useState(!!drive);
+  const [unsettled, setUnsettled] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
@@ -176,13 +177,19 @@ function CollectionsStory({
     })();
   }, [initial, drive]);
 
+  // It never settles, and says so once the rest of the window stands: the sidebar's Rediscover comes
+  // with a count of its own, before or after a screenshot that did not wait for it.
+  useEffect(() => {
+    if (core !== "loading") return;
+    void until(() => document.querySelector('.sq-shell-rail a[href="#rediscover"]')).then(() =>
+      setUnsettled(true),
+    );
+  }, [core]);
+
   if (!initial) return <div data-settling="" />;
   const app = <App client={env.client} host={host} initial={initial} />;
   return (
-    <div
-      style={{ display: "contents" }}
-      {...(core === "loading" ? { "data-never-settles": "" } : {})}
-    >
+    <div style={{ display: "contents" }} {...(unsettled ? { "data-never-settles": "" } : {})}>
       {app}
       {/* Keeps the screenshot waiting until the story's steps are done. */}
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
