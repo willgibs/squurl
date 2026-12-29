@@ -177,7 +177,8 @@ import UniformTypeIdentifiers
             let ids = try await set.add([try picture("p.png", 100, 80)])
             // The library goes while the picture is read.
             async let kept = set.sights.keep(ids)
-            await Task.yield()
+            // It begins on another thread: closed before that, the picture would be a new one, and come.
+            while set.sights.coming.isEmpty, set.stage.windows.isEmpty { await Task.yield() }
             set.sights.closeAll()
             _ = try? await kept
             #expect(set.stage.windows.allSatisfy(\.isClosed) && set.sights.sights.all.isEmpty)

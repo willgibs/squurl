@@ -245,7 +245,7 @@ import Testing
         await h.server.waitUntilIdle()
         #expect(h.output.isEmpty)
         // The socket is asked to stop the core request too.
-        for _ in 0..<1000 where link.cancelled.withLock({ $0.isEmpty }) { await Task.yield() }
+        while link.cancelled.withLock({ $0.isEmpty }) { await Task.yield() }
         #expect(link.cancelled.withLock { $0 } == ["mcp-1"])
     }
 
