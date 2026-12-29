@@ -253,33 +253,24 @@ extension ShellPictures {
             P.cmd("item.openFocused");
             const video = () => [...document.querySelectorAll("video")].find((v) => !v.closest(".sq-grid"));
             if (!(await P.until(() => video()?.readyState >= 2, 10000))) return P.done(false, "the video has no frame");
-            // The video itself says which frame is drawn; the number in its bar is the one asked for.
+            // Held where it has played to, in its last quarter, which looks as nothing before it. Taken
+            // there by its line of time, a paused video can keep its old picture in a long run.
             let drawn = 0;
             const hear = (_, frame) => {
               drawn = frame.mediaTime;
               video()?.requestVideoFrameCallback(hear);
             };
             video().requestVideoFrameCallback(hear);
-            // Paused before it has begun to play, WebKit draws no other frame of it until it plays.
-            if (!(await P.until(() => drawn > 0.2, 10000))) return P.done(false, "the video does not play");
-            const button = (name) => P.all(`.sq-focus-bar [aria-label="${name}"]`)[0];
-            P.stir();
-            if (await P.until(() => button("Pause"), 3000)) button("Pause").click();
+            if (!(await P.until(() => drawn > 2.1 && drawn < 2.6, 15000))) return P.done(false, "the video does not play");
+            P.key("p");
             if (!(await P.until(() => video().paused, 3000))) return P.done(false, "the video cannot be paused");
-            // By the player's own line of time, with the line for its frames open.
-            P.key(".");
-            const line = () => P.all(".sq-focus-track")[0];
-            const frame = () => Number(P.all(".sq-focus-closely")[0]?.textContent.match(/\\d+/)?.[0] ?? 0);
-            if (!(await P.until(() => frame() > 0 && line(), 5000))) return P.done(false, "the line for its frames did not open");
-            // Its middle looks as its beginning does; the last quarter as nothing before it.
-            P.press(line(), 0.75);
-            if (!(await P.until(() => frame() > 50 && drawn > 2, 15000)))
-              return P.done(false, `the video says frame ${frame()} and shows ${drawn.toFixed(2)} s, not its last quarter`);
             P.stir();
             const bar = P.all(".sq-focus-bar")[0];
             if (!bar) return P.done(false, "the video has no bar");
             bar.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
-            return P.done(await P.until(() => P.all(".sq-focus-closely").length, 3000), "the line for its frames did not open");
+            const frame = () => Number(P.all(".sq-focus-closely")[0]?.textContent.match(/\\d+/)?.[0] ?? 0);
+            await P.until(() => frame() > 50, 5000);
+            return P.done(frame() > 50, `the video shows ${drawn.toFixed(2)} s and its line says frame ${frame()}`);
             """),
     ]
 
