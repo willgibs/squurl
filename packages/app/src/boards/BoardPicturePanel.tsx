@@ -448,7 +448,7 @@ function PDFPanel(p: Formatted & { pdf: FileWork<BoardPDFWanted> }): ReactElemen
           {tooMany ? (
             <span>{tooManyPages(names.length, BOARD_PDF_PAGES_MAX)}</span>
           ) : outside > 0 ? (
-            <span>{outsideFrames(outside)}</span>
+            <span>{outsideFrames(outside, "PDF")}</span>
           ) : null}
           {missing ? <span aria-live="polite">{missing}</span> : null}
           <HiddenLine nodes={pages.flatMap((page) => page.nodes)} drawing={drawing} />
