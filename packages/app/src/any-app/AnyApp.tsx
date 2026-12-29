@@ -94,7 +94,9 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
   const index = Math.min(at, Math.max(0, layout.tiles.length - 1));
   const active = items[layout.tiles[index]?.index ?? -1];
 
-  const failed = library.status === "error" || shown.state === "failed";
+  // What was found is shown, also when a list of the library could not be read.
+  const failed =
+    shown.state === "failed" || (library.status === "error" && shown.state !== "ready");
   const empty = !failed && shown.state === "ready" && layout.tiles.length === 0;
   const more = shown.total !== null && shown.text !== "" && shown.total > shown.items.length;
   const held = failed || empty ? LEAST : ABOVE + layout.height + PAD + (more ? MORE : 0);
@@ -643,9 +645,14 @@ function layoutOf(shown: Shown, width: number): PanelLayout {
   return { tiles, names, height: Math.max(0, y - GAP) };
 }
 
-/** The library's lists, for the forms and for what changes. One for the page, which ends with the panel. */
+/**
+ * The library's lists, for the forms and for what changes. One for the page, which ends with the
+ * panel. The host refuses the panel whatever it has no use for, the kept searches among it.
+ */
 function useLibrary(client: CoreClient): LibraryStore {
-  const [store] = useState(() => new LibraryStore(client, { countInbox: false }));
+  const [store] = useState(
+    () => new LibraryStore(client, { countInbox: false, keptSearches: false }),
+  );
   useEffect(() => void store.start(), [store]);
   return store;
 }

@@ -70,6 +70,8 @@ export type CollectionsChange = (list: readonly Collection[]) => readonly Collec
 export interface LibraryStoreOptions {
   /** Count the Inbox (an `unsorted` query). Default true. */
   countInbox?: boolean;
+  /** Read the kept searches. Default true; false for a client that may not ask for them. */
+  keptSearches?: boolean;
   /** Coalescing delay for list refreshes after events, ms. Default 50. */
   debounceMs?: number;
   /** Time for the limit on reading `library.info` after `analysis.ready`. Default the system's. */
@@ -118,6 +120,7 @@ export class LibraryStore {
   private dirty = new Set<"info" | "collections" | "tags" | "inbox" | "searches">();
   private disposed = false;
   private readonly countInbox: boolean;
+  private readonly keptSearches: boolean;
   private readonly debounceMs: number;
   private readonly clock: Clock;
   /** When the lists are read again. */
@@ -162,6 +165,7 @@ export class LibraryStore {
     options: LibraryStoreOptions = {},
   ) {
     this.countInbox = options.countInbox ?? true;
+    this.keptSearches = options.keptSearches ?? true;
     this.debounceMs = options.debounceMs ?? 50;
     this.clock = options.clock ?? systemClock;
     this.calm = new Calm(this.clock, () => this.flush());
@@ -202,7 +206,7 @@ export class LibraryStore {
         this.loadInfo(),
         this.loadCollections(),
         this.loadTags(),
-        this.loadSearches(),
+        this.keptSearches && this.loadSearches(),
       ]);
       this.set({ status: "ready", error: null });
     } catch (error) {
@@ -248,7 +252,8 @@ export class LibraryStore {
       media: true,
     };
     for (const l of this.itemListeners) l(change);
-    for (const d of ["info", "tags", "searches"] as const) this.dirty.add(d);
+    for (const d of ["info", "tags"] as const) this.dirty.add(d);
+    if (this.keptSearches) this.dirty.add("searches");
     this.markCollections();
     if (this.countInbox) this.dirty.add("inbox");
     this.flush();
@@ -368,7 +373,8 @@ export class LibraryStore {
     // Trashing an item changes collection counts too.
     if (entities.includes("item")) this.markCollections();
     if (entities.includes("tag") || entities.includes("item_tag")) this.dirty.add("tags");
-    if (entities.includes("search") || this.searchesName(event)) this.dirty.add("searches");
+    if (this.keptSearches && (entities.includes("search") || this.searchesName(event)))
+      this.dirty.add("searches");
     if (this.dirty.size > 0) this.calm[atOnce ? "soon" : "ask"](this.debounceMs);
   }
 
