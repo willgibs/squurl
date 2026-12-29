@@ -1625,7 +1625,7 @@ export function Shell({
     }),
     [client, store, snap, samples.session, collections, posts, mediaOf, files, searchClock],
   );
-  const [boardChosen, setBoardChosen] = useState(false);
+  const [boardBar, setBoardBar] = useState(false);
   const [barStands, setBarStands] = useState(false);
   const openOnBoard = (node: NodeID, view: BoardView) => {
     const id = shownBoard?.engine.doc.get(node)?.item?.itemId;
@@ -1753,7 +1753,7 @@ export function Shell({
     <ToastProvider
       toastManager={toasts}
       // The start's one button stands where the bar does.
-      aboveSelectionBar={at.board ? boardChosen : barStands || sorting || start.button}
+      aboveSelectionBar={at.board ? boardBar : barStands || sorting || start.button}
     >
       <div
         ref={shell}
@@ -2020,7 +2020,7 @@ export function Shell({
             onNamed={boards.named}
             onTrash={() => shownBoard && boards.trash(shownBoard.board)}
             onRestoreItems={boards.restoreItems}
-            onChosen={setBoardChosen}
+            onBar={setBoardBar}
             onOpenItem={openOnBoard}
             library={besideBoard}
             panel={boardPanel}

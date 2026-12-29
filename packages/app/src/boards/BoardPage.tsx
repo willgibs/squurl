@@ -62,8 +62,8 @@ export interface BoardPageProps {
   onNamed(): void;
   onTrash(): void;
   onRestoreItems(ids: readonly ItemID[]): void;
-  /** Whether anything on the board is chosen: the bar for it is at the foot. */
-  onChosen(some: boolean): void;
+  /** Whether the board's bar is at the foot: as long as the board is open. */
+  onBar(stands: boolean): void;
   /** Opens an item in the focused view, stepping through the others on the board. */
   onOpenItem(node: NodeID, view: BoardView): void;
   /** The library that opens beside the board, and how the window's keys reach it. */
@@ -210,15 +210,11 @@ export function BoardPage(p: BoardPageProps): ReactElement {
   });
   const left = free - keeping;
 
-  const { onChosen } = p;
-  const chosen = useSyncExternalStore(
-    (fn) => engine.subscribe(fn),
-    () => engine.selection.size > 0,
-  );
+  const { onBar } = p;
   useEffect(() => {
-    onChosen(chosen && !leaving);
-    return () => onChosen(false);
-  }, [chosen, leaving, onChosen]);
+    onBar(!leaving);
+    return () => onBar(false);
+  }, [leaving, onBar]);
 
   // The view and its way in, before the first frame is drawn.
   useLayoutEffect(() => {
