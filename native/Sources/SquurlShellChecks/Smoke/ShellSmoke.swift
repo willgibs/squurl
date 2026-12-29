@@ -299,10 +299,13 @@ enum ShellSmoke {
     /// that was refused something can look whole.
     static func faultsCheck() -> (name: String, ok: Bool, detail: String) {
         let faults = PageFaults.shared.report
+        let late = PageFaults.shared.late.map(\.description)
         return (
             "no page was refused what it asked, or had an error that nobody took", faults.isEmpty,
-            faults.isEmpty
-                ? "but for what the checks asked for on purpose" : faults.joined(separator: "; ")
+            (faults.isEmpty ? ["but for what the checks asked for on purpose"] : faults)
+                .joined(separator: "; ")
+                + (late.isEmpty
+                    ? "" : "; sizes that settled a frame late: " + late.joined(separator: "; "))
         )
     }
 

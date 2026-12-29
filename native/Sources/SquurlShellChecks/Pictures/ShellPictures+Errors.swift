@@ -75,6 +75,9 @@ extension ShellPictures.Walk {
         _ = try? await page("return '{}';")
         let all = wrong + PageFaults.shared.report
         missing += all.map { "WRONG: \($0)" }
+        for late in PageFaults.shared.late {
+            print("pictures: sizes that settled a frame late: \(late)")
+        }
         return all
     }
 }
