@@ -27,6 +27,23 @@ export function fullName(c: Pick<Collection, "name">): string {
   return cleanUntrustedText(c.name, NAME_MAX) || "Untitled";
 }
 
+/**
+ * Where a collection lies, for those called like another: "Posters, in Harbor". The sidebar shows it by how
+ * far in the row stands, which a screen reader does not say.
+ */
+export function placesOfTwins(all: readonly Collection[]): Map<Collection["id"], string> {
+  const called = new Map<string, number>();
+  for (const c of all) called.set(fullName(c), (called.get(fullName(c)) ?? 0) + 1);
+  const places = new Map<Collection["id"], string>();
+  if (called.size === all.length) return places;
+  const byId = new Map(all.map((c) => [c.id, c]));
+  for (const c of all) {
+    const parent = c.parentId && byId.get(c.parentId);
+    if (parent && (called.get(fullName(c)) ?? 0) > 1) places.set(c.id, `in ${displayName(parent)}`);
+  }
+  return places;
+}
+
 /** How many items its page shows: one that is hidden itself is in it and not shown there. */
 export const shownItems = (c: Pick<Collection, "itemCount" | "hiddenItems">): number =>
   c.itemCount - (c.hiddenItems ?? 0);

@@ -31,13 +31,14 @@ import {
   type RefObject,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { CutName } from "../collections/CutName.tsx";
-import { displayName, fullName } from "../collections/names.ts";
+import { displayName, fullName, placesOfTwins } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
 import { SearchMark } from "../searches/SearchMark.tsx";
 import { collectionDot, plural, SAVES_HERE } from "./messages.ts";
@@ -270,6 +271,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const { boards, sort, naming, onRowMenu } = props;
   const listed = boards.length > BOARDS_MOST + 1 ? boards.slice(0, BOARDS_MOST) : boards;
   const searches = sort ? [] : railSearches(props.searches, searchOf(view));
+  const places = useMemo(() => placesOfTwins(props.collections), [props.collections]);
   useFades(listRef, FADES);
   const row = (v: { id: FixedView; label: string }) =>
     v.id === "trash" && sort ? (
@@ -352,7 +354,8 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                   const id = collectionView(c.id);
                   const mark = props.marks?.get(c.id);
                   const saves = props.savesTo === c.id && !sort;
-                  const name =
+                  const place = places.get(c.id);
+                  const called =
                     mark || saves ? (
                       <>
                         <span className="sq-shell-rail-name">
@@ -375,6 +378,14 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                     ) : (
                       <CutName name={fullName(c)} />
                     );
+                  const name = place ? (
+                    <>
+                      {called}
+                      <span className="sq-visually-hidden">, {place}</span>
+                    </>
+                  ) : (
+                    called
+                  );
                   const icon = <CollectionPicture id={c.id} />;
                   if (sort) {
                     const inIt = sort.has.includes(c.id);

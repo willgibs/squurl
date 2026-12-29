@@ -46,11 +46,11 @@ export async function lacks(page: Page, known: Set<string>): Promise<Lacks> {
       const said = (el: Element): string => {
         const by = el.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
         const from = by.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
-        return (from || el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 60);
+        return (from || el.getAttribute("aria-label") || el.textContent || "").trim();
       };
       const kind = (el: Element) =>
         `${el.tagName.toLowerCase()}.${[...el.classList].filter((c) => c.startsWith("sq-") && c !== "sq-reach").join(".")}`;
-      const line = (el: Element, more = "") => `${kind(el)} "${said(el)}"${more}`;
+      const line = (el: Element, more = "") => `${kind(el)} "${said(el).slice(0, 60)}"${more}`;
       const inReach = (el: HTMLElement) =>
         !el.matches(":disabled, [data-base-ui-focus-guard]") &&
         el.closest("[inert], [aria-hidden='true']") === null &&
