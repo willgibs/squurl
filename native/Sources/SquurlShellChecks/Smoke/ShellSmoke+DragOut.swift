@@ -82,7 +82,8 @@ extension ShellSmoke {
             check(
                 "\(what) dragged into another app is as it was, and nothing is chosen as text",
                 taken?.count == 1 && taken != ["no file"] && after["as"] as? String == "as it was",
-                "took \(taken?.joined(separator: ", ") ?? "nothing"); \(after["as"] ?? "?")")
+                "took \(taken?.joined(separator: ", ") ?? "nothing"); \(after["as"] ?? "?")"
+                    + (taken == nil ? "; \(after["heard"] ?? "?")" : ""))
             web.mouseDown(with: try mouse(.leftMouseDown, beside, y, in: web))
             web.mouseUp(with: try mouse(.leftMouseUp, beside, y, in: web))
             let closed = try await evaluate(in: host, dragCloses, ["ceiling": dragMilliseconds])
@@ -120,9 +121,24 @@ extension ShellSmoke {
 
         """#
 
-    /// Opens a save and says where to take hold of it and where beside it to click.
+    /// Opens a save and says where to take hold of it and where beside it to click. From here on the
+    /// page keeps what it hears of the button, for a check that fails to say.
     private static let dragOpens =
         dragUntil + #"""
+            if (!window.__dragHeard) {
+              const heard = [];
+              for (const type of ["pointerdown", "mousedown", "pointerup", "pointercancel", "mouseup",
+                "click", "dblclick", "dragstart", "dragend", "blur"])
+                window.addEventListener(type, (e) => heard.push(
+                  "clientX" in e ? `${type} ${Math.round(e.clientX)},${Math.round(e.clientY)}` : type), true);
+              window.__dragHeard = (anew) => {
+                if (anew) heard.length = 0;
+                const m = opened();
+                return `heard ${heard.join(", ") || "nothing"}; the page is ${document.visibilityState}, `
+                  + (m ? `open with ${m.getAttributeNames().join(" ")}` : "nothing is open");
+              };
+            }
+            window.__dragHeard(true);
             const emit = (event, payload) => window.squurlBridge._deliver(
               JSON.stringify([[event, JSON.stringify(payload ?? null)]]));
             const core = window.__squurlBoot.client;
@@ -164,14 +180,15 @@ extension ShellSmoke {
           const name = (n) => n instanceof Element ? n.className || n.localName : n?.nodeName;
           wrong.push(`chosen as text from ${name(s.anchorNode)} to ${name(s.focusNode)}`);
         }
-        return JSON.stringify({ as: wrong.join(", ") || "as it was" });
+        return JSON.stringify({ as: wrong.join(", ") || "as it was", heard: window.__dragHeard() });
         """#
 
     private static let dragCloses =
         dragUntil + #"""
             const closed = await until(() => !opened() && !document.querySelector(".sq-focus-stage"));
+            const how = closed ? "closed" : `still open; ${window.__dragHeard()}`;
             // Left open, it would be in the way of the checks that follow.
             if (!closed) await until(() => (press("Escape"), !document.querySelector(".sq-focus-stage")));
-            return JSON.stringify({ closed, how: closed ? "closed" : "still open" });
+            return JSON.stringify({ closed, how });
             """#
 }
