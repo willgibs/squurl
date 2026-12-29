@@ -161,7 +161,9 @@ test("the right-click menu has Copy, then Show items of this color", async ({ pa
   await openStory(page, "app-inspector--edit");
   await swatch(page, "#D9C7A3").click({ button: "right" });
   const menu = page.getByRole("menu", { name: "#D9C7A3" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Copy", "Show Items of This Color"]);
+  // "Pick a Color" comes after them once the picture can be read (pick-color.spec.ts).
+  await expect(menu.getByRole("menuitem").nth(0)).toHaveText("Copy");
+  await expect(menu.getByRole("menuitem").nth(1)).toHaveText("Show Items of This Color");
   await menu.getByRole("menuitem", { name: "Copy" }).click();
   await expect.poll(() => copied(page)).toEqual(["#D9C7A3"]);
   await expect(menu).toBeHidden();
