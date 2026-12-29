@@ -62,6 +62,9 @@ async function at(page: Page, [x = 0, y = 0]: readonly number[]): Promise<[numbe
 async function fromPalette(page: Page): Promise<void> {
   await page.keyboard.press("Meta+k");
   await page.keyboard.type("Pick a Color");
+  // The list still holds every command until the core has answered the words, and then closes up: a
+  // click made as it does lands where the row was.
+  await expect(page.getByRole("option", { name: "Go to Collections" })).toHaveCount(0);
   await page.getByRole("option", { name: "Pick a Color" }).click();
 }
 
