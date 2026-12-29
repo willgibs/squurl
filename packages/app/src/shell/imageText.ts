@@ -22,6 +22,13 @@ export function shownText(text: string): string {
     .replace(/^\n+|\n+$/g, "");
 }
 
+/** Two letters or three digits together, or one sign of a script that says a word with it. */
+const SAYS =
+  /\p{L}{2}|\p{N}{3}|[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Han}\p{sc=Hangul}\p{sc=Thai}]/u;
+
+/** Whether a text is worth showing: the marks of a ruler or a dial's figures are not. */
+export const saysSomething = (text: string): boolean => SAYS.test(text);
+
 /** What makes a piece of text a word. `isWordLike` does not say: in WebKit a number is not one. */
 const WORD = /[\p{L}\p{N}]/u;
 

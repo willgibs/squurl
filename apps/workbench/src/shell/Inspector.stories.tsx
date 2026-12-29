@@ -327,7 +327,7 @@ async function drive({ show, text, pending }: Setup): Promise<void> {
     );
     more.click();
   } else if (show === "maker") {
-    panel.querySelector<HTMLElement>("[data-edit='maker'], [data-offer='maker']")?.click();
+    panel.querySelector<HTMLElement>("[data-edit='maker']")?.click();
     await until(() => panel.querySelector(".sq-inspector-maker textarea"));
   } else if (show === "swatch") {
     // Focused as by keyboard: nothing in the story has used the pointer.
@@ -571,7 +571,6 @@ export const MakerEdited: Story = {
   args: { item: "image", show: "maker", palette: BOARD, maker: MAKER },
 };
 /** Nobody was named, and a name is being written. */
-export const MakerAdded: Story = { args: { item: "image", show: "maker", palette: BOARD } };
 /** A save with nothing filed yet: no chips and no note, only the offers of them. */
 export const NothingFiled: Story = { args: { item: "bare", show: "inspector", palette: BOARD } };
 const DESCRIBED =
