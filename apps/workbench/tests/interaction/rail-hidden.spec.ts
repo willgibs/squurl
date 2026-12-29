@@ -277,7 +277,7 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
  * changed have been answered, as the grid lays itself out only then, and before the frame is drawn.
  *
  * A frame in which a flight came to its end while it was looked at is left out: WebKit then says
- * where that flight was at its start, and draws where it ends.
+ * where that flight was at its start, and draws where it ends. The last number of each is when it was.
  */
 async function film(page: Page, press: string): Promise<number[][]> {
   return page.evaluate(
@@ -290,10 +290,12 @@ async function film(page: Page, press: string): Promise<number[][]> {
             ".sq-shell-rail",
             ".sq-shell-toolbar-end .sq-toolbar-actions",
             ".sq-shell-grid",
-          ].flatMap((what) => {
-            const r = document.querySelector(what)?.getBoundingClientRect();
-            return [Math.round(r?.left ?? -999), Math.round(r?.width ?? 0)];
-          });
+          ]
+            .flatMap((what) => {
+              const r = document.querySelector(what)?.getBoundingClientRect();
+              return [Math.round(r?.left ?? -999), Math.round(r?.width ?? 0)];
+            })
+            .concat(performance.now());
         /** By the clock and not by the frame's own time, which stands still within the frame. */
         const ended = () =>
           document.getAnimations().some((a) => {
@@ -342,7 +344,9 @@ for (const [what, width] of [
         ["the places", 2],
         ["the sidebar", 4],
       ] as const) {
-        const seen = col(i).filter((v) => v !== -999);
+        const there = frames.filter((f) => f[i] !== -999);
+        const seen = there.map((f) => f[i] as number);
+        const [first, second] = there.map((f) => f.at(-1) as number);
         const [from, to] = [seen[0] as number, seen.at(-1) as number];
         // On its way in every frame, one way and never past its end: no jump first, and back.
         const way = Math.sign(to - from);
@@ -352,7 +356,8 @@ for (const [what, width] of [
               (v - (seen[n - 1] as number)) * way,
               `${press}, ${name}: ${seen}`,
             ).toBeGreaterThanOrEqual(-1);
-        if (way !== 0)
+        // A busy machine draws its second frame when the way is nearly done.
+        if (way !== 0 && (second as number) - (first as number) < 50)
           expect(Math.abs((seen[1] as number) - from), `${press}, ${name}`).toBeLessThan(
             Math.abs(to - from) / 2,
           );
