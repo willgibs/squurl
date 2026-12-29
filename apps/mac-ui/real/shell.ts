@@ -68,6 +68,18 @@ export function ours(
     .describe(`the ${role} “${name}” (WORDS.${word} in apps/mac-ui/real/shell.ts)`);
 }
 
+/**
+ * Lets an app in that asks. The question takes no press in its first half second, which could be meant
+ * for what it came over, so it is pressed again for as long as it stands; it goes once the core knows.
+ */
+export async function letIn(question: Locator): Promise<void> {
+  const allow = ours(question, "button", "allow");
+  await expect(async () => {
+    if (await allow.isVisible()) await allow.click({ timeout: 1000 });
+    await expect(question).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+}
+
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const DIST = join(ROOT, "apps/mac-ui/dist");
 const MEDIA = "squurl-media://";

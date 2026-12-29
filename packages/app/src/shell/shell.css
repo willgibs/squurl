@@ -13,7 +13,8 @@
 
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  /* Not `hidden`, which the focus or a script can still scroll: the sidebar would leave its place. */
+  overflow: clip;
   background: var(--sq-ground);
   color: var(--sq-text-primary);
   font: var(--sq-type-ui);

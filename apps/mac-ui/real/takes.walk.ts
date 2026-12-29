@@ -1,7 +1,7 @@
 import type { BoardID, NodeID } from "@squurl/api/types";
 import { place } from "./look.ts";
 import { added, expect, picture, test } from "./rig.ts";
-import { ours } from "./shell.ts";
+import { letIn, ours } from "./shell.ts";
 
 interface References {
   references: {
@@ -55,6 +55,7 @@ test("a person says what each picture on a board is for, and an agent asks for j
   await expect(shown).toBeVisible();
   await shown.click();
   await ours(page, "button", "take").click();
+  await expect(page.locator(".sq-take-panel")).toBeVisible();
   await page.keyboard.press("t");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.type("how the rim is drawn");
@@ -82,11 +83,7 @@ test("a person says what each picture on a board is for, and an agent asks for j
   const asked = agent.use("list_boards");
   const question = page.getByRole("alertdialog", { name: /^Walker / });
   await ours(question, "radio", "mayOrganize").click();
-  // It takes no press in its first half second, which could be meant for what it came over.
-  await expect(async () => {
-    await ours(question, "button", "allow").click();
-    await expect(question).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
+  await letIn(question);
   const { boards } = (await asked).said as { boards: { id: BoardID; name: string }[] };
   const wanted = boards.find((b) => b.name === "Label");
   if (!wanted) throw new Error("the board is listed");

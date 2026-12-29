@@ -957,6 +957,22 @@ for (const [what, act] of [
   });
 }
 
+test("nothing can scroll the window out of its place as the first save lands", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "empty");
+  await saveElsewhere(page);
+  await page.waitForFunction(() =>
+    document.querySelector(".sq-shell")?.hasAttribute("data-start-gone"),
+  );
+  const moved = await page.evaluate(() => {
+    const shell = document.querySelector(".sq-shell") as HTMLElement;
+    const room = shell.scrollHeight - shell.clientHeight;
+    shell.scrollTop = 200;
+    return { room: room > 0, by: shell.scrollTop };
+  });
+  expect(moved).toEqual({ room: true, by: 0 });
+});
+
 test("a dropped picture comes from the pointer; Undo brings the start back", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "empty");

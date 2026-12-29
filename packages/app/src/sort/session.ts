@@ -230,7 +230,8 @@ export class SortSession {
   /** Undoes the latest change made since Sort opened; what was done before it is out of sight. */
   undo(): void {
     const { undo } = this.win();
-    if (undo.latest() !== this.since) undo.undoLatest();
+    // A step is there from its key press on; the log may still wait for its code.
+    if (this.steps.length > 0 || undo.latest() !== this.since) undo.undoLatest();
   }
 
   /** Opens the bar's field: to find a collection, or with none yet to name the first. */

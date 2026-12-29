@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Collection, ItemID } from "@squurl/api/types";
 import { place, shows } from "./look.ts";
 import { expect, SAMPLES, test } from "./rig.ts";
-import { ours } from "./shell.ts";
+import { letIn, ours } from "./shell.ts";
 
 test("new saves go to one collection until told otherwise, an agent’s do not", async ({
   squurl,
@@ -58,10 +58,7 @@ test("new saves go to one collection until told otherwise, an agent’s do not",
   const question = page.getByRole("alertdialog", { name: /^Walker / });
   await expect(question).toBeVisible();
   await ours(question, "radio", "mayAdd").click();
-  await expect(async () => {
-    await ours(question, "button", "allow").click();
-    await expect(question).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
+  await letIn(question);
   expect((await adding).refused).toBe(false);
   await shows(squurl, 2);
   expect((await inside()).length).toBe(1);

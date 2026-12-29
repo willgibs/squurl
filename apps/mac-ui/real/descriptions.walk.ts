@@ -1,7 +1,7 @@
 import type { ItemID } from "@squurl/api/types";
 import { atRest, card, place, search, shows } from "./look.ts";
 import { added, expect, picture, SAMPLES, test } from "./rig.ts";
-import { ours } from "./shell.ts";
+import { letIn, ours } from "./shell.ts";
 
 test("an agent looks at the pictures and says what one shows, and a search finds it by that", async ({
   squurl,
@@ -38,11 +38,7 @@ test("an agent looks at the pictures and says what one shows, and a search finds
   const looking = agent.use("view_sheet", { description: "wanted" });
   const question = page.getByRole("alertdialog", { name: /^Walker / });
   await ours(question, "radio", "mayOrganize").click();
-  // It takes no press in its first half second, which could be meant for what it came over.
-  await expect(async () => {
-    await ours(question, "button", "allow").click();
-    await expect(question).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
+  await letIn(question);
   expect((await looking).refused).toBe(false);
 
   // Both are on the sheet once their previews are made, the newest first.

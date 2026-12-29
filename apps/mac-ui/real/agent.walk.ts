@@ -1,6 +1,6 @@
 import { onCards, place, shows } from "./look.ts";
 import { expect, test } from "./rig.ts";
-import { ours } from "./shell.ts";
+import { letIn, ours } from "./shell.ts";
 
 test("an agent asks, is let in, and what it adds comes into the open window under its name", async ({
   squurl,
@@ -25,11 +25,7 @@ test("an agent asks, is let in, and what it adds comes into the open window unde
   await expect(question).toContainText("/squurl");
   expect((await core.call("library.info", {})).itemCount).toBe(0);
   await ours(question, "radio", "mayAdd").click();
-  // It takes no press in its first half second, which could be meant for what it came over.
-  await expect(async () => {
-    await ours(question, "button", "allow").click();
-    await expect(question).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
+  await letIn(question);
   expect((await adding).refused).toBe(false);
 
   await expect(page.getByRole("button", { name: /Walker/ })).toBeVisible();
