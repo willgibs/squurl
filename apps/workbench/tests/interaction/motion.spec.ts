@@ -25,6 +25,8 @@ interface Seen {
   seen(): number;
   /** Every number seen since `watch`, in turn. */
   trail: number[];
+  /** When `watch` began. */
+  since: number;
   watch(): void;
   /** What was made into a file: its size and the number in it. */
   kept: { w: number; h: number; number: number }[];
@@ -60,9 +62,11 @@ async function open(page: Page, story: "numbered" | "numbered-loop"): Promise<vo
         return el ? read(el) : -1;
       },
       trail: [],
+      since: 0,
       watch() {
         const trail: number[] = [];
         s.trail = trail;
+        s.since = performance.now();
         const look = () => {
           const n = s.seen();
           if (trail.at(-1) !== n) trail.push(n);
@@ -207,10 +211,14 @@ test("S plays slowly while it is held; tapped it stays, at a quarter, a half and
   await page.waitForTimeout(1200);
   // The video plays, whatever its element says of itself.
   await expect(bar(page).getByRole("button", { name: "Pause" })).toBeVisible();
-  const trail = await page.evaluate(() => window.__frames.trail);
-  // Four times as long as their 33 ms and more: a busy machine may show fewer, never others.
+  const { trail, ms } = await page.evaluate(() => {
+    const { trail, since } = window.__frames;
+    return { trail: [...trail], ms: performance.now() - since };
+  });
+  // Four times as long as their 33 ms and more: a busy machine may show fewer, never others. The first
+  // and the last are not seen for all of their time.
   expect(trail.length).toBeGreaterThan(2);
-  expect(trail.length).toBeLessThan(12);
+  expect(trail.length).toBeLessThanOrEqual(Math.ceil(ms / (4 * 33)) + 1);
   const from = NUMBERS.indexOf(trail[0] as number);
   expect(trail).toEqual(trail.map((_, i) => NUMBERS[(from + i) % NUMBERS.length]));
   await page.keyboard.up("s");
