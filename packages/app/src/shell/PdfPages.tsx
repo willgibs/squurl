@@ -47,6 +47,8 @@ const RESTS_ON_A_PAGE = true;
 const STOPS = 30;
 /** Movement is over once nothing has moved for this long: then the part on screen is asked for. */
 const REST_MS = 140;
+/** WebKit takes this long at the most to know of a snap that was given back. */
+const GIVEN_MS = 100;
 /** This close to its place a page is at rest. */
 const CLOSE = 4;
 /** A push of the wheel over a control turns the page from here, in px. */
@@ -326,6 +328,10 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   /** Where the strip stood when it was last heard of, the page its last step set out from, and the page
    * it last rested on. */
   const stood = useRef({ top: 0, from: p.start, rested: p.start });
+  /** When the strip got its snap back, and whether a push came before WebKit knew of it: that one is
+   * not snapped at all. */
+  const given = useRef(Number.NEGATIVE_INFINITY);
+  const owed = useRef(false);
   const settle = useCallback(() => {
     const el = box.current;
     if (!el) return;
@@ -359,51 +365,65 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   useLayoutEffect(() => {
     const el = box.current;
     if (!resting || !el) return;
-    const top = el.scrollTop;
-    el.style.removeProperty("scroll-snap-type");
-    // Given back, it snaps at once: what a push had left over is seen to go.
-    const by = el.scrollTop - top;
     const { page } = now.current;
+    const held = el.style.scrollSnapType === "none";
+    const off = el.scrollTop - now.current.strip.rest(page);
+    if ((held || owed.current) && zoom === null && Math.abs(off) > 1) {
+      // What a push had left over is seen to go. WebKit's own snap does not always see to it here.
+      owed.current = false;
+      aim.current = { page, view: null };
+      settle();
+      return glide(page, movedBy(drawn(page), -off));
+    }
+    owed.current = false;
+    if (held) given.current = performance.now();
+    el.style.removeProperty("scroll-snap-type");
     stood.current = { top: el.scrollTop, from: page, rested: page };
-    if (by !== 0 && zoom === null) glide(page, movedBy(drawn(page), by));
   }, [resting]);
 
-  const scrolled = () => {
-    const from = now.current.page;
-    look();
-    stood.current = { ...stood.current, from, top: box.current?.scrollTop ?? 0 };
-  };
   /**
    * A mouse's wheel at Fit in WebKit snaps twice. Whatever is laid out in the strip meanwhile, as the
    * page that comes into view is, puts it on the nearest page at once; and a tenth of a second after the
-   * last push it goes on to the next page from wherever it stands by then, which is one too many. So the
-   * page the layout put it on is the push's answer: it is seen to come as it does by the keys, and
-   * nothing snaps until the strip rests. That it was the layout is known by looking right after
-   * something was put in, before anything else can have moved the strip.
+   * last push it goes on to the next page from wherever it stands by then, which is one too many. So one
+   * push is answered here with one page, however far it goes: that page is seen to come as it does by the
+   * keys, and nothing snaps until the strip rests.
+   *
+   * It was the layout if the strip stands on a page right after something was put in, before anything
+   * else can have moved it; or at the scroll itself, as on a busy Mac the layout has come before that is
+   * told. And a scroll that brings another page in one leap is a push, whatever comes after it: two
+   * fingers take many steps to get there.
    */
-  const laid = useEffectEvent(() => {
+  const answered = useEffectEvent((leaps: boolean) => {
     const el = box.current;
     const { strip, zoom } = now.current;
-    if (!el || zoom !== null || el.style.scrollSnapType === "none") return;
+    if (!el || zoom !== null) return;
     const { top, from, rested } = stood.current;
     const by = el.scrollTop - top;
     const at = strip.at(el.scrollTop + el.clientHeight / 2);
-    if (Math.abs(by) < 1 || Math.abs(el.scrollTop - strip.rest(at)) > 1 || at === rested) return;
-    el.style.scrollSnapType = "none";
-    if (Math.abs(at - from) <= 1) return glide(at, movedBy(drawn(at), by));
-    // One push turns one page, however far it goes.
-    const dir = Math.sign(at - from);
-    aim.current = { page: from + dir, view: null };
+    if (Math.abs(by) < 1 || at === rested) return;
+    const leapt = leaps && from === rested && Math.abs(by) > el.clientHeight / 2;
+    const held = el.style.scrollSnapType === "none";
+    if (!leapt && (held || Math.abs(el.scrollTop - strip.rest(at)) > 1)) return;
+    const to = from + Math.sign(at - from);
+    const was = movedBy(drawn(to), by);
+    aim.current = { page: to, view: null };
     settle();
-    glide(from + dir, movedBy(drawn(from + dir), dir * strideTo(from)));
+    glide(to, was);
   });
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const seen = new MutationObserver(() => laid());
+    const seen = new MutationObserver(() => answered(false));
     seen.observe(el, { subtree: true, childList: true, attributes: true });
     return () => seen.disconnect();
   }, []);
+  const scrolled = () => {
+    if (performance.now() - given.current < GIVEN_MS) owed.current = true;
+    answered(true);
+    const from = now.current.page;
+    look();
+    stood.current = { ...stood.current, from, top: box.current?.scrollTop ?? 0 };
+  };
 
   /** How far a page is from the one shown, in px. */
   const strideTo = (n: number) =>
