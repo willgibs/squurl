@@ -53,6 +53,23 @@ test("it says how long and about how large it is, and plays the way there", asyn
     /^MP4, \d+ (seconds|min.*), about \d+ MB$/,
   );
   await expect(facts(page)).toContainText("3 things outside the frames are not in the movie.");
+  // On lines as long as there is room for: the next word would not have fitted.
+  const [first, next, room] = await facts(page)
+    .getByText("outside the frames")
+    .evaluate((el) => {
+      const text = el.firstChild as Text;
+      const words = [...text.data.matchAll(/[^ ]+/g)].map((m) => {
+        const range = document.createRange();
+        range.setStart(text, m.index);
+        range.setEnd(text, m.index + m[0].length);
+        return range.getBoundingClientRect();
+      });
+      const at = words.findIndex((w) => w.top > (words[0]?.top ?? 0) + 4);
+      const box = (el.parentElement as HTMLElement).getBoundingClientRect();
+      return [words[at - 1]?.right ?? 0, words[at]?.width ?? 0, box.right];
+    });
+  expect(next).toBeGreaterThan(0);
+  expect(first + next).toBeGreaterThan(room);
   await expect(picture(page)).toHaveAttribute("aria-label", "Movie of A");
   await expect.poll(() => stop(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   // It stands when it is told to, and goes on from there.
