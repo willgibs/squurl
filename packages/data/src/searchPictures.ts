@@ -58,6 +58,8 @@ export class SearchPictures {
   private lastRead = Number.NEGATIVE_INFINITY;
   private waiting: (() => void) | null = null;
   private loading = false;
+  /** A mark came into sight while others were read. */
+  private more = false;
   private listed = false;
   /** What earlier launches chose is known: before that none is looked for. */
   private remembered = false;
@@ -201,6 +203,7 @@ export class SearchPictures {
   }
 
   private async load(): Promise<void> {
+    this.more = this.loading;
     if (this.loading || this.disposed || !this.listed) return;
     const now = [...this.wanted.keys()].flatMap((id) => {
       const s = this.searches.get(id);
@@ -224,13 +227,18 @@ export class SearchPictures {
         // The picture it is about has gone. What the mark shows stays until the search is opened.
         else if (item || !this.pictures.has(s.id)) this.show(s.id, "none");
       }
-      for (const s of left) await this.find(s);
+      for (const s of left) {
+        await this.find(s).catch(() => {
+          // One that cannot be asked keeps none of the others from theirs.
+          if (!this.pictures.has(s.id)) this.show(s.id, "none");
+        });
+      }
     } catch {
       // The pictures shown stay; the next change asks again.
     } finally {
       this.loading = false;
     }
-    if (this.due.size > 0) this.soon();
+    if (this.due.size > 0 || this.more) this.soon();
   }
 
   /** It has no picture yet, or that has left: the search is asked for one. */

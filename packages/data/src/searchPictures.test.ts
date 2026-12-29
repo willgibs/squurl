@@ -124,6 +124,31 @@ describe("the picture of a kept search", () => {
     expect(t.asked).toEqual(["items.query", "items.get"]);
   });
 
+  it("is there also for one that comes into sight while others are looked for, or after one that fails", async () => {
+    const one = item();
+    const client = {
+      call: async (command: string, params: { ids?: ItemID[]; filter?: { text?: string } }) => {
+        await new Promise((r) => setTimeout(r, 5));
+        if (command === "items.get") return { items: params.ids?.length ? [one] : [], missing: [] };
+        if (params.filter?.text === "sch_a") throw new Error("INVALID");
+        return { total: 1, cursor: null, rows: [[one.id, 1, 1, one.color]] };
+      },
+    } as unknown as CoreClient;
+    const pictures = new SearchPictures(client);
+    pictures.remember([], () => {});
+    pictures.follow([kept("sch_a"), kept("sch_b"), kept("sch_c")]);
+    pictures.want("sch_a" as SearchID);
+    pictures.want("sch_b" as SearchID);
+    await new Promise((r) => setTimeout(r, 8));
+    pictures.want("sch_c" as SearchID);
+    await settled();
+    await settled();
+    expect(pictures.get("sch_a" as SearchID)).toBe("none");
+    expect(pictures.get("sch_b" as SearchID)).toMatchObject({ id: one.id });
+    expect(pictures.get("sch_c" as SearchID)).toMatchObject({ id: one.id });
+    pictures.dispose();
+  });
+
   it("is looked for once where there is none", async () => {
     const t = setup([], [kept("sch_a")]);
     t.want("sch_a")();
