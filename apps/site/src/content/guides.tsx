@@ -452,6 +452,13 @@ export function Work({ said }: Pick<Parts, "said">): ReactElement {
           .
         </p>
       </Section>
+      <Section id="send" title="Show a board to someone">
+        <p className="doc-p">
+          Press Export on a board. Picture saves all of it, or one frame. PDF gives each frame a
+          page. Movie goes from frame to frame as Present does, wide, square or tall. Each is a file
+          on your Mac, to send as you like.
+        </p>
+      </Section>
       <Section id="screenshots" title="Screenshots of one app" fragment={<Stack />}>
         <p className="doc-p">
           Taken one soon after another, they stand in the Inbox as one stack. Open it to see them in
