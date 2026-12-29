@@ -818,6 +818,7 @@ export class GridController<Id, R> {
     if (reordered && animate) for (const [i, row] of this.rows.rows.entries()) was.set(row[0], i);
     this.rows.clear();
     this.rows.append(rows);
+    const totalBefore = this.total;
     this.total = Math.max(total, this.rows.items);
     if (turn) this.opts.paddingTop = turn.paddingTop;
     this.layout = computeLayout(
@@ -839,8 +840,14 @@ export class GridController<Id, R> {
     const sel = this.sel.selection;
     let retained = sel.retain((id) => next.has(id));
     if (newcomers.length > 0) retained = retained.exclude(newcomers);
+    // Select all is not a list of ids, so it does not change as its items leave. How many it holds
+    // does, which is told; and once none is left nothing is selected.
+    if (sel.all && retained.isEmpty(this.total)) retained = Selection.none();
     if (retained !== sel) this.setSel({ selection: retained, anchor: -1 });
-    else if (rangeId !== null) this.sel = { selection: sel, anchor: this.rows.indexOf(rangeId) };
+    else {
+      if (rangeId !== null) this.sel = { selection: sel, anchor: this.rows.indexOf(rangeId) };
+      if (sel.all && this.total !== totalBefore) this.callbacks.onSelectionChange?.(sel);
+    }
     let focus = focusId === null ? -1 : this.rows.indexOf(focusId);
     if (focus < 0 && oldFocusIdx >= 0 && this.rows.count > 0) {
       focus = Math.min(oldFocusIdx, this.rows.count - 1);
