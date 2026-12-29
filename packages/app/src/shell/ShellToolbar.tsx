@@ -38,7 +38,7 @@ import { focusIsFree } from "./focus.ts";
 import { AGENTS_PAUSED, agentsConnected, agentsWorking } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
-import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
+import { DIVIDER, type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
 import type { ViewChoices } from "./ViewMenus.tsx";
 import { MODES, type Mode, SEE_EVERYTHING } from "./views.ts";
 
@@ -142,11 +142,16 @@ function useToolbarFold(
     if (!bar || !actions) return;
     const width = (x: Element | null) => x?.getBoundingClientRect().width ?? 0;
     if (el && !el.hasAttribute("data-icon-only")) words.current.set(label, width(el));
-    // As the start leaves, the buttons open from nothing (start.css). They are square, so the height
-    // of each says how wide it will stand, and what has no room then never begins to open.
+    // As the start leaves, the buttons and their divider open from nothing, their margins too
+    // (start.css). What they will take is known: a button is as wide as it is high. So the fold is the
+    // one they come to rest in, and what has no room then never begins to open.
     const height = (x: Element) => x.getBoundingClientRect().height;
     let opening = 0;
-    for (const x of actions.querySelectorAll(".sq-icon-button")) opening += height(x) - width(x);
+    for (const x of actions.querySelectorAll(":scope > .sq-icon-button, :scope > .sq-divider-v")) {
+      const { marginLeft, marginRight } = getComputedStyle(x);
+      const now = width(x) + Number.parseFloat(marginLeft) + Number.parseFloat(marginRight);
+      opening += (x.matches(".sq-divider-v") ? DIVIDER : height(x)) - now;
+    }
     const shown = actions.querySelectorAll(".sq-shell-wall-button");
     if (shown[0])
       wall.current =

@@ -33,6 +33,8 @@ export interface ToolbarFold {
 export const SEARCH_LEAST = 200;
 /** The folded search: a 40 px button. */
 export const SEARCH_BUTTON = 40;
+/** The line between the actions, with its margins (glass.css). */
+export const DIVIDER = 8.5;
 
 export function toolbarFold(p: ToolbarParts): ToolbarFold {
   const { bar, places, gap, actions, everything, searches } = p;
