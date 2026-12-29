@@ -45,6 +45,11 @@ class Film extends EventTarget {
   stale = 0;
   /** So many helps change nothing: neither another seek nor reading anew. */
   deaf = 0;
+  /** The page holds too much memory: a pause lets go of the pictures, until it plays. */
+  short = false;
+  private bare = false;
+  /** So many of the frames that come as it plays are not named. */
+  unnamed = 0;
   readonly videoTracks = [new Track(() => this.readAnew())];
   private at = 0;
   private asks: ((now: number, meta: object) => void)[] = [];
@@ -73,6 +78,8 @@ class Film extends EventTarget {
     this.timer = setTimeout(() => {
       this.seeking = this.at !== to;
       this.dispatchEvent(new Event("seeked"));
+      if (this.paused && this.bare) return;
+      if (!this.paused && this.short) return this.goOn(Math.max(0, Math.ceil(to / EACH - 1e-6)));
       if (this.stale > 0 || this.deaf > 0) {
         if (this.stale > 0) this.stale--;
         else this.deaf--;
@@ -82,6 +89,20 @@ class Film extends EventTarget {
       const i = Math.floor(part + 1e-6);
       this.timer = setTimeout(() => this.draw(part - i > this.lateFrom ? i + 1 : i), 10);
     }, this.seekMs);
+  }
+  /** Playing after a seek into a frame, that one is not shown: the next is, when it is due. */
+  private goOn(i: number): void {
+    this.timer = setTimeout(
+      () => {
+        this.at = i * EACH;
+        if (this.unnamed > 0) {
+          this.unnamed--;
+          this.seen = i;
+        } else this.draw(i);
+        if (!this.paused) this.goOn(i + 1);
+      },
+      ((i * EACH - this.at) * 1000) / this.playbackRate,
+    );
   }
   draw(i: number): void {
     if (i === this.seen) return;
@@ -98,11 +119,19 @@ class Film extends EventTarget {
   pause(): void {
     if (this.paused) return;
     this.paused = true;
+    this.dispatchEvent(new Event("pause"));
+    clearTimeout(this.timer);
+    if (this.short) {
+      this.bare = true;
+      return;
+    }
     const on = this.seen + 1;
     this.timer = setTimeout(() => this.draw(on), 3);
   }
   async play(): Promise<void> {
     this.paused = false;
+    this.bare = false;
+    this.dispatchEvent(new Event("play"));
   }
 }
 
@@ -392,7 +421,7 @@ describe("a seek that ends with the picture that was there", () => {
     await pass(50);
     film.stale = stale;
     reel.take(0.8);
-    await pass(500);
+    await pass(2000);
     expect([film.seen, film.anew, film.paused]).toEqual([20, anew, true]);
   });
 
@@ -413,13 +442,16 @@ describe("a seek that ends with the picture that was there", () => {
     film.pause();
     await pass(50);
     const asked: number[] = [];
-    film.addEventListener("seeked", () => asked.push(performance.now()));
+    film.addEventListener("seeked", () => {
+      if (film.playbackRate === 1) asked.push(performance.now());
+    });
     film.stale = 1000;
     const from = performance.now();
     reel.take(0.8);
     await pass(60_000);
-    const waits = asked.slice(1).map((at, i) => at - (asked[i] as number));
-    expect(waits.length).toBeGreaterThan(3);
+    // Between the first two of them and the rest it was played over.
+    const waits = asked.slice(3).map((at, i) => at - (asked[i + 2] as number));
+    expect(waits.length).toBeGreaterThan(2);
     expect(waits).toEqual([...waits].sort((a, b) => a - b));
     expect((asked.at(-1) as number) - from).toBeGreaterThan(5000);
     expect((asked.at(-1) as number) - from).toBeLessThan(10_000);
@@ -454,5 +486,128 @@ describe("a seek that ends with the picture that was there", () => {
       await pass(500);
       expect([film.seen, film.currentTime]).toEqual([seen, to]);
     }
+  });
+});
+
+describe("a video whose pictures were let go of as it was paused", () => {
+  /** What was said of it to whoever listens. */
+  let said: { playing: boolean; muted: boolean }[];
+  beforeEach(async () => {
+    reel.close();
+    said = [];
+    const tell = () => said.push({ playing: reel.playing, muted: reel.muted });
+    reel = new Reel(film as unknown as HTMLVideoElement, tell, () => {});
+    for (const what of ["play", "pause", "seeked"]) film.addEventListener(what, tell);
+    film.draw(8);
+    film.muted = false;
+    film.short = true;
+    reel.pause();
+    said.length = 0;
+    await pass(50);
+  });
+
+  it("shows where it was taken to all the same, by the bar, a step and a moment", async () => {
+    const ways: [() => void, number, number][] = [
+      [() => reel.take(0.81), 20, 0.81],
+      [() => reel.take(0.2), 5, 0.2],
+      [() => reel.step(1, false), 6, 0.26],
+      [() => reel.step(-1, false), 5, 0.22],
+      [() => void reel.standAt(0.6), 15, 0.62],
+      [() => reel.take(0), 0, 0],
+      [() => reel.take(0.99), 24, 0.99],
+    ];
+    for (const [go, seen, at] of ways) {
+      go();
+      await pass(1500);
+      expect([film.seen, film.paused, reel.moment <= film.currentTime]).toEqual([seen, true, true]);
+      expect(film.currentTime).toBeCloseTo(at, 6);
+    }
+  });
+
+  it("is paused for everybody else meanwhile, and keeps its sound and its speed", async () => {
+    const play = vi.spyOn(film, "play");
+    reel.take(0.8);
+    let silent = true;
+    for (let ms = 0; ms < 1500; ms += 5) {
+      await pass(5);
+      silent &&= film.paused || film.muted;
+    }
+    expect(play).toHaveBeenCalled();
+    expect(silent).toBe(true);
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.filter((s) => s.playing || s.muted)).toEqual([]);
+    expect([film.muted, film.playbackRate, film.paused]).toEqual([false, 1, true]);
+  });
+
+  it("is played over again where the frame went by without being named", async () => {
+    film.unnamed = 1;
+    reel.take(0.8);
+    await pass(2500);
+    expect([film.seen, film.paused]).toEqual([20, true]);
+  });
+
+  it("plays, and goes elsewhere, at any moment of it", async () => {
+    for (let ms = 0; ms < 400; ms += 20) {
+      reel.pause();
+      await pass(300);
+      reel.take(0.8);
+      await pass(ms);
+      reel.play();
+      await pass(10);
+      expect([film.paused, film.muted, film.playbackRate, reel.playing]).toEqual([
+        false,
+        false,
+        1,
+        true,
+      ]);
+      reel.pause();
+      await pass(300);
+      reel.take(0.8);
+      await pass(ms);
+      reel.take(0.4);
+      await pass(1500);
+      expect([film.seen, film.currentTime, film.paused, film.muted]).toEqual([
+        10,
+        0.4,
+        true,
+        false,
+      ]);
+    }
+  });
+
+  it("is not played once it draws again", async () => {
+    reel.take(0.8);
+    await pass(1500);
+    film.short = false;
+    reel.take(0.4);
+    await pass(1500);
+    const play = vi.spyOn(film, "play");
+    for (const [to, seen] of [
+      [0.8, 20],
+      [0.2, 5],
+    ] as const) {
+      reel.take(to);
+      await pass(300);
+      expect([film.seen, film.paused]).toEqual([seen, true]);
+    }
+    reel.step(1, false);
+    await pass(300);
+    expect(film.seen).toBe(6);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("moves in slow play too, by the engine's own, and without a sound", async () => {
+    reel.take(0.2);
+    await pass(1500);
+    reel.setSpeed(0.25);
+    reel.play();
+    await pass(1500);
+    expect([film.paused, film.playbackRate, film.muted]).toEqual([false, 0.25, true]);
+    expect([reel.playing, reel.muted]).toEqual([true, false]);
+    const from = film.seen;
+    await pass(1600);
+    expect(film.seen - from).toBe(10);
+    reel.pause();
+    expect([film.paused, film.muted]).toEqual([true, false]);
   });
 });

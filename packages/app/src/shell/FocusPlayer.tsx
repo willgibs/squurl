@@ -213,7 +213,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     let gone = false;
     const sync = () => {
       goesRound(v, film);
-      setS((was) => ({ ...was, ...stateOf(film), muted: v.muted, volume: v.volume }));
+      setS((was) => ({ ...was, ...stateOf(film), muted: film.muted, volume: v.volume }));
       rested(film);
       paint();
     };
@@ -513,10 +513,11 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
 
   const sound = () => {
     const v = video.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    if (!v.muted && v.volume === 0) v.volume = 1;
-    say(v.muted ? "Sound off" : "Sound on");
+    const r = reel.current;
+    if (!v || !(r instanceof FilmReel)) return;
+    r.muted = !r.muted;
+    if (!r.muted && v.volume === 0) v.volume = 1;
+    say(r.muted ? "Sound off" : "Sound on");
   };
   const seek = (to: number): number | null => {
     const r = reel.current;
