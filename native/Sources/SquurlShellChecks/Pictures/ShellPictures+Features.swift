@@ -45,6 +45,8 @@ extension ShellPictures {
         return JSON.stringify(await (async () => {
           if (!F) return P.done(false, "what it shows was not made");
           if ((await P.rpc("collections.list", {})).savesTo) await P.rpc("collections.saveHere", { id: null });
+          // A message stays for a while, and is not this state's.
+          for (const b of P.all('.sq-toast [aria-label="Dismiss"]')) b.click();
           \(code)
         })());
         """
@@ -158,14 +160,15 @@ extension ShellPictures {
             if (!(await P.until(() => P.all(".sq-saves").length, 5000)))
               return P.done(false, "its head does not say that new items go here");
             await P.settle(4000);
-            const add = P.named("button", "Add");
+            const add = P.all("button").find((b) => b.textContent.trim() === "Add" || b.matches(".sq-shell-add-icon"));
             if (!add) return P.done(false, "no Add in the toolbar");
             add.click();
             await P.until(P.popped, 1000);
             const files = P.all("[role=menuitem]").find((m) => /Files|Pictures|Add/.test(m.textContent));
             if (files) P.press(files);
-            return P.done(await P.until(() => /Trade Show/.test(P.all(".sq-toast")[0]?.textContent ?? ""), 8000),
-              "no message says where it was saved");
+            const said = () => P.all(".sq-toast").map((t) => t.textContent).join(" / ");
+            const named = await P.until(() => /Trade Show/.test(said()), 8000);
+            return P.done(named, `no message says where it was saved, but: ${said()}`);
             """),
         "inbox-stack": feature(
             """
@@ -222,6 +225,8 @@ extension ShellPictures {
             if (!name()) P.cmd("focus.inspector");
             if (!(await P.until(name, 5000))) return P.done(false, "the maker's name is nothing to press");
             window.__picsChip = true;
+            // The whole library comes back where the picture was looked at.
+            window.__picsShown = true;
             name().click();
             const count = () => P.grid()?.rows.count;
             return P.done(await P.until(() => !document.querySelector(".sq-focus-stage") && count() === F.made.length, 8000),
@@ -234,22 +239,36 @@ extension ShellPictures {
             if (!(await P.until(link))) return P.done(false, "the kept search is not in the page");
             link().click();
             window.__picsChip = true;
+            window.__picsShown = true;
             return P.done(await P.until(() => P.all(".sq-search-title").length && P.grid()?.rows.count > 0, 8000),
               "the kept search did not open");
             """),
-        // Still, on a frame of its own, with the line that goes through it frame by frame.
+        // Held at one of its frames, with the line that goes through them.
         "focus-video": feature(
             """
-            const r = await P.focus(F.video);
-            if (!r.ok) return r;
-            const video = () => document.querySelector(".sq-focus-stage video, .sq-morph video, video");
+            if (!F.video) return P.done(false, "the video was not added");
+            window.__picsShown = true;
+            P.emit("shell.showItem", { id: F.video });
+            await P.until(() => P.all(".sq-grid [aria-selected='true']").length > 0, 5000);
+            P.cmd("item.openFocused");
+            const video = () => [...document.querySelectorAll("video")].find((v) => !v.closest(".sq-grid"));
             if (!(await P.until(() => video()?.readyState >= 2, 10000))) return P.done(false, "the video has no frame");
             const button = (name) => P.all(`.sq-focus-bar [aria-label="${name}"]`)[0];
             P.stir();
-            if (button("Pause")) button("Pause").click();
-            await P.until(() => video().paused, 3000);
+            if (await P.until(() => button("Pause"), 3000)) button("Pause").click();
+            if (!(await P.until(() => video().paused, 3000))) return P.done(false, "the video cannot be paused");
+            // It can still be on its way to its beginning, so it is asked until it stays.
+            const there = () => {
+              const v = video();
+              if (!v.seeking && Math.abs(v.currentTime - 1) > 0.1) v.currentTime = 1;
+              return !v.seeking && Math.abs(v.currentTime - 1) < 0.1;
+            };
+            for (let i = 0; i < 3; i++) {
+              if (!(await P.until(there, 3000))) return P.done(false, "the video does not go to a second in");
+              await P.settle(1000, 200);
+            }
             P.key(".");
-            await P.settle(2000);
+            await P.settle(3000);
             P.stir();
             const bar = P.all(".sq-focus-bar")[0];
             if (!bar) return P.done(false, "the video has no bar");

@@ -135,10 +135,10 @@ const EDGE = 120;
 const DRAG_SLOP = 4;
 /** An arrow key moves a zoomed picture this far. */
 const KEY_STEP = 80;
-/** From the view's right to the zoom capsule: the corner's inset, its two buttons and 12 between. A
- * wide view with the Inspector shown has it at the picture's right edge instead; a narrow one has
- * no room there beside the counter. */
-const ZOOM_RIGHT = 24 + 74 + 12;
+/** From the view's right to the zoom capsule: the corner's inset, the corner with so many buttons
+ * (32 each, 2 between, 4 at its ends) and 12 between. A wide view with the Inspector shown has it at
+ * the picture's right edge instead; a narrow one has no room there beside the counter. */
+const zoomRight = (buttons: number): number => 24 + (34 * buttons + 6) + 12;
 /** A PDF's page is asked for this wide, once, for all the crops of its details. */
 const CROPS_FROM = 1536;
 
@@ -1041,6 +1041,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const r = readout(v.k, n, s);
   const stage = stageRect(s);
   const capsule = useRef<HTMLDivElement>(null);
+  // Close, and what stands before it.
+  const corner = 1 + (props.inspectorSwitch ? 1 : 0) + (props.onKeepInSight ? 1 : 0);
   const over = (!doc || held !== null) && overflows(v, n, s);
   const at = seen ? viewRect(v, n) : placed(held, n, s);
   const { place } = props;
@@ -1353,7 +1355,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             ref={capsule as Ref<HTMLElement>}
             className="sq-focus-capsule sq-focus-zoom"
             style={{
-              right: s.w >= BESIDE_FROM && inspector ? MARGIN_SIDE : ZOOM_RIGHT - inspector,
+              right: s.w >= BESIDE_FROM && inspector ? MARGIN_SIDE : zoomRight(corner) - inspector,
             }}
             role="group"
             aria-label="Zoom"

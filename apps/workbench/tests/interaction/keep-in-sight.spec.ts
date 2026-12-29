@@ -68,6 +68,36 @@ test("the large view has a button for it beside Close", async ({ page }) => {
   await expect(button).toBeVisible();
 });
 
+test("the zoom keeps clear of the corner, which its button makes wider", async ({ page }) => {
+  await openStory(page, "app-temporary-place--card");
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+  await page.locator(".sq-grid").getByRole("option").first().dblclick();
+  await expect(page.getByRole("button", { name: "Keep in Sight" })).toBeVisible();
+  const box = async (of: string) => {
+    const b = await page.locator(of).boundingBox();
+    if (!b) throw new Error(`no ${of}`);
+    return { left: b.x, right: b.x + b.width };
+  };
+  // Pressed once, the Inspector stays as it was chosen and no longer goes by the width.
+  const button = page.getByRole("button", { name: /^(Show|Hide) Inspector$/ });
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await button.click();
+  let shown = false;
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  for (const width of [720, 900, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (let i = 0; i < 2; i++) {
+      await button.click();
+      shown = !shown;
+      await expect(button).toHaveAttribute("aria-expanded", String(shown));
+      await expect(async () => {
+        const [zoom, corner] = [await box(".sq-focus-zoom"), await box(".sq-focus-corner")];
+        expect(corner.left - zoom.right, `at ${width} px`).toBeGreaterThanOrEqual(8);
+      }).toPass({ timeout: 3000 });
+    }
+  }
+});
+
 test("a picture on a board", async ({ page }) => {
   await page.addInitScript(() => {
     window.__useFakeHost = true;
