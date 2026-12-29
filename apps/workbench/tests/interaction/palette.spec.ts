@@ -650,6 +650,47 @@ test("color:red makes a Color chip through the same search the hex form uses; a 
   await expect.poll(() => total(page)).toBe(shown);
 });
 
+test("a color said in plain words is offered under the items, and shows what has it", async ({
+  page,
+}) => {
+  const row = group(page, "Color").getByRole("option");
+  await open(page);
+  // Nothing is named so: the color is the only answer, and Return takes it.
+  await page.keyboard.type("#d32f2f");
+  await expect(row).toHaveText(/^D32F2F\s*Items with this color/);
+  await expect(row.locator(".sq-palette-thumb")).toHaveCSS("background-color", "rgb(211, 47, 47)");
+  await expect(palette(page).getByText(/No results for/)).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(palette(page)).toBeHidden();
+  const chip = page.locator(".sq-shell-search .sq-shell-search-chip");
+  await expect(chip.locator(".sq-shell-search-chip-swatch")).toHaveCSS(
+    "background-color",
+    "rgb(211, 47, 47)",
+  );
+  await expect.poll(() => total(page)).toBeGreaterThan(0);
+
+  // With a color in the search already, a second one is not offered.
+  await open(page);
+  await page.keyboard.type("teal");
+  await expect(
+    group(page, "Commands")
+      .or(palette(page).getByText(/No results for/))
+      .first(),
+  ).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
+test("a color beside other words keeps them in the search", async ({ page }) => {
+  await open(page);
+  await page.keyboard.type("red poster");
+  const row = group(page, "Color").getByRole("option");
+  await expect(row).toHaveText(/^Red\s*Items with this color and “poster”/);
+  await row.click();
+  await expect(palette(page)).toBeHidden();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toHaveValue("poster");
+  await expect(page.locator(".sq-shell-search .sq-shell-search-chip")).toHaveText("Red");
+});
+
 test("with a chip set, a color: that is no color says what works, not Show 0 items", async ({
   page,
 }) => {

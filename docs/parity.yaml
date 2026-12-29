@@ -673,7 +673,7 @@ features:
       - native/Tests/SquurlIngestTests/RenewedPalettesTests.swift
   - id: search.color
     area: search
-    does: "Pick a color and find the pictures that hold it, the closest first, and after them those with one small vivid thing of it. A color's plain name, or # and six digits, among the words of a search is offered as one."
+    does: "Pick a color and find the pictures that hold it, the closest first, and after them those with one small vivid thing of it. A color's plain name, or # and six digits, among the words of a search, in the window or the palette, is offered as one."
     tests:
       - packages/api/conformance/scenarios/127-small-vivid-color.yaml
       - packages/data/src/conditions.test.ts
