@@ -115,7 +115,8 @@ const TOLD_MS = 300;
 /** A short clip repeats, but only while it plays: held at its end, it would be taken to its start.
  * A stretch of it goes round by itself. */
 function goesRound(v: HTMLVideoElement, reel: Reel | null): void {
-  const on = !v.paused && repeats(v.duration) && !reel?.stretch;
+  const plays = !v.paused && reel?.playing !== false;
+  const on = plays && repeats(v.duration) && !reel?.stretch;
   if (v.loop !== on) v.loop = on;
 }
 

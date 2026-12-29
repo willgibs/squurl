@@ -51,6 +51,8 @@ const OVER_MS = 600;
 const OVERS = 4;
 /** As long as it is not known that this is what helps. */
 const FIRST_OVERS = 2;
+/** Where a seek draws nothing it ends within a few milliseconds, or never. */
+const BLIND_LOST_MS = 250;
 
 const tick = () => new Promise<number>((r) => requestAnimationFrame(r));
 
@@ -525,11 +527,18 @@ export class FilmReel extends Reel {
         this.peeking = true;
         this.hush();
         v.playbackRate = Math.min(0.5, Math.max(0.0625, lasts / OVER_S));
+        const start = Math.max(0, from - Math.min(HAIR_S, lasts / 4));
+        // Played at its end, it would begin with its first frame.
+        if (v.ended) v.currentTime = start;
         v.play().catch(() => {});
-        v.currentTime = Math.max(0, from - Math.min(HAIR_S, lasts / 4));
+        v.currentTime = start;
       });
       if (this.gone || turn !== this.turn || trip !== this.trip) return false;
-      if (!there) continue;
+      if (!there) {
+        // On its way still, it would never arrive (`lookAfter`).
+        if (v.seeking) this.readAnew();
+        continue;
+      }
       FilmReel.blind = true;
       v.currentTime = this.aimed;
       return true;
@@ -826,7 +835,7 @@ export class FilmReel extends Reel {
         this.stop = null;
         done(there);
       };
-      let timer = setTimeout(() => finish(false), LOST_MS);
+      let timer = setTimeout(() => finish(false), FilmReel.blind ? BLIND_LOST_MS : LOST_MS);
       const onSeeked = () => {
         clearTimeout(timer);
         timer = setTimeout(() => finish(last()), patience);

@@ -60,6 +60,7 @@ class Film extends EventTarget {
   }
   set currentTime(to: number) {
     this.at = to;
+    this.ended = false;
     this.seeking = true;
     if (!this.resting || !this.paused) this.go(to);
   }
@@ -133,6 +134,8 @@ class Film extends EventTarget {
   async play(): Promise<void> {
     this.paused = false;
     this.bare = false;
+    // Played at its end, it begins with its first frame.
+    if (this.ended) this.draw(0);
     this.dispatchEvent(new Event("play"));
   }
 }
@@ -608,6 +611,33 @@ describe("a video whose pictures were let go of as it was paused", () => {
     reel.take(0.2);
     await pass(1500);
     expect(await drag()).toBeGreaterThan(4);
+  });
+
+  it("gets there without its first frame between, where it stood at its end", async () => {
+    reel.take(0.99);
+    await pass(1500);
+    const seen: number[] = [];
+    const draw = film.draw.bind(film);
+    film.draw = (i) => {
+      seen.push(i);
+      draw(i);
+    };
+    film.ended = true;
+    reel.step(-1, false);
+    await pass(1500);
+    expect([film.seen, seen.includes(0)]).toEqual([23, false]);
+  });
+
+  it("gets there soon where a seek of the paused video never ends", async () => {
+    reel.take(0.2);
+    await pass(1500);
+    film.resting = true;
+    reel.take(0.8);
+    await pass(800);
+    expect([film.seen, film.paused]).toEqual([20, true]);
+    reel.step(1, false);
+    await pass(800);
+    expect([film.seen, film.paused]).toEqual([21, true]);
   });
 
   it("is not played once it draws again", async () => {
