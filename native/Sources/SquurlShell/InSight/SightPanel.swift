@@ -45,6 +45,42 @@ package final class UnseenSights: SightStage {
         package func comeForward() { cameForward += 1 }
         package func move(_ on: Bool) { moves = on }
         package func close() { isClosed = true }
+
+        /// What the person would see of it under the pointer, twice as large as its points; nil where the
+        /// picture cannot be read. No window is made for it either.
+        package func drawn(in appearance: NSAppearance) async -> NSImage? {
+            let size = sight.frame.size
+            guard let image = await picture.drawn(edge: Int(max(size.width, size.height) * 2)),
+                let rep = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2),
+                    pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+                    bitsPerPixel: 0)
+            else { return nil }
+            rep.size = size
+            let view = SightPictureView(frame: CGRect(origin: .zero, size: size))
+            view.show(image)
+            view.layoutSubtreeIfNeeded()
+            let place = SightLayout.controls(of: sight.frame, in: sight.frame)
+            let controls = SightControlsView(frame: CGRect(origin: .zero, size: place.size))
+            controls.appearance = appearance
+            controls.show(.all, of: sight)
+            controls.layoutSubtreeIfNeeded()
+            guard let context = NSGraphicsContext(bitmapImageRep: rep),
+                let over = controls.bitmapImageRepForCachingDisplay(in: controls.bounds)
+            else { return nil }
+            controls.cacheDisplay(in: controls.bounds, to: over)
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = context
+            view.layer?.render(in: context.cgContext)
+            over.draw(
+                in: place.offsetBy(dx: -sight.frame.minX, dy: -sight.frame.minY), from: .zero,
+                operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            let drawn = NSImage(size: size)
+            drawn.addRepresentation(rep)
+            return drawn
+        }
     }
 
     package var pointer = CGPoint(x: 400, y: 300)

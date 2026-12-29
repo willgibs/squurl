@@ -577,7 +577,8 @@ button.sq-first-days-way:focus-visible {
   gap: var(--sq-space-2);
   height: 32px;
   margin: 4px -6px -6px;
-  padding: 0 12px;
+  /* Its words begin where those above it do. */
+  padding: 0 12px 0 16px;
   border-top: 0.5px solid var(--sq-line-divider);
   font: var(--sq-type-caption);
   color: var(--sq-text-secondary);

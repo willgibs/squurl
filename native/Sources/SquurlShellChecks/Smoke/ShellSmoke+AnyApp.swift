@@ -59,6 +59,7 @@ extension ShellSmoke {
         check(
             "the panel's page is refused nothing it asks for by itself, and says no error",
             found["says"] as? String == "", "\(found["says"] ?? "nothing came")")
+        PageFaults.shared.mean("items.trash", on: .panel)
         let refused = try await evaluate(
             page,
             """
@@ -138,6 +139,8 @@ extension ShellSmoke {
                 """, ["id": id, "there": there, "ceiling": ceilingMilliseconds])
             return found["is"] as? Bool == there
         }
+        // `reach` asks for a scope that is not the panel's, each of the three times.
+        for _ in 0..<3 { PageFaults.shared.mean("items.query", on: .panel) }
         let before = try await evaluate(page, reach, ["id": id])
         try await hide("items.hide")
         let left = try await shows(false)
