@@ -3,6 +3,12 @@ import type { BoardID, BoardNode, ItemID, NodeID } from "@squurl/api/types";
 import { pauseAhead } from "../helpers/clock.ts";
 import { openStory } from "../helpers/story.ts";
 
+declare global {
+  interface Window {
+    __again?: Promise<boolean>;
+  }
+}
+
 // What a person does with boards, measured by what the core was sent and by what is on the board in
 // the core afterwards; what is on screen only where that is the point.
 
@@ -705,10 +711,24 @@ test("a board opened again while it is still closing takes the keys, and what is
 }) => {
   await open(page, "open");
   const [first] = (await inCore(page, "Poster wall")).nodes.filter((n) => n.item);
+  // Still on its way out: the page of boards is in use already. It is gone 0.3 seconds later, which
+  // a busy Mac can take to tell the test of it, so the press waits in the page.
+  await page.evaluate(() => {
+    window.__again = new Promise((done) => {
+      new MutationObserver((_, self) => {
+        if (!document.querySelector(".sq-board-page[data-leaving]")) return;
+        self.disconnect();
+        const link = document.querySelector<HTMLElement>("a[aria-label^='Poster wall,']");
+        const at = link?.getBoundingClientRect() ?? new DOMRect();
+        const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+        const free = link !== null && link.contains(top) && !link.closest("[inert]");
+        if (free) link.click();
+        done(free);
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+  });
   await page.keyboard.press("Escape");
-  // Still on its way out: the page of boards is in use already.
-  await page.locator(".sq-board-page[data-leaving]").waitFor();
-  await card(page, "Poster wall").click();
+  expect(await page.evaluate(() => window.__again)).toBe(true);
   await expect(surface(page)).toBeFocused();
   await still(page);
   await forget(page);
