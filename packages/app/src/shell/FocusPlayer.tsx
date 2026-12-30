@@ -178,8 +178,10 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   const number = useRef<HTMLSpanElement>(null);
   const parts: BarParts = { played, loaded, knob, number };
 
-  /** A moment asked for before there was a frame: the video opens standing on it. */
+  /** A moment asked for before the video was shown: it opens standing on it. Once `begun`, what is
+   * asked for goes to the video itself: the page is drawn a little later than that. */
   const asked = useRef<number | null>(null);
+  const begun = useRef(false);
   const shownRef = useRef(false);
   const show = async () => {
     while (latest.current.busy()) await frame();
@@ -226,14 +228,21 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       sync();
       latest.current.wake();
     };
+    /** Whether it begins on a moment that was asked for, standing. */
+    const begin = (): boolean => {
+      const to = asked.current;
+      asked.current = null;
+      begun.current = true;
+      if (to === null) return false;
+      void film.standAt(to);
+      atRest();
+      return true;
+    };
     const onData = () => {
       void show().then(() => {
-        if (gone) return;
+        if (gone || begin()) return;
         // A video opens playing with sound off, unless motion is reduced.
-        const to = asked.current;
-        asked.current = null;
-        if (to !== null) void film.standAt(to);
-        if (to !== null || reducedMotion()) atRest();
+        if (reducedMotion()) atRest();
         else v.play().catch(atRest);
       });
     };
@@ -262,7 +271,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     for (const [n, f] of listen) v.addEventListener(n, f);
     if (on) {
       goesRound(v, film);
-      void show().then(() => gone || sync());
+      void show().then(() => gone || begin() || sync());
     } else {
       v.muted = true;
       v.src = props.src;
@@ -271,6 +280,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       gone = true;
       film.close();
       reel.current = null;
+      begun.current = false;
       for (const [n, f] of listen) v.removeEventListener(n, f);
       // Leaving stops playback and frees the decoder and the loader.
       v.pause();
@@ -544,7 +554,8 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       seek(to) {
         led.current = true;
         const r = reel.current;
-        if (!active) asked.current = failed ? null : to;
+        if (failed) return;
+        if (!begun.current) asked.current = to;
         else if (r instanceof FilmReel) void r.standAt(to);
       },
       still() {
