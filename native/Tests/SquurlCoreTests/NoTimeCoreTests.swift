@@ -10,7 +10,7 @@ import Testing
 @testable import SquurlStore
 
 /// What a client hears of a sound file that the Mac had no time for.
-@Suite struct NoTimeCoreTests {
+@Suite(.timeLimit(.minutes(5))) struct NoTimeCoreTests {
     private final class Hold: Sendable {
         private let isUp = Mutex(true)
         func letGo() { isUp.withLock { $0 = false } }

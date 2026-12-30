@@ -49,7 +49,7 @@ private func app(at path: String, reply: @escaping @Sendable (String) -> [String
 private let refusal =
     #"{"status":"error","id":null,"error":{"code":"INVALID","message":"unreadable"}}"#
 
-@Suite struct UnreadableRequestTests {
+@Suite(.timeLimit(.minutes(5))) struct UnreadableRequestTests {
     @Test(arguments: [
         #"{"v":1,"id":"r-1","command":"test.echo","params":{"x":NaN}}"#,
         #"{"v":1,"id":"r-1","command":"test.echo","params":{"x":"cut"#,

@@ -9,7 +9,7 @@ import WebKit
 
 /// A board's PDF made ahead, saved and stopped: stand-ins for the drawing and the panel, and files in
 /// a temporary folder.
-@MainActor @Suite struct BoardPDFCommandTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct BoardPDFCommandTests {
     let dir: TempDir
     let native: NativeCommands
     let drawer: Drawer

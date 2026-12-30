@@ -10,7 +10,7 @@ import WebKit
 /// A board that is given up while its page is at work: its asker hears at once, the next board begins
 /// beside it, a third waits, and its web view is let go of once WebKit has answered and not before.
 /// The app outlives the end of a web process, which the system brings about when memory is short.
-@MainActor @Suite(.serialized) struct BoardGivenUpTests {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(5))) struct BoardGivenUpTests {
     /// What the page is at.
     enum Stage: String, CaseIterable {
         /// It waits for something that never comes. The page holds the promise: WebKit ends the wait
@@ -86,8 +86,8 @@ import WebKit
     }
 
     /// Ends the page's process, as the system may.
-    private func end(_ easel: Easel) throws {
-        #expect(kill(try #require(Self.process(of: easel.webView)), SIGKILL) == 0)
+    static func end(_ easel: Easel) throws {
+        #expect(kill(try #require(process(of: easel.webView)), SIGKILL) == 0)
     }
 
     private func sheet(_ scale: Double) -> BoardSheet {
@@ -128,7 +128,7 @@ import WebKit
             #expect(easel.isBusy && easel.webView.navigationDelegate === easel)
             // Only the page that is painted comes to an end by itself. The end of a process is an
             // answer too.
-            if stage == .painted { hold.letGo() } else { try end(easel) }
+            if stage == .painted { hold.letGo() } else { try Self.end(easel) }
         }
         try await until { painter.leaving.isEmpty && view == nil }
         #expect(!FileManager.default.fileExists(atPath: file.path))
@@ -155,11 +155,11 @@ import WebKit
             try await painter.draw(sheet(2), to: next, person: true)
         }
         #expect(painter.leaving.count == 2 && easels.allSatisfy(\.isBusy))
-        try end(easels[0])
+        try Self.end(easels[0])
         try await until { painter.leaving.count == 1 }
         #expect(try await painter.draw(sheet(2), to: next, person: true).width == 1536)
         #expect(easels[1].isBusy)
-        try end(easels[1])
+        try Self.end(easels[1])
         try await until { painter.leaving.isEmpty }
     }
 
@@ -173,7 +173,7 @@ import WebKit
         defer { hold.letGo() }
         let (asked, easel) = try await begin(
             painter, stage, folder.appending(path: "out.png"), hold)
-        try end(easel)
+        try Self.end(easel)
         await #expect(throws: BoardArtistError.self) { try await asked.value }
         try await until { painter.leaving.isEmpty }
         let next = folder.appending(path: "next.png")

@@ -12,7 +12,7 @@ import Testing
 /// is seen when and lays out the pieces: that the file has every frame, in the place and the color the
 /// page has it, that what plays plays, and that nothing stays of one that ended early. What the
 /// interface says and lays out is for smoke.
-@MainActor @Suite(.serialized) struct FilmTests {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(5))) struct FilmTests {
     let dir: TempDir
     var file: URL { dir.url.appending(path: "out/movie.mp4") }
 
@@ -30,7 +30,7 @@ import Testing
 
     /// `film` as the page answers it, and what `layPiece(at)` does.
     private func painter(
-        _ film: String, _ lay: String, files: [String: URL] = [:], limit: Duration? = nil
+        _ film: String, _ lay: String, files: [String: URL] = [:], limit: Duration = .seconds(240)
     ) throws -> BoardPainter {
         let folder = dir.url.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -271,17 +271,24 @@ import Testing
         let painter = try painter(
             Self.two, "if (at === 1) await new Promise(() => {}); \(Self.twoLaid)")
         let heard = Mutex(0)
+        let over = Mutex(false)
         let making = Task {
+            defer { over.withLock { $0 = true } }
             try await painter.drawMovie(try sheet(), to: file) { _ in heard.withLock { $0 += 1 } }
         }
-        while heard.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        while heard.withLock({ $0 }) == 0, !over.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(!over.withLock { $0 })
         making.cancel()
         await #expect(throws: (any Error).self) { _ = try await making.value }
         for _ in 0..<200 where left != ["here"] { try await Task.sleep(for: .milliseconds(10)) }
         #expect(left == ["here"])
-        // And the next one is made.
+        // And the next one is made, in a file of its own as each has in the app: the one that was
+        // stopped removes its file once more when its page has answered, however late.
         let again = try self.painter(Self.two, Self.twoLaid)
-        #expect(try await again.drawMovie(try sheet(), to: file) { _ in }.bytes > 0)
+        let next = file.deletingLastPathComponent().appending(path: "next.mp4")
+        #expect(try await again.drawMovie(try sheet(), to: next) { _ in }.bytes > 0)
     }
 
     @Test func aPieceThatFailsEndsIt() async throws {

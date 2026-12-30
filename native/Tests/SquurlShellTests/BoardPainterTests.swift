@@ -11,7 +11,7 @@ import WebKit
 /// Boards drawn in a web view of no window (`BoardPainter`), on a page of the test's own that lays
 /// out what the interface's would: that the picture is as large as asked to the pixel, that nothing
 /// holds it up for ever, who comes first, and what the page can reach. Nothing here shows.
-@MainActor @Suite(.serialized) struct BoardPainterTests {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(5))) struct BoardPainterTests {
     /// A page whose `lay` is `script`, with the board as `sheet`.
     private struct Page {
         let folder: URL
@@ -178,10 +178,12 @@ import WebKit
         // Not even one that never lets go of its thread, and the next board has its turn.
         let busy = try Page("while (true) {}")
         defer { busy.remove() }
+        let stuck = busy.painter(limit: .milliseconds(300))
         await #expect(throws: BoardArtistError.tookTooLong) {
-            try await busy.painter(limit: .milliseconds(300)).draw(
-                sheet(), to: busy.file, person: true)
+            try await stuck.draw(sheet(), to: busy.file, person: true)
         }
+        // Left alone it keeps a processor at work for as long as the tests run.
+        for easel in stuck.leaving { try BoardGivenUpTests.end(easel) }
         await #expect(throws: BoardArtistError.tookTooLong) {
             try await painter.draw(sheet(), to: page.file, person: false)
         }

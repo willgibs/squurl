@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 
 /// A link's picture through the whole core: what its bytes may be, that it is made ready and read
 /// as an image's is, and that it goes when it is taken away, also in the middle of it.
-@Suite struct LinkPictureCoreTests {
+@Suite(.timeLimit(.minutes(5))) struct LinkPictureCoreTests {
     static let page = "https://example.com/work"
 
     private func save(_ session: Session, _ picture: Data?, _ url: String = page) async throws

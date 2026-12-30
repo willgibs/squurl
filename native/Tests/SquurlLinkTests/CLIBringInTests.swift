@@ -13,7 +13,7 @@ import Testing
 
 /// `squurl bring-in` and the undo of what it brought, against the real service and socket server, in
 /// a temporary folder.
-@Suite struct CLIBringInTests {
+@Suite(.timeLimit(.minutes(5))) struct CLIBringInTests {
     /// A library with its service, and the command line allowed in.
     private final class Rig: Sendable {
         let base: String

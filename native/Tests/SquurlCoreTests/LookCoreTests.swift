@@ -11,7 +11,7 @@ import Testing
 
 /// A library that opened before its database was looked through: what waits for the look, and what
 /// does not.
-@Suite struct LookCoreTests {
+@Suite(.timeLimit(.minutes(5))) struct LookCoreTests {
     /// A library whose look is due, opened as the app opens it, with the look held until `go`.
     final class Open: Sendable {
         let dir: TempDir

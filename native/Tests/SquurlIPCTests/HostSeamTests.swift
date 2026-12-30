@@ -8,7 +8,7 @@ import Testing
 
 /// What the next phase builds on: the exchange before `welcome`, closing one client's
 /// connections, presence, and the limits that keep one peer from holding the app.
-@Suite(.serialized) struct HostSeams {
+@Suite(.serialized, .timeLimit(.minutes(5))) struct HostSeams {
     private let pairLine = Data(
         #"{"control":"pair","kind":"agent","label":"tool","name":"Tool","scopes":["read"]}"#.utf8)
 

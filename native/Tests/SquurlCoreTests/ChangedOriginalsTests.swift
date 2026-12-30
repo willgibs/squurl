@@ -41,7 +41,7 @@ private final class WidthReader: PictureAnalyzing {
 
 /// An original that another app edits: the new picture is read as a new save is, and takes the place of
 /// all that was read of the earlier one, whether Squurl was open or closed.
-@Suite struct ChangedOriginalsTests {
+@Suite(.timeLimit(.minutes(5))) struct ChangedOriginalsTests {
     private func harness(
         _ reader: WidthReader, _ pace: OriginalsPace = .test(), reopening: TempDir? = nil
     ) throws -> Harness {

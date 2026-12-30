@@ -104,7 +104,7 @@ private final class SlowPicture: FetchTransport {
     }
 }
 
-@Suite struct LinkVisitTests {
+@Suite(.timeLimit(.minutes(5))) struct LinkVisitTests {
     /// A visit held up by a busy Mac is no visit that took too long.
     private static let unhurried = VisitLimits(timeout: .seconds(600))
 
