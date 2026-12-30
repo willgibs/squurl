@@ -3,7 +3,6 @@
 // FocusMorphLayer are the React views. Styles: `@squurl/app/grid.css`.
 export {
   DEFAULT_OPTIONS,
-  type Entrance,
   type GridCallbacks,
   GridController,
   type GridOptions,
@@ -76,6 +75,7 @@ export {
   type SelectionState,
 } from "./selection.ts";
 export { type GridSource, type LayoutPage, loadAllPages, RecordCache } from "./source.ts";
+export type { Entrance } from "./travel.ts";
 export {
   autoscrollVelocity,
   DEFAULT_MAX_SCROLL_HEIGHT,

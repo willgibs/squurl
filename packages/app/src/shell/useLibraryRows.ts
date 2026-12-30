@@ -140,6 +140,8 @@ export function useLibraryRows(o: {
   query: ViewQuery | null;
   /** What of it was searched for (`OrderedQuery.searched`). */
   searched: string;
+  /** What it asks in: a collection, the Inbox, everything (`GridSource.place`). */
+  place?: string;
   like: LikeAsk | null;
   /** What asks whether the files of loaded saves are there; read at each page. */
   files: FileCheck["files"];
@@ -164,7 +166,13 @@ export function useLibraryRows(o: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: read as the query changes, which is a render after the search did.
   const source = useMemo<LibraryRows["source"]>(() => {
     const all = items && checkedSource(items, files);
-    return all && { ...(here?.source(all) ?? all), search: o.searched };
+    return (
+      all && {
+        ...(here?.source(all) ?? all),
+        search: o.searched,
+        ...(o.place && { place: o.place }),
+      }
+    );
   }, [items, files, here]);
 
   const now = askedOf(o.query, like);

@@ -17,6 +17,11 @@ export interface GridSource<Id, R> {
    * later pages are asked for once they are wanted (`GridController.wanted`).
    */
   search?: string;
+  /**
+   * What the rows are of, as a collection. Another place shows from its first row, with nothing chosen
+   * and the focus only on a card that is in view there too.
+   */
+  place?: string;
   /** One page of layout rows. `cursor` is null for the first page. */
   page(cursor: string | null, signal: AbortSignal): Promise<LayoutPage<Id>>;
   /** Full records for ids; ids missing from the result are treated as gone. */
@@ -104,6 +109,18 @@ export class RecordCache<Id, R> {
   /** Records asked for and not here yet. */
   get pending(): number {
     return this.queued.size + this.inflight.size;
+  }
+
+  /**
+   * What another list read of the same library stands in until it has been read here: a card in both
+   * keeps its picture.
+   */
+  takeOver(other: RecordCache<Id, R>): void {
+    for (const [id, record] of other.cache) {
+      if (this.cache.has(id)) continue;
+      this.cache.set(id, record);
+      this.old.add(id);
+    }
   }
 
   /** Ask for records; missing and old ones are fetched in the next frame's batch. */

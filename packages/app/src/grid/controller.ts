@@ -5,13 +5,7 @@
 // position, Web Animations) happen after the commit, never interleaved with
 // reads.
 
-import {
-  lerp,
-  type SampledEasing,
-  SPRING_RELAYOUT,
-  type Spring,
-  springEasing,
-} from "@squurl/tokens";
+import { SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { commandForKey, type GridCommand, type KeyInput, moveFocus } from "./keyboard.ts";
 import {
   computeLayout,
@@ -35,6 +29,7 @@ import {
   type SelectionState,
 } from "./selection.ts";
 import { type GridSource, type LayoutPage, loadAllPages, RecordCache } from "./source.ts";
+import { type Entrance, type Ground, type Scene, Travels, WAVE_FROM } from "./travel.ts";
 import {
   DEFAULT_MAX_SCROLL_HEIGHT,
   estimatedHeight,
@@ -99,18 +94,8 @@ const REST_NEAR = 3;
 /** A failed layout page is retried this many times: after 1, 2, 4, 8 and 16 s at the default wait. */
 const PAGE_RETRIES = 5;
 
-/** In another order: how far off a card that comes on screen starts, px. */
-const SETTLE_FROM = 40;
-/** So many new cards in view at once come one after another, from the top down, not in one blink. */
-const WAVE_FROM = 6;
-/** The last of them begins this long after the first, ms, and each rises this far, px. */
-const WAVE_MS = 420;
-const WAVE_RISE = 28;
-const WAVE_IN_MS = 320;
-/** What stood there goes in this time, once it is covered. */
-const WAVE_LEAVE_MS = 120;
-/** And how long one that goes off screen fades where it stands, ms. */
-const LEAVE_MS = 140;
+/** The cards that stand there wait so long for the first of another query's, ms, and then go. */
+const HOLD_MS = 120;
 
 /** Large is one column at the narrowest window (looks pass, fault 6). */
 export const MIN_COLUMNS = 1;
@@ -133,46 +118,10 @@ export interface GridCallbacks<Id> {
   onError?(error: unknown): void;
 }
 
-interface Flight {
-  from: Rect;
-  to: Rect;
-  ease: SampledEasing;
-  /** How long it waits at `from`, ms. */
-  delay: number;
-  anim: Animation;
-}
-
-interface PendingRelayout {
-  /** Screen-relative rectangles (y relative to the viewport's top in layout coords). */
-  from: Map<number, Rect>;
-  /**
-   * The rows went into another order: whether a card stood further on in the old one than where it
-   * is now. Only cards on screen before and after fly; from many screens away it would be a rush.
-   */
-  cameFromBelow?: (idx: number) => boolean;
-  /** Many new cards are in view: they come from the top down (WAVE_FROM). */
-  wave?: boolean;
-  /** Those that lay under the picture on their stack come out from under it. */
-  under?: ReadonlySet<number>;
-  /** Cards that come in (`enter`), in place of a relayout's own spring. */
-  entrance?: Entrance;
-}
-
 /** A card, and how far under the viewport's top it stands. */
 interface Anchor<Id> {
   id: Id;
   offset: number;
-}
-
-/** How cards come in from places outside the grid. */
-export interface Entrance {
-  spring: Spring;
-  /** They wait where they start, ms. Default 0. */
-  delay?: number;
-  /** They fade in where they start. */
-  fade?: boolean;
-  /** Rows that change meanwhile wait until all are in their places; else those are there at once. */
-  whole?: boolean;
 }
 
 /** The same query's rows in another form (`GridController.turnTo`). */
@@ -198,7 +147,7 @@ const sameShape = <Id>(a: LayoutRow<Id>, b: LayoutRow<Id>): boolean =>
 /** How many pictures of a stack are kept at hand: what a drag shows of it. */
 const STACK_SHOWS = 3;
 
-export class GridController<Id, R> {
+export class GridController<Id, R> implements Ground<Id> {
   opts: GridOptions;
   callbacks: GridCallbacks<Id> = {};
 
@@ -230,12 +179,8 @@ export class GridController<Id, R> {
 
   visible: number[] = [];
   private pins = new Map<Id, number>();
-  private transientPins: ReadonlySet<number> = new Set();
-  private transientTimer = 0;
-  /** Runs while cards come in (`enter`). */
-  private enteringTimer = 0;
-  /** The cards that faded in with the newest rows or the newest entrance. */
-  private fades: Animation[] = [];
+  /** The cards on their way from one arrangement to the next. */
+  private readonly travels = new Travels<Id>(this);
   hiddenId: Id | null = null;
   /** Something lies over the whole grid: its cards are in new places at once, for nobody sees them go. */
   covered = false;
@@ -273,15 +218,13 @@ export class GridController<Id, R> {
   layer: HTMLElement | null = null;
   /** Scroller box in viewport coordinates, measured on resize and pointer down. */
   box = { left: 0, top: 0 };
-  private els = new Map<number, HTMLElement>();
-  private flights = new Map<number, Flight>();
+  private els = new Map<Id, HTMLElement>();
   private pendingScroll: number | null = null;
   /**
    * The card the last change held in place, and where: the next one holds the same card. It counts
    * only while nothing else has laid the grid out or scrolled it since.
    */
   private held: (Anchor<Id> & { layout: Layout; top: number }) | null = null;
-  private pendingRelayout: PendingRelayout | null = null;
   /** The next change of width glides (`glideNext`). */
   private gliding = false;
   /** How far the scroller reaches to the left of the grid just now (`reachBack`). */
@@ -299,12 +242,18 @@ export class GridController<Id, R> {
     scroll: boolean | "unseen";
     domFocus: boolean;
     quiet?: boolean;
+    /** Where it stood in the window. */
+    from?: Anchor<Id> | undefined;
+    /** That was before a search, which has ended. */
+    back?: boolean;
+    /** Only if the grid shows it at its top. */
+    inSight?: boolean;
   } | null = null;
   /** What the rows are searched for, and whether they came with it: they show from the first. */
   private search = "";
   private fromTop = false;
-  /** The focused card a new search left where it is: the rows after the search bring it back. */
-  private passedBy: Id | null = null;
+  /** The focused card, and where it stood before a search left it there: the rows after that bring it back. */
+  private passedBy: Anchor<Id> | null = null;
 
   /** Timing of the last relayout, ms, for probes. */
   lastRelayoutMs = 0;
@@ -360,33 +309,27 @@ export class GridController<Id, R> {
   }
 
   detach(): void {
-    for (const f of this.flights.values()) f.anim.cancel();
-    this.flights.clear();
+    this.travels.dispose();
     clearTimeout(this.settleTimer);
-    clearTimeout(this.transientTimer);
     clearTimeout(this.retryTimer);
     this.retryTimer = 0;
-    this.endEntrance();
     this.reachBack(0);
     this.scroller = null;
     this.layer = null;
   }
 
-  register(idx: number, el: HTMLElement): void {
-    this.els.set(idx, el);
+  register(id: Id, el: HTMLElement): void {
+    this.els.set(id, el);
   }
 
-  unregister(idx: number, el: HTMLElement): void {
-    if (this.els.get(idx) === el) this.els.delete(idx);
-    const f = this.flights.get(idx);
-    if (f) {
-      f.anim.cancel();
-      this.flights.delete(idx);
-    }
+  unregister(id: Id, el: HTMLElement): void {
+    if (this.els.get(id) !== el) return;
+    this.els.delete(id);
+    this.travels.gone(id);
   }
 
   elementAt(idx: number): HTMLElement | undefined {
-    return this.els.get(idx);
+    return idx >= 0 && idx < this.rows.count ? this.els.get(this.rows.idAt(idx)) : undefined;
   }
 
   /** Reads the scroller's box and size (one batch of reads), then updates. */
@@ -453,8 +396,9 @@ export class GridController<Id, R> {
       this.width = width;
       const cols = this.countOf(this.opts.columnsNow?.() ?? this.opts.columns);
       const glides = this.gliding || cols !== this.opts.columns;
-      if (this.gliding && this.animates) this.reachBack(Math.max(0, -(moved?.x ?? 0)));
-      this.relayout(cols, glides && this.animates, moved);
+      if (this.gliding && !this.still && !this.covered)
+        this.reachBack(Math.max(0, -(moved?.x ?? 0)));
+      this.relayout(cols, glides, moved);
     } else {
       this.refreshMapping();
       this.updateWindow(true);
@@ -464,9 +408,11 @@ export class GridController<Id, R> {
   /**
    * Room for what the host draws over the top of the grid (a view's line, a collection's name).
    * A grid at its top stays there and its cards move; a scrolled one keeps its cards in place.
+   * `glide`: something else stands there now, and they make room for it in one movement.
    */
-  setPaddingTop(px: number | undefined): void {
+  setPaddingTop(px: number | undefined, glide = false): void {
     const was = this.padTop;
+    const scene = glide || this.travels.moving ? this.scene() : null;
     this.opts.paddingTop = px;
     const moved = this.padTop - was;
     if (moved === 0) return;
@@ -477,49 +423,37 @@ export class GridController<Id, R> {
       this.lastScroll = { t: performance.now(), top };
       this.placeFromScroll(top);
     } else this.placeFromScroll(0);
+    if (scene) this.travels.turn(scene);
     this.updateWindow(true);
   }
 
   // ---------------------------------------------------------------- data
 
+  /**
+   * Another query. The cards that stand there stay until the first rows of it are here, so that those
+   * in both go on to their new places; a core that takes longer than a moment (HOLD_MS) finds them
+   * gone, and its rows come into an empty grid.
+   */
   setSource(source: GridSource<Id, R> | null): void {
     if (source === this.source) return;
     this.waitsAbove = null;
     this.loadAbort?.abort(new DOMException("superseded", "AbortError"));
-    this.records?.dispose();
     clearTimeout(this.retryTimer);
     this.retryTimer = 0;
     this.cancelPageRetry();
-    // The focused card is about to unmount: keep keyboard focus in the grid.
-    const active = typeof document === "undefined" ? null : document.activeElement;
-    const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
-    if (domFocus) this.focusScroller = true;
-    // If the focused item comes back in the new results, focus returns to it.
-    if (this.focusIdx >= 0 && this.focusIdx < this.layout.count) {
-      const y = this.layout.rects[this.focusIdx * 4 + 1] as number;
-      const h = this.layout.rects[this.focusIdx * 4 + 3] as number;
-      const id = this.rows.idAt(this.focusIdx);
-      this.refocus = {
-        id,
-        scroll: id === this.passedBy || (y + h > this.viewTop && y < this.viewTop + this.viewportH),
-        domFocus,
-      };
-    }
-    // (Otherwise a refocus still pending from the previous query carries over.)
-    this.focusIdx = -1;
     this.source = source;
-    this.rows.clear();
-    this.total = 0;
-    this.layout = createLayout(this.opts.columns, this.opts.gap, Math.max(1, this.width));
-    this.cancelFlights();
-    // The host mirrors selection and focus, so tell it they are gone.
-    const had = this.sel.selection;
-    this.sel = { selection: Selection.none(), anchor: -1 };
-    if (had.all || had.set.size > 0) this.callbacks.onSelectionChange?.(this.sel.selection);
-    this.lasso = null;
-    this.imageLoaded.clear();
-    this.imageFailed.clear();
-    this.visible = [];
+    this.elsewhere ||= source !== null && this.place !== null && source.place !== this.place.of;
+    const search = source?.search ?? "";
+    this.fromTop = this.elsewhere || (search !== "" && search !== this.search);
+    const holds = source !== null && this.rows.count > 0 && this.scroller !== null && !this.covered;
+    if (!holds) {
+      clearTimeout(this.holding);
+      this.holding = 0;
+      this.travels.stop();
+      this.clearRows();
+    }
+    const had = this.records;
+    had?.dispose();
     this.records = null;
     if (!source) {
       this.loading = false;
@@ -527,14 +461,8 @@ export class GridController<Id, R> {
       this.emit();
       return;
     }
-    const search = source.search ?? "";
-    this.fromTop = search !== "" && search !== this.search;
+    this.place = { of: source.place };
     this.search = search;
-    if (this.fromTop) {
-      this.scrollTop = 0;
-      this.lastScroll = { t: performance.now(), top: 0 };
-      this.pendingScroll = this.scroller ? 0 : null;
-    }
     this.records = new RecordCache(
       source,
       () => this.emit(),
@@ -542,9 +470,75 @@ export class GridController<Id, R> {
       this.opts.recordCapacity,
       () => this.retryRecords(),
     );
+    if (had) this.records.takeOver(had);
+    if (holds) this.holding ||= window.setTimeout(() => this.letGo(), HOLD_MS);
     this.loadPages(null);
-    this.refreshMapping();
+    if (!holds) this.refreshMapping();
     this.emit();
+  }
+  /** The timer that runs while the rows are still those of the query before. */
+  private holding = 0;
+  /** The rows of the query before have gone, and those of this one are not here yet. */
+  private bare = false;
+  /** The place the rows are of (`GridSource.place`), and whether they are to be another's. */
+  private place: { of: string | undefined } | null = null;
+  private elsewhere = false;
+
+  /** The first rows of the query take too long: what stood there goes, and they come once they are here. */
+  private letGo(): void {
+    const was = this.scene();
+    this.clearRows();
+    this.bare = true;
+    this.refreshMapping();
+    this.turn(was);
+    this.emit();
+  }
+
+  /**
+   * The rows go, and the grid is at its top. What is chosen and in focus is looked for among those
+   * that come (`stays`); in another place it is let go.
+   */
+  private clearRows(stays: (id: Id) => boolean = () => false): void {
+    clearTimeout(this.holding);
+    this.holding = 0;
+    // The focused card is about to unmount: keep keyboard focus in the grid.
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
+    if (domFocus) this.focusScroller = true;
+    // If the focused item comes back in the new results, focus returns to it.
+    if (this.focusIdx >= 0 && this.focusIdx < this.layout.count) {
+      const at = this.anchorAt(this.layout, this.viewTop, this.focusIdx);
+      const passed = this.passedBy?.id === at.id ? this.passedBy : null;
+      const inView = this.inView(this.layout, this.viewTop, this.focusIdx);
+      this.refocus = {
+        id: at.id,
+        scroll: !this.elsewhere && (passed !== null || inView),
+        domFocus,
+        from: passed ?? (inView ? at : undefined),
+        back: passed !== null,
+        inSight: this.elsewhere,
+      };
+    }
+    // (Otherwise a refocus still pending from the previous query carries over.)
+    this.focusIdx = -1;
+    // The host mirrors selection and focus, so tell it what is gone.
+    const had = this.sel.selection;
+    const kept = had.all || this.elsewhere ? Selection.none<Id>() : had.retain(stays);
+    this.sel = { selection: kept, anchor: -1 };
+    if (had.all || had.set.size !== kept.set.size) this.callbacks.onSelectionChange?.(kept);
+    this.lasso = null;
+    const seen = new Set(this.visible.map((i) => this.rows.idAt(i)));
+    // A picture that failed is asked for again, but not in the middle of its card's way.
+    for (const id of this.imageFailed.keys())
+      if (!(seen.has(id) && stays(id))) this.imageFailed.delete(id);
+    this.elsewhere = false;
+    this.rows.clear();
+    this.total = 0;
+    this.layout = createLayout(this.opts.columns, this.opts.gap, Math.max(1, this.width));
+    this.visible = [];
+    this.scrollTop = 0;
+    this.lastScroll = { t: performance.now(), top: 0 };
+    this.pendingScroll = this.scroller ? 0 : null;
   }
 
   /** Fetches pages from `cursor` on; a failure retries with backoff, then gives up. */
@@ -633,6 +627,18 @@ export class GridController<Id, R> {
   }
 
   private appendPage(page: LayoutPage<Id>): void {
+    // The first rows of a query that take the place of another's: one movement for both.
+    const takesPlace = this.holding !== 0 || this.bare;
+    const was = takesPlace ? this.scene() : null;
+    if (this.holding) {
+      const next = new Set<Id>();
+      for (const [id, , , , , , stack] of page.rows) {
+        next.add(id);
+        for (const [each] of stack ?? []) next.add(each);
+      }
+      this.clearRows((id) => next.has(id));
+    }
+    this.bare = false;
     this.resumeCursor = page.nextCursor;
     this.pageAttempts = 0;
     this.total = page.total;
@@ -640,27 +646,45 @@ export class GridController<Id, R> {
     layoutAppend(this.layout, page.rows, this.plain);
     this.callbacks.onProgress?.(this.rows.items, this.total);
     this.refreshMapping();
+    const found = this.takeRefocus();
+    if (takesPlace) this.turn(was);
+    this.updateWindow(true);
+    if (!found && this.firstTakesFocus && this.rows.count > 0) {
+      // Unless it has gone on meanwhile.
+      if (document.activeElement === this.scroller)
+        this.setFocus(this.firstOnScreen(), { domFocus: true });
+    }
+    if (this.rows.count > 0) this.firstTakesFocus = false;
+  }
+
+  /** The item focused before the query has a row again: the focus is on it, and it is in view if it was. */
+  private takeRefocus(): boolean {
     const rf = this.refocus;
     const idx = rf ? this.rows.indexOf(rf.id) : -1;
-    if (rf && idx >= 0) {
-      this.refocus = null;
-      if (rf.domFocus) this.focusScroller = false;
-      const wanted = rf.scroll === "unseen" ? !this.seen(idx) : rf.scroll;
-      const scroll = wanted && !this.fromTop;
-      this.passedBy = wanted && this.fromTop ? rf.id : null;
-      // The document takes its new height with a commit; a scroll before it would be cut short.
-      if (scroll) this.updateWindow(true);
-      this.quietFocus = rf.quiet ?? false;
-      this.setFocus(idx, { scroll, domFocus: rf.domFocus });
-    } else {
-      this.updateWindow(true);
-      if (this.firstTakesFocus && this.rows.count > 0) {
-        this.firstTakesFocus = false;
-        // Unless it has gone on meanwhile.
-        if (document.activeElement === this.scroller)
-          this.setFocus(this.firstOnScreen(), { domFocus: true });
+    if (rf?.inSight && !(idx >= 0 && this.seen(idx))) {
+      this.dropRefocus();
+      return false;
+    }
+    if (!rf || idx < 0) return false;
+    this.refocus = null;
+    const wanted = rf.scroll === "unseen" ? !this.seen(idx) : rf.scroll;
+    this.passedBy = wanted && this.fromTop && rf.from ? rf.from : null;
+    if (wanted && !this.fromTop) {
+      // Where it stood before a search passed it by; else the grid is at its top if it can be.
+      if (rf.from && (rf.back || !this.seen(idx))) this.holdPlace(rf.from);
+      else {
+        const r = this.placeOf(idx);
+        this.putAt(this.topFor(r.y, r.h) ?? this.scrollTop);
       }
     }
+    this.quietFocus = rf.quiet ?? false;
+    this.focusIdx = idx;
+    if (rf.domFocus || this.firstTakesFocus) {
+      this.focusScroller = false;
+      this.pendingFocus = idx;
+    }
+    this.callbacks.onFocusChange?.(this.rows.idAt(idx));
+    return true;
   }
 
   /**
@@ -669,6 +693,12 @@ export class GridController<Id, R> {
    * view leaves it to the first one that is not.
    */
   focus(inSight = false): void {
+    if (this.holding) {
+      // The cards that stand there are not the ones meant.
+      this.firstTakesFocus = true;
+      this.scroller?.focus({ preventScroll: true });
+      return;
+    }
     const away = inSight && this.focusIdx >= 0 && !this.seen(this.focusIdx);
     const stop = away ? this.firstOnScreen() : this.tabStop();
     if (stop >= 0) {
@@ -684,9 +714,11 @@ export class GridController<Id, R> {
    * grid that already shows it stays at its top.
    */
   startAt(id: Id): void {
-    const idx = this.rows.indexOf(id);
+    const idx = this.holding ? -1 : this.rows.indexOf(id);
     if (idx < 0) {
-      if (this.loading) this.refocus = { id, scroll: "unseen", domFocus: true, quiet: true };
+      if (!this.loading) return;
+      this.focusIdx = -1;
+      this.refocus = { id, scroll: "unseen", domFocus: true, quiet: true };
       return;
     }
     this.quietFocus = true;
@@ -721,13 +753,11 @@ export class GridController<Id, R> {
    * Replaces the rows of the current query in place (items added, removed or reordered by a
    * change), without starting the query again. A grid at its top stays at its top, so new
    * saves show; otherwise the focused card on screen, or the first card in view, keeps its place.
-   * Selection and focus follow their ids, and mounted cards that survive glide to their new
-   * place with the relayout spring. A no-op while pages are loading.
+   * Selection and focus follow their ids, and the cards in view go to their new places (travel.ts).
+   * A no-op while pages are loading.
    *
    * `reordered`: the same items in another order. The focused card on screen keeps its place and
-   * the rest is arranged round it; without one the grid shows the top of the new order. Cards on
-   * screen before and after glide to their places, those that go fade where they stand, and those
-   * that come settle in from a little way off, on the side they come from.
+   * the rest is arranged round it; without one the grid shows the top of the new order.
    *
    * `others` says which new rows came by themselves, not by the person's own hand. Those that belong
    * above a view that is scrolled wait (`letIn`): one more row there sends most cards under it to
@@ -743,7 +773,7 @@ export class GridController<Id, R> {
     others?: (id: Id) => boolean,
     turn?: Turn,
   ): boolean {
-    if (!this.source || this.loading || performance.now() < this.waveUntil) return false;
+    if (!this.source || this.loading || this.travels.busy) return false;
     const above = others && !reordered && !turn ? this.arrivedAbove(given, others) : null;
     this.waitsAbove = above && { rows: given, total: of };
     const rows = above ? given.filter((row) => !above.has(row[0])) : given;
@@ -758,26 +788,13 @@ export class GridController<Id, R> {
     }
     // Cards still coming in are in their places before the rest changes round them.
     this.endEntrance();
-    const animate = this.animates;
+    const scene = this.scene();
     const oldViewTop = this.viewTop;
     const old = this.layout;
     const idAt = (i: number) => this.rows.idAt(i);
 
-    // 1. Where each mounted card is now (screen-relative), by id.
-    const fromById = new Map<Id, Rect>();
-    const covered: Id[] = [];
-    if (animate) {
-      for (const idx of this.visible) {
-        const r = this.visualRect(idx);
-        const at = { x: r.x, y: r.y - oldViewTop, w: r.w, h: r.h };
-        for (const id of this.rows.idsAt(idx)) {
-          fromById.set(id, at);
-          if (id !== idAt(idx)) covered.push(id);
-        }
-      }
-    }
-    // 2. Anchor: none at the top of the grid, so it stays at its top and new saves show there
-    //. Otherwise the focused card if on screen, else the first card in view that
+    // 1. Anchor: none at the top of the grid, so it stays at its top and new saves show there.
+    // Otherwise the focused card if on screen, else the first card in view that
     // stays: what the person is looking at does not move, and new saves wait above.
     const next = new Map<Id, number>();
     for (const [i, row] of rows.entries()) {
@@ -807,7 +824,6 @@ export class GridController<Id, R> {
     const oldFocusIdx = this.focusIdx;
     const began = this.sel.anchor;
     const rangeId = began >= 0 && began < this.rows.count ? idAt(began) : null;
-    this.cancelFlights();
     // Select all covers the items that were there: items another client adds meanwhile are not
     // selected, so a Delete never takes something the person has not seen.
     const newcomers: Id[] = [];
@@ -815,9 +831,7 @@ export class GridController<Id, R> {
       for (const id of next.keys()) if (this.rows.indexOf(id) < 0) newcomers.push(id);
     }
 
-    // 3. New rows and layout.
-    const was = new Map<Id, number>();
-    if (reordered && animate) for (const [i, row] of this.rows.rows.entries()) was.set(row[0], i);
+    // 2. New rows and layout.
     this.rows.clear();
     this.rows.append(rows);
     const totalBefore = this.total;
@@ -837,7 +851,7 @@ export class GridController<Id, R> {
     // The focus says for itself which card the next change holds.
     if (onFocus) this.held = null;
 
-    // 4. Selection, where a range began and focus follow ids; a removed focus moves to the item
+    // 3. Selection, where a range began and focus follow ids; a removed focus moves to the item
     // now in its place.
     const sel = this.sel.selection;
     let retained = sel.retain((id) => next.has(id));
@@ -866,23 +880,9 @@ export class GridController<Id, R> {
     for (const id of this.imageLoaded) if (!next.has(id)) this.imageLoaded.delete(id);
     for (const id of this.imageFailed.keys()) if (!next.has(id)) this.imageFailed.delete(id);
 
-    // 5. Survivors fly from where they were; newcomers fade in.
-    const from = new Map<number, Rect>();
-    for (const [id, r] of fromById) {
-      const i = this.rows.indexOf(id);
-      // A stack comes from where the picture on it was.
-      if (i >= 0 && (idAt(i) === id || !from.has(i))) from.set(i, r);
-    }
-    clearTimeout(this.transientTimer);
-    const wave = animate && !reordered && !turn && this.newInView(fromById, WAVE_FROM);
-    this.transientPins = new Set(reordered || wave ? from.keys() : []);
-    // Before the new cards are drawn: their pictures come whole, with no fade of their own (moves.css).
-    if (wave && this.scroller) this.scroller.dataset.wave = "";
-    const cameFromBelow = (idx: number) => (was.get(idAt(idx)) ?? 0) > idx;
-    const under = new Set(covered.map((id) => this.rows.indexOf(id)));
-    this.pendingRelayout = animate
-      ? { from, wave, under, ...(reordered ? { cameFromBelow } : {}) }
-      : null;
+    // 4. The cards go to their places from where they were seen.
+    const many = !reordered && !turn && !this.still;
+    this.turn(scene, many && scene !== null && this.newInView(scene.poses, WAVE_FROM));
     this.callbacks.onProgress?.(this.rows.items, this.total);
     const source = this.source;
     this.updateWindow(true);
@@ -892,7 +892,7 @@ export class GridController<Id, R> {
 
   /**
    * The same query in another form, or a part of it, as the inside of a stack is: a place to go to and
-   * come back from. The cards that are in both glide, and the rest is there or gone at once.
+   * come back from.
    */
   turnTo(rows: readonly LayoutRow<Id>[], total: number, turn: Turn): boolean {
     return this.replaceRows(rows, total, false, undefined, turn);
@@ -1019,7 +1019,7 @@ export class GridController<Id, R> {
       // Scaled mode only: one compositor write per scroll; cards stay put inside the layer.
       if (this.layer) this.layer.style.transform = offset ? `translateY(${offset}px)` : "";
     }
-    if (baseChanged) this.cancelFlights();
+    if (baseChanged) this.travels.stop();
     return baseChanged;
   }
 
@@ -1064,18 +1064,10 @@ export class GridController<Id, R> {
     return { x: x as number, y: y as number, w: w as number, h: h as number };
   }
 
-  /** Current visual rect in layout coordinates, following any relayout in flight. */
+  /** Where a card is drawn just now, in layout coordinates: also in the middle of its way. */
   visualRect(idx: number): Rect {
-    const f = this.flights.get(idx);
-    if (!f) return this.placeOf(idx);
-    const t = typeof f.anim.currentTime === "number" ? f.anim.currentTime : 0;
-    const p = f.ease.at(t - f.delay);
-    return {
-      x: lerp(f.from.x, f.to.x, p),
-      y: lerp(f.from.y, f.to.y, p),
-      w: lerp(f.from.w, f.to.w, p),
-      h: lerp(f.from.h, f.to.h, p),
-    };
+    const place = this.placeOf(idx);
+    return idx < this.rows.count ? this.travels.rectOf(this.rows.idAt(idx), place) : place;
   }
 
   /** Viewport (client) rectangle of an item from the model, or null if unknown. */
@@ -1102,7 +1094,10 @@ export class GridController<Id, R> {
 
   onScroll(): void {
     if (!this.scroller) return;
-    this.handleScroll(this.scroller.scrollTop);
+    const { scrollTop } = this.scroller;
+    // What scrolls into view sharpens as it loads, as ever; what came with a change did not.
+    if (Math.abs(scrollTop - this.scrollTop) > 1) delete this.scroller.dataset.turned;
+    this.handleScroll(scrollTop);
   }
 
   handleScroll(top: number, now = performance.now()): void {
@@ -1128,7 +1123,7 @@ export class GridController<Id, R> {
   private pinnedIndices(): number[] {
     const out: number[] = [];
     for (const id of this.pins.keys()) out.push(this.rows.indexOf(id));
-    for (const i of this.transientPins) out.push(i);
+    for (const id of this.travels.pins) out.push(this.rows.indexOf(id));
     if (this.focusIdx >= 0) out.push(this.focusIdx);
     return out;
   }
@@ -1184,6 +1179,12 @@ export class GridController<Id, R> {
 
   /** Scrolls so that layout y range [y, y + h] is in view. Writes, never reads. */
   scrollToRange(y: number, h: number, align: "nearest" | "center" = "nearest"): void {
+    const top = this.topFor(y, h, align);
+    if (top !== null) this.writeScroll(top);
+  }
+
+  /** The scrollTop that has that range in view; null where it is. */
+  private topFor(y: number, h: number, align: "nearest" | "center" = "nearest"): number | null {
     const vt = this.viewTop;
     const pad = this.opts.padding;
     const padTop = this.padTop;
@@ -1191,15 +1192,14 @@ export class GridController<Id, R> {
     if (align === "center") top = y + h / 2 - this.viewportH / 2;
     else if (y < vt + padTop) top = y - padTop;
     else if (y + h > vt + this.viewportH - pad) top = y + h - this.viewportH + pad;
-    if (top === vt) return;
-    const s = clamp(Math.round(toScroll(this.mapping, top + padTop)), 0, this.maxScrollTop());
-    this.writeScroll(s);
+    if (top === vt) return null;
+    return clamp(Math.round(toScroll(this.mapping, top + padTop)), 0, this.maxScrollTop());
   }
 
   scrollToIndex(idx: number, align: "nearest" | "center" = "nearest"): void {
     if (idx < 0 || idx >= this.layout.count) return;
-    // A card still coming in may be far below its place: what matters is where it will be.
-    const r = this.enteringTimer ? this.placeOf(idx) : this.visualRect(idx);
+    // One on its way may be far from its place: what matters is where it will be.
+    const r = this.placeOf(idx);
     this.scrollToRange(r.y, r.h, align);
   }
 
@@ -1236,15 +1236,22 @@ export class GridController<Id, R> {
   setColumns(cols: number, force = false): void {
     const n = this.countOf(cols);
     if (!force && n === this.opts.columns && n === this.layout.cols) return;
-    this.relayout(n, this.animates);
+    this.relayout(n, true);
   }
 
   private countOf(cols: number): number {
     return clamp(Math.round(cols), MIN_COLUMNS, MAX_GRID_COLUMNS);
   }
 
-  private get animates(): boolean {
-    return !this.opts.reducedMotion && !this.covered && this.scroller !== null;
+  /** What is seen now, for the cards to go on from; null where nobody sees them go. */
+  private scene(moved?: { x: number; y: number }): Scene<Id> | null {
+    return this.covered || !this.scroller ? null : this.travels.scene(moved);
+  }
+
+  /** From there to where the cards belong now, with the next commit; without it they are there at once. */
+  private turn(was: Scene<Id> | null, wave = false): void {
+    if (was) this.travels.turn(was, wave);
+    else this.travels.stop();
   }
 
   /**
@@ -1278,26 +1285,16 @@ export class GridController<Id, R> {
 
   /**
    * Recomputes every rectangle for a column count, keeps a grid at its top at its top and
-   * otherwise the first card in view at the same screen position, and animates only the
-   * mounted cards (FLIP). No DOM
-   * reads: in-flight positions come from the flight records.
+   * otherwise the first card in view at the same screen position. With `glide` the cards in view go
+   * there; else they are there at once (a window that is pulled).
    */
-  relayout(cols: number, animate: boolean, moved = { x: 0, y: 0 }): void {
+  relayout(cols: number, glide: boolean, moved = { x: 0, y: 0 }): void {
     const t0 = performance.now();
     const old = this.layout;
     const oldViewTop = this.viewTop;
+    const was = glide ? this.scene(moved) : null;
 
-    // 1. Where each mounted card is now, relative to the viewport top.
-    const from = new Map<number, Rect>();
-    if (animate) {
-      for (const idx of this.visible) {
-        const r = this.visualRect(idx);
-        from.set(idx, { x: r.x + moved.x, y: r.y + moved.y - oldViewTop, w: r.w, h: r.h });
-      }
-    }
-    this.cancelFlights();
-
-    // 2. Anchor: none at the top of the grid, so it stays at its top. Otherwise the
+    // 1. Anchor: none at the top of the grid, so it stays at its top. Otherwise the
     // card first in view stays first in view, at the same place, as Photos keeps its place when
     // its grid zooms. Not the focused card: one left focused by an earlier step pulled a grid at
     // its top down to wherever that card went.
@@ -1307,7 +1304,7 @@ export class GridController<Id, R> {
     if (resized) this.held = null;
     const anchor = this.scrollTop > 0 ? this.anchorIn(old, oldViewTop) : null;
 
-    // 3. New layout (about 1 ms for 50k), new scroll position from the anchor.
+    // 2. New layout (about 1 ms for 50k), new scroll position from the anchor.
     this.opts.columns = cols;
     this.layout = computeLayout(
       this.rows.rows,
@@ -1320,10 +1317,7 @@ export class GridController<Id, R> {
     this.holdPlace(anchor);
     if (resized) this.held = null;
 
-    // 4. Leavers stay mounted while they fly to their new (off-screen) place.
-    clearTimeout(this.transientTimer);
-    this.transientPins = new Set(from.keys());
-    this.pendingRelayout = animate ? { from } : null;
+    this.turn(was);
     this.updateWindow(true);
     this.lastRelayoutMs = performance.now() - t0;
   }
@@ -1356,9 +1350,7 @@ export class GridController<Id, R> {
         ? this.scrollTop
         : Math.round(toScroll(this.mapping, y - anchor.offset + this.padTop));
     const top = clamp(wanted, 0, this.maxScrollTop());
-    this.placeFromScroll(top);
-    this.lastScroll = { t: performance.now(), top };
-    this.pendingScroll = this.scroller ? top : null;
+    this.putAt(top);
     // At an end of the grid the card stops short of its place, and is held where it is.
     this.held =
       anchor === null || i < 0
@@ -1371,8 +1363,15 @@ export class GridController<Id, R> {
           };
   }
 
+  /** Stands at `top` with the next commit, which gives the page its height: before it, it is cut short. */
+  private putAt(top: number): void {
+    this.placeFromScroll(top);
+    this.lastScroll = { t: performance.now(), top };
+    this.pendingScroll = this.scroller ? top : null;
+  }
+
   /** Whether `most` cards or more are in view that `had` does not have. */
-  private newInView(had: ReadonlyMap<Id, Rect>, most: number): boolean {
+  private newInView(had: ReadonlyMap<Id, unknown>, most: number): boolean {
     let found = 0;
     for (let i = 0; i < this.layout.count && found < most; i++) {
       if (this.inView(this.layout, this.viewTop, i) && !had.has(this.rows.idAt(i))) found++;
@@ -1408,61 +1407,20 @@ export class GridController<Id, R> {
   enter(from: ReadonlyMap<Id, Rect>, entrance: Entrance): void {
     if (!this.scroller) return;
     this.measureBox();
-    this.cancelFlights();
-    this.cancelFades();
-    const places = new Map<number, Rect>();
-    if (!this.opts.reducedMotion) {
-      for (const idx of this.visible) {
-        const r = from.get(this.rows.idAt(idx));
-        if (!r) continue;
-        const x = r.x - this.box.left - this.opts.padding;
-        places.set(idx, { x, y: r.y - this.box.top, w: r.w, h: r.h });
-      }
-    }
-    // Cards from outside the grid's box are not cut at its edge as they come. Nor can it scroll
-    // meanwhile: a wheel ends the entrance.
-    const el = this.scroller;
-    if (places.size > 0 && this.scrollTop === 0) {
-      el.dataset.entering = "";
-      el.addEventListener("wheel", this.endEntrance, { passive: true });
-    }
-    const { duration } = springEasing(entrance.spring);
-    clearTimeout(this.enteringTimer);
-    this.enteringTimer = window.setTimeout(
-      () => this.endEntrance(),
-      (entrance.delay ?? 0) + duration + 50, // the timer starts a frame before they do
-    );
-    if (entrance.whole) this.waveUntil = performance.now() + (entrance.delay ?? 0) + duration;
-    this.pendingRelayout = { from: places, entrance };
+    const { left, top } = this.box;
+    const places = new Map<Id, Rect>();
+    for (const [id, r] of from)
+      places.set(id, { ...r, x: r.x - left - this.opts.padding, y: r.y - top });
+    this.travels.enter(places, entrance);
     this.emit();
   }
 
   /** Cards still coming in are at once in their places. */
-  endEntrance = (): void => {
-    if (!this.enteringTimer) return;
-    clearTimeout(this.enteringTimer);
-    this.enteringTimer = 0;
-    this.waveUntil = 0;
-    this.cancelFlights();
-    this.cancelFades();
-    if (!this.scroller) return;
-    this.scroller.removeEventListener("wheel", this.endEntrance);
-    delete this.scroller.dataset.entering;
-  };
-
-  private cancelFades(): void {
-    for (const fade of this.fades) fade.cancel();
-    this.fades = [];
-  }
-
-  private cancelFlights(): void {
-    for (const f of this.flights.values()) f.anim.cancel();
-    this.flights.clear();
-  }
+  endEntrance = (): void => this.travels.endEntrance();
 
   /**
    * Called by the view after it commits a render, before paint. Applies the
-   * pending scroll position, starts relayout animations and moves DOM focus.
+   * pending scroll position, sends the cards on their way and moves DOM focus.
    * Writes only.
    */
   afterCommit(): void {
@@ -1471,12 +1429,10 @@ export class GridController<Id, R> {
       this.scroller.scrollTop = this.pendingScroll;
     }
     this.pendingScroll = null;
-    const pending = this.pendingRelayout;
-    this.pendingRelayout = null;
-    if (pending) this.startRelayoutFlights(pending);
+    this.travels.begin();
     if (this.pendingFocus >= 0) {
       const quiet = this.quietFocus ? { focusVisible: false } : {};
-      this.els.get(this.pendingFocus)?.focus({ preventScroll: true, ...quiet });
+      this.elementAt(this.pendingFocus)?.focus({ preventScroll: true, ...quiet });
       this.pendingFocus = -1;
       this.quietFocus = false;
     }
@@ -1486,135 +1442,38 @@ export class GridController<Id, R> {
     }
   }
 
-  private startRelayoutFlights(p: PendingRelayout): void {
-    const { spring = SPRING_RELAYOUT, delay = 0, fade = false } = p.entrance ?? {};
-    const ease = springEasing(spring);
-    const L = this.layout;
-    this.fades = [];
-    let longest = 0;
-    const onScreen = (r: Rect) => r.y + r.h > 0 && r.y < this.viewportH;
-    /** When the wave has come down to a card at `y` of the viewport. */
-    const waveAt = (y: number) =>
-      (clamp(y, 0, this.viewportH) / Math.max(1, this.viewportH)) * WAVE_MS;
-    for (const idx of this.visible) {
-      const el = this.els.get(idx);
-      if (!el) continue;
-      const r = idx * 4;
-      const to: Rect = {
-        x: L.rects[r] as number,
-        y: L.rects[r + 1] as number,
-        w: L.rects[r + 2] as number,
-        h: L.rects[r + 3] as number,
-      };
-      let f = p.from.get(idx);
-      if (p.cameFromBelow) {
-        const was = f !== undefined && onScreen(f);
-        const is = onScreen({ ...to, y: to.y - this.viewTop });
-        if (f && was && !is) {
-          const at = `translate(${this.domX(f.x)}px, ${this.domY(f.y + this.viewTop)}px) scale(${f.w / to.w}, ${f.h / to.h})`;
-          el.animate(
-            [
-              { transform: at, opacity: 1 },
-              { transform: at, opacity: 0 },
-            ],
-            // Once it ends the card is at its own place, off screen.
-            { duration: LEAVE_MS, easing: "ease-out" },
-          );
-          longest = Math.max(longest, LEAVE_MS);
-        }
-        if (!is) continue;
-        if (!was) {
-          const off = p.cameFromBelow(idx) ? SETTLE_FROM : -SETTLE_FROM;
-          f = { ...to, y: to.y - this.viewTop + off };
-          el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
-        }
-      }
-      if (f && p.wave && !onScreen({ ...to, y: to.y - this.viewTop })) {
-        // Its new place is far down: it stands under what comes until that covers it, and goes.
-        if (!onScreen(f)) continue;
-        const at = `translate(${this.domX(f.x)}px, ${this.domY(f.y + this.viewTop)}px) scale(${f.w / to.w}, ${f.h / to.h})`;
-        const wait = waveAt(f.y + f.h) + WAVE_IN_MS / 2;
-        el.animate(
-          [
-            { transform: at, zIndex: -1, opacity: 1, offset: 0 },
-            { transform: at, zIndex: -1, opacity: 1, offset: wait / (wait + WAVE_LEAVE_MS) },
-            { transform: at, zIndex: -1, opacity: 0, offset: 1 },
-          ],
-          { duration: wait + WAVE_LEAVE_MS, easing: "linear" },
-        );
-        longest = Math.max(longest, wait + WAVE_LEAVE_MS);
-        continue;
-      }
-      if (!f && p.wave) {
-        const wait = waveAt(to.y - this.viewTop);
-        const x = this.domX(to.x);
-        const at = this.domY(to.y);
-        const shown = el.animate(
-          [
-            { opacity: 0, transform: `translate(${x}px, ${at + WAVE_RISE}px)` },
-            // Whole almost at once: two pictures are never seen through each other.
-            { opacity: 1, offset: 0.08 },
-            { opacity: 1, transform: `translate(${x}px, ${at}px)` },
-          ],
-          {
-            duration: WAVE_IN_MS,
-            easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
-            delay: wait,
-            fill: "backwards",
-          },
-        );
-        this.fades.push(shown);
-        longest = Math.max(longest, wait + WAVE_IN_MS);
-        continue;
-      }
-      if (!f || fade) {
-        const duration = this.opts.reducedMotion ? 120 : 200; // --sq-dur-reduced
-        const shown = el.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration,
-          easing: "ease-out",
-        });
-        this.fades.push(shown);
-      }
-      if (!f) continue;
-      const from: Rect = { x: f.x, y: f.y + this.viewTop, w: f.w, h: f.h };
-      if (from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) continue;
-      const depth = p.under?.has(idx) ? { zIndex: -1 } : {};
-      const anim = el.animate(
-        [
-          {
-            transform: `translate(${this.domX(from.x)}px, ${this.domY(from.y)}px) scale(${from.w / to.w}, ${from.h / to.h})`,
-            ...depth,
-          },
-          { transform: `translate(${this.domX(to.x)}px, ${this.domY(to.y)}px)`, ...depth },
-        ],
-        { duration: ease.duration, easing: ease.easing, delay, fill: "backwards" },
-      );
-      const flight: Flight = { from, to, ease, delay, anim };
-      this.flights.set(idx, flight);
-      anim.finished.then(
-        () => {
-          if (this.flights.get(idx) === flight) this.flights.delete(idx);
-        },
-        () => {},
-      );
-      longest = Math.max(longest, delay + ease.duration);
-    }
-    if (p.wave) this.waveUntil = performance.now() + longest;
-    const pins = this.transientPins;
-    this.transientTimer = window.setTimeout(() => {
-      if (this.transientPins !== pins) return;
-      if (this.scroller) delete this.scroller.dataset.wave;
-      this.transientPins = new Set();
-      this.updateWindow();
-    }, longest + 32);
+  /** True while any card is on its way to another place. */
+  get animating(): boolean {
+    return this.travels.moving;
   }
 
-  /** Rows that change during a wave wait for its end: it comes once, whole. So does an entrance that asks for it. */
-  private waveUntil = 0;
+  // ---------------------------------------------------- what travel.ts asks
 
-  /** True while any relayout card is in flight. */
-  get animating(): boolean {
-    return this.flights.size > 0;
+  get still(): boolean {
+    return this.opts.reducedMotion;
+  }
+
+  *mounted(): Iterable<{ id: Id; all: readonly Id[]; place: Rect }> {
+    for (const i of this.visible)
+      yield { id: this.rows.idAt(i), all: this.rows.idsAt(i), place: this.placeOf(i) };
+  }
+
+  whereIs(id: Id): { place: Rect; shows: boolean } | null {
+    const i = this.rows.indexOf(id);
+    return i < 0 ? null : { place: this.placeOf(i), shows: this.rows.idAt(i) === id };
+  }
+
+  elementOf(id: Id): HTMLElement | undefined {
+    return this.els.get(id);
+  }
+
+  changed(): void {
+    this.updateWindow(true);
+  }
+
+  /** Cards that are gone and still seen going, each where it stands (MasonryGrid draws them). */
+  get leaving(): ReadonlyMap<Id, Rect> {
+    return this.travels.leaving;
   }
 
   // -------------------------------------------------- selection and focus

@@ -5,6 +5,7 @@ import { tileOf } from "@squurl/data";
 import { modalOver } from "@squurl/ui";
 import {
   type CSSProperties,
+  cloneElement,
   memo,
   type ReactElement,
   type ReactNode,
@@ -137,6 +138,8 @@ export interface MasonryGridProps<Id, R> {
   /** A card's picture failed to load (each address once): its file may have gone. */
   onImageFailed?(id: Id): void;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
+  /** What the host draws over the top of the grid, by a name of its own: `options.paddingTop` is its room. */
+  under?: string;
   /** Defaults to the `prefers-reduced-motion` media query. */
   reducedMotion?: boolean;
   onSelectionChange?(selection: Selection<Id>): void;
@@ -203,6 +206,7 @@ function useReducedMotion(override: boolean | undefined): boolean {
 
 interface CardProps<Id, R> {
   ctl: GridController<Id, R>;
+  id: Id;
   idx: number;
   x: number;
   y: number;
@@ -240,35 +244,40 @@ interface CardProps<Id, R> {
   wordsLate: boolean;
   /** The card can show a caption or the missing mark: the words keep its bottom free. */
   clear: boolean;
+  /** Its row is gone, and it is still seen going (travel.ts): for the eye alone. */
+  leaves?: boolean;
 }
 
 function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
-  const { ctl, idx } = p;
-  // Stable ref: a new callback per render would unregister the card (and cancel its flight).
+  const { ctl, id, idx } = p;
+  // Stable ref: a new callback per render would unregister the card (and end its way).
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
       if (!el) return;
-      ctl.register(idx, el);
-      return () => ctl.unregister(idx, el);
+      ctl.register(id, el);
+      return () => ctl.unregister(id, el);
     },
-    [ctl, idx],
+    [ctl, id],
   );
+  const isOption = {
+    role: "option",
+    "aria-posinset": idx + 1,
+    "aria-setsize": p.setSize,
+    "aria-selected": p.selected,
+    "aria-label": p.label,
+    "aria-description": p.note?.label ?? p.about,
+    tabIndex: p.tabStop ? 0 : -1,
+    "data-idx": idx,
+    "data-plays": p.plays,
+  };
   return (
     <div
       ref={ref}
-      role="option"
-      aria-posinset={idx + 1}
-      aria-setsize={p.setSize}
-      aria-selected={p.selected}
-      aria-label={p.label}
-      aria-description={p.note?.label ?? p.about}
-      tabIndex={p.tabStop ? 0 : -1}
-      data-idx={idx}
+      {...(p.leaves ? { "aria-hidden": true, "data-leaves": "" } : isOption)}
       data-held={p.held ? "" : undefined}
       data-missing={p.missing ? "" : undefined}
       data-words={p.wordsCard ? "" : undefined}
       data-page={p.foot ? "" : undefined}
-      data-plays={p.plays}
       data-away={p.hidden && p.foot ? "" : undefined}
       className="sq-grid-card"
       style={{
@@ -298,11 +307,11 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           style={p.foot ? undefined : roomOn(p.color)}
           data-loaded={p.loaded ? "" : undefined}
           onLoad={(e) => {
-            ctl.markLoaded(ctl.rows.idAt(idx));
+            ctl.markLoaded(id);
             e.currentTarget.dataset.loaded = "";
           }}
           onError={() => {
-            if (p.src) ctl.markFailed(ctl.rows.idAt(idx), p.src);
+            if (p.src) ctl.markFailed(id, p.src);
           }}
         />
       ) : null}
@@ -445,6 +454,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const liveRef = useRef<HTMLDivElement>(null);
   const announced = useRef(0);
   const layerRef = useRef<HTMLDivElement>(null);
+  /** The cards as they were drawn last: one whose row is gone goes as it was. */
+  const drawnRef = useRef<ReadonlyMap<Id, ReactElement<CardProps<Id, R>>>>(new Map());
   // The dragged items while a drag is on (their cards stay as faded places).
   const [held, setHeld] = useState<Selection<Id> | null>(null);
 
@@ -473,17 +484,21 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
   }, [ctl]);
 
-  // Released on cleanup (not disposed), so StrictMode's remount restarts loading.
+  // The one option that may change while the grid is up: the head over it can grow and shrink. Another
+  // head is another page: the cards make room for it on their way there.
+  const paddingTop = props.options?.paddingTop;
+  const { under } = props;
+  const wasUnder = useRef(under);
+  useLayoutEffect(() => {
+    ctl.batch(() => ctl.setPaddingTop(paddingTop, under !== wasUnder.current));
+    wasUnder.current = under;
+  }, [ctl, paddingTop, under]);
+
   useLayoutEffect(() => {
     ctl.batch(() => ctl.setSource(props.source));
-    return () => ctl.batch(() => ctl.setSource(null));
   }, [ctl, props.source]);
-
-  // The one option that may change while the grid is up: the head over it can grow and shrink.
-  const paddingTop = props.options?.paddingTop;
-  useLayoutEffect(() => {
-    ctl.batch(() => ctl.setPaddingTop(paddingTop));
-  }, [ctl, paddingTop]);
+  // Released on cleanup (not disposed), so StrictMode's remount restarts loading.
+  useLayoutEffect(() => () => ctl.batch(() => ctl.setSource(null)), [ctl]);
 
   // One layout for a change of count, of the plain height (a change of card size brings both) and
   // of the missing files, which leave their picture's height. The page is asked for the count: its
@@ -834,6 +849,77 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     return () => clearTimeout(t);
   }, [selectedCount]);
 
+  const cardAt = (id: Id, idx: number): ReactElement<CardProps<Id, R>> => {
+    const r = idx * 4;
+    const rec = ctl.records?.get(id);
+    const loaded = ctl.imageLoaded.has(id);
+    const face = cardFace(
+      (rec !== undefined && wordsOf?.(rec)) || null,
+      rec !== undefined ? imageOf(rec) : undefined,
+      ctl.imageFailed.get(id),
+      allowImages || loaded,
+    );
+    const count = ctl.rows.rows[idx]?.[6]?.length ?? 1;
+    const pages = rec !== undefined && !face.words ? props.pagesOf?.(rec) : null;
+    const caption = (rec !== undefined ? captionOf?.(rec) : null) ?? pages;
+    const missing = missingOf?.(id) ?? false;
+    const note = noteOf?.(id) ?? null;
+    return (
+      <Card
+        key={String(id)}
+        ctl={ctl}
+        id={id}
+        idx={idx}
+        x={ctl.domX(rects[r] as number)}
+        y={ctl.cardY(idx)}
+        w={rects[r + 2] as number}
+        h={rects[r + 3] as number}
+        color={cssColor(ctl.rows.colorAt(idx))}
+        src={face.src}
+        loaded={loaded}
+        selected={sel.has(id) || (count > 1 && ctl.rows.idsAt(idx).some((x) => sel.has(x)))}
+        tabStop={idx === tabStop}
+        hidden={ctl.hiddenId === id}
+        label={(rec !== undefined && labelOf?.(rec, id, count)) || `Item ${idx + 1}`}
+        caption={caption}
+        captionIcon={props.captionIcon}
+        captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
+        captionLeadIcon={props.captionLeadIcon}
+        note={note}
+        about={(rec !== undefined && count === 1 && props.aboutOf?.(rec)) || undefined}
+        edges={pages ? 2 : Math.min(2, count - 1)}
+        plays={rec === undefined || face.words || missing ? undefined : props.playsOf?.(rec)}
+        setSize={ctl.total - (ctl.rows.items - ctl.rows.count)}
+        held={held?.has(id) ?? false}
+        missing={missing}
+        missingIcon={props.missingIcon}
+        words={face.layer ? (wordsOf?.(rec as R) ?? null) : null}
+        foot={face.words ? 0 : footOf(ctl.plain, ctl.rows.rows[idx] as LayoutRow<Id>)}
+        footOf={rec !== undefined ? wordsOf?.(rec)?.foot : undefined}
+        wordsCard={face.words}
+        wordsLate={face.words && ctl.imageFailed.has(id)}
+        clear={(missing && !face.words) || captionOf !== undefined || note !== null}
+      />
+    );
+  };
+
+  const drawn = new Map<Id, ReactElement<CardProps<Id, R>>>();
+  const before = drawnRef.current;
+  for (const [id, place] of ctl.leaving) {
+    const was = before.get(id);
+    const at = { ...place, x: ctl.domX(place.x), y: ctl.domY(place.y) };
+    if (was) drawn.set(id, cloneElement(was, { ...at, leaves: true }));
+  }
+  const cards = ctl.visible.map((idx) => {
+    const id = ctl.rows.idAt(idx);
+    const card = cardAt(id, idx);
+    drawn.set(id, card);
+    return card;
+  });
+  useLayoutEffect(() => {
+    drawnRef.current = drawn;
+  });
+
   return (
     <>
       <div
@@ -854,61 +940,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         <div className="sq-grid-spacer" aria-hidden="true" style={{ height: ctl.mapping.spacer }} />
         {/* The controller writes this layer's transform directly in scaled scroll mode. */}
         <div ref={layerRef} className="sq-grid-layer" role="none">
-          {ctl.visible.map((idx) => {
-            const id = ctl.rows.idAt(idx);
-            const r = idx * 4;
-            const rec = ctl.records?.get(id);
-            const loaded = ctl.imageLoaded.has(id);
-            const face = cardFace(
-              (rec !== undefined && wordsOf?.(rec)) || null,
-              rec !== undefined ? imageOf(rec) : undefined,
-              ctl.imageFailed.get(id),
-              allowImages || loaded,
-            );
-            const count = ctl.rows.rows[idx]?.[6]?.length ?? 1;
-            const pages = rec !== undefined && !face.words ? props.pagesOf?.(rec) : null;
-            const caption = (rec !== undefined ? captionOf?.(rec) : null) ?? pages;
-            const missing = missingOf?.(id) ?? false;
-            const note = noteOf?.(id) ?? null;
-            return (
-              <Card
-                key={String(id)}
-                ctl={ctl}
-                idx={idx}
-                x={ctl.domX(rects[r] as number)}
-                y={ctl.cardY(idx)}
-                w={rects[r + 2] as number}
-                h={rects[r + 3] as number}
-                color={cssColor(ctl.rows.colorAt(idx))}
-                src={face.src}
-                loaded={loaded}
-                selected={sel.has(id) || (count > 1 && ctl.rows.idsAt(idx).some((x) => sel.has(x)))}
-                tabStop={idx === tabStop}
-                hidden={ctl.hiddenId === id}
-                label={(rec !== undefined && labelOf?.(rec, id, count)) || `Item ${idx + 1}`}
-                caption={caption}
-                captionIcon={props.captionIcon}
-                captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
-                captionLeadIcon={props.captionLeadIcon}
-                note={note}
-                about={(rec !== undefined && count === 1 && props.aboutOf?.(rec)) || undefined}
-                edges={pages ? 2 : Math.min(2, count - 1)}
-                plays={
-                  rec === undefined || face.words || missing ? undefined : props.playsOf?.(rec)
-                }
-                setSize={ctl.total - (ctl.rows.items - ctl.rows.count)}
-                held={held?.has(id) ?? false}
-                missing={missing}
-                missingIcon={props.missingIcon}
-                words={face.layer ? (wordsOf?.(rec as R) ?? null) : null}
-                foot={face.words ? 0 : footOf(ctl.plain, ctl.rows.rows[idx] as LayoutRow<Id>)}
-                footOf={rec !== undefined ? wordsOf?.(rec)?.foot : undefined}
-                wordsCard={face.words}
-                wordsLate={face.words && ctl.imageFailed.has(id)}
-                clear={(missing && !face.words) || captionOf !== undefined || note !== null}
-              />
-            );
-          })}
+          {[...drawn.values()].filter((card) => card.props.leaves)}
+          {cards}
           {lasso ? (
             <div
               className="sq-grid-lasso"
