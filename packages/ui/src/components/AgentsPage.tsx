@@ -847,7 +847,7 @@ export function sharedNames(apps: readonly AgentAppView[]): { name: string; coun
 /** "Two apps are named Claude Code. …", "3 apps are named …" (board R13-2 A); the name apart. */
 export function twinsLine(count: number): [string, string] {
   return [
-    `${count === 2 ? "Two" : count.toLocaleString()} apps are named `,
+    `${count === 2 ? "Two" : count.toLocaleString("en-US")} apps are named `,
     ". Rename one from its menu to tell them apart.",
   ];
 }

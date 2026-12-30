@@ -1,5 +1,6 @@
 // Rediscover's rule: how many old saves a day holds, which one follows another, and the line that
 // says why each is there. Pure: candidates and dates go in. rediscover.ts asks the core for them.
+import { dateLocale } from "@squurl/api/date-locale";
 import type { CollectionID, ItemID, ItemKind } from "@squurl/api/types";
 import { firstWeekday, monthTitle } from "./calendar.ts";
 import { addDays, type Day, dayOf, dayParts, type SearchClock, today } from "./days.ts";
@@ -229,7 +230,7 @@ export function youngLine(ready: Day | null, clock: SearchClock): string {
   const rule = "Items come back here a month after they were added.";
   if (ready === null) return rule;
   const year = dayParts(ready)[0] === dayParts(today(clock))[0] ? undefined : "numeric";
-  const on = new Intl.DateTimeFormat(clock.locale, {
+  const on = new Intl.DateTimeFormat(clock.locale ?? dateLocale(), {
     month: "long",
     day: "numeric",
     year,

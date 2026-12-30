@@ -15,7 +15,7 @@ export const noResultsTitle = (words: string): string =>
   words ? `No results for “${words}”` : "No results";
 
 export const plural = (n: number, one: string, many = `${one}s`): string =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** What an error says, for the end of a sentence: "Could not add: …". */
 export function errorText(error: unknown): string {
@@ -91,7 +91,7 @@ export const AT_ONCE = 500;
 /** Said when one of them left out the rest of a larger selection; null when it took them all. */
 export const onlyFirst = (command: string, selected: number): string | null =>
   selected > AT_ONCE
-    ? `${command} used the first ${AT_ONCE} of ${selected.toLocaleString()} selected items`
+    ? `${command} used the first ${AT_ONCE} of ${selected.toLocaleString("en-US")} selected items`
     : null;
 
 // ------------------------------------------------------------------ Trash (board R11-1, A)
@@ -118,7 +118,7 @@ export function daysLeft(trashedAt: string | undefined, now: number): string | n
   const left = at + TRASH_DAYS * DAY_MS - now;
   if (left < DAY_MS) return "Less than a day left";
   const days = Math.ceil(left / DAY_MS);
-  return days === 1 ? "1 day left" : `${days.toLocaleString()} days left`;
+  return days === 1 ? "1 day left" : `${days.toLocaleString("en-US")} days left`;
 }
 
 /**
@@ -219,14 +219,14 @@ export const agentIsVerb = (app: { name: string; command: string }): [string, st
 export function agentsWorking(apps: readonly { name: string; command: string }[]): string {
   const one = apps[0];
   if (apps.length === 1 && one) return agentIsVerb(one).join("");
-  return `${apps.length.toLocaleString()} apps are working`;
+  return `${apps.length.toLocaleString("en-US")} apps are working`;
 }
 
 /** The agents button's tooltip while apps are connected and none is working (w4). */
 export function agentsConnected(apps: readonly { name: string }[]): string {
   const one = apps[0];
   if (apps.length === 1 && one) return `${agentName(one.name)} is connected`;
-  return `${apps.length.toLocaleString()} apps are connected`;
+  return `${apps.length.toLocaleString("en-US")} apps are connected`;
 }
 
 /** The agents button's tooltip while agents are paused (w5). */
@@ -254,10 +254,11 @@ export const batchChipTip = (
   `The ${items === 1 ? "item" : `${items} items`} ${agentName(name)} added at ${timeOfDay(at, timeZone, locale)}`;
 
 /** The reading note's first line (board R12-2, w9): the pictures to read since it appeared. */
-export const readingTitle = (total: number): string => `Reading ${total.toLocaleString()} pictures`;
+export const readingTitle = (total: number): string =>
+  `Reading ${total.toLocaleString("en-US")} pictures`;
 /** The reading note's second line: how many are read, and where. */
 export const readingDone = (done: number): string =>
-  `${done.toLocaleString()} done. On this Mac only; nothing is sent anywhere to do it.`;
+  `${done.toLocaleString("en-US")} done. On this Mac only; nothing is sent anywhere to do it.`;
 /** Heard once when the reading note goes. */
 export const READ_ALL = "Squurl has read your pictures";
 

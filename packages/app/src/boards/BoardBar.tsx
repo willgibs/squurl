@@ -140,7 +140,7 @@ export function BoardBar(p: BoardBarProps): ReactElement {
               <>
                 <Part key="count">
                   <span className="sq-board-count">
-                    {chosen.count.toLocaleString()}
+                    {chosen.count.toLocaleString("en-US")}
                     <span data-folded={bar.folded("count") || undefined}> selected</span>
                   </span>
                   <Tooltip content="Clear Selection" keys={["Esc"]} side="top">

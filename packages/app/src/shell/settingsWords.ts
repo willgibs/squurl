@@ -19,7 +19,7 @@ export function libraryContents(items: number, inbox: number | null): string {
   const held =
     inbox === null
       ? plural(items, "item")
-      : `${plural(items, "item")}, ${inbox.toLocaleString()} in the Inbox`;
+      : `${plural(items, "item")}, ${inbox.toLocaleString("en-US")} in the Inbox`;
   return `${held} · originals and previews`;
 }
 
@@ -45,7 +45,7 @@ const quotedTag = (name: string) => `“\u2068${tagName({ name })}\u2069”`;
 /** The bar's count: "412 tags"; while finding, "4 of 412". */
 export function tagsCount(total: number, found?: number): string {
   if (found === undefined) return plural(total, "tag");
-  return `${found.toLocaleString()} of ${total.toLocaleString()}`;
+  return `${found.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`;
 }
 
 /** A row's count: "212 items", "1 item". */
@@ -132,9 +132,9 @@ export function detailsText(facts: DetailsFacts): string {
   if (library) {
     const api = cleanUntrustedText(library.apiVersion, VERSION_MAX);
     if (api) lines.push(`Core API ${api}`);
-    lines.push(`Items: ${library.itemCount.toLocaleString()}`);
-    lines.push(`Collections: ${library.collectionCount.toLocaleString()}`);
-    lines.push(`Tags: ${library.tagCount.toLocaleString()}`);
+    lines.push(`Items: ${library.itemCount.toLocaleString("en-US")}`);
+    lines.push(`Collections: ${library.collectionCount.toLocaleString("en-US")}`);
+    lines.push(`Tags: ${library.tagCount.toLocaleString("en-US")}`);
   }
   const bytes = facts.storage?.bytes;
   if (bytes !== undefined) lines.push(`Library size: ${byteWords(bytes)}`);

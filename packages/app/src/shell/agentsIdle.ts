@@ -27,7 +27,7 @@ export function idleWords({ access, paired }: AgentsAtWork["idle"]): IdleWords {
           ? "Connect an app, and it asks you here before it can do anything."
           : paired?.length === 1
             ? `${agentName(one)} is paired but not connected.`
-            : `${paired?.length.toLocaleString()} apps are paired, but none is connected.`,
+            : `${paired?.length.toLocaleString("en-US")} apps are paired, but none is connected.`,
     action: "Connect an App",
   };
 }

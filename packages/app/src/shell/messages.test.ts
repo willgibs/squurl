@@ -349,7 +349,7 @@ describe("an agent at work", () => {
 describe("the reading note's words", () => {
   it("say the board's lines with the person's digit grouping", () => {
     expect(readingDone(312)).toBe(
-      `${(312).toLocaleString()} done. On this Mac only; nothing is sent anywhere to do it.`,
+      `${(312).toLocaleString("en-US")} done. On this Mac only; nothing is sent anywhere to do it.`,
     );
     expect(READ_ALL).toBe("Squurl has read your pictures");
     // Another locale's grouping: the numbers follow it, nothing is fixed to en-US.
@@ -485,7 +485,7 @@ describe("Copy Details", () => {
         "Squurl 1.0.0 (214)",
         "macOS 26.7",
         "Core API 1.0.0",
-        `Items: ${(1284).toLocaleString()}`,
+        `Items: ${(1284).toLocaleString("en-US")}`,
         "Collections: 12",
         "Tags: 40",
         "Library size: 4.2 GB",

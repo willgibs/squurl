@@ -175,7 +175,7 @@ export function RailLink({
       // ("Inbox12"), so a text label with a count gets an explicit name.
       aria-label={
         count !== undefined && typeof children === "string"
-          ? `${children}, ${count.toLocaleString()}`
+          ? `${children}, ${count.toLocaleString("en-US")}`
           : undefined
       }
       aria-current={current ? "page" : undefined}

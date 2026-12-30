@@ -1,5 +1,7 @@
-// When something happened, in the person's locale: shared by the agents and activity pages and
+// When something happened, by the person's clock: shared by the agents and activity pages and
 // by the shell's own words, which the first frame needs without those pages.
+
+import { dateLocale } from "@squurl/api/date-locale";
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -9,11 +11,12 @@ const formats = new Map<string, Intl.DateTimeFormat>();
  * an hour cycle changed in System Settings shows with the next draw.
  */
 function format(locale: string | undefined, options: Intl.DateTimeFormatOptions) {
-  const key = JSON.stringify([locale, options]);
+  const written = locale ?? dateLocale();
+  const key = JSON.stringify([written, options]);
   let made = formats.get(key);
   if (!made) {
     if (formats.size === 0) queueMicrotask(() => formats.clear());
-    made = new Intl.DateTimeFormat(locale, options);
+    made = new Intl.DateTimeFormat(written, options);
     formats.set(key, made);
   }
   return made;

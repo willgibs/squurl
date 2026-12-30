@@ -1,4 +1,5 @@
 // What the Boards page and an open board say. The toasts have words.ts.
+import { dateLocale } from "@squurl/api/date-locale";
 import { BOARD_TEXT_MAX, BOARD_WORDS_MAX } from "@squurl/api/limits";
 import type { Board } from "@squurl/api/types";
 import { daysLeft, plural } from "../shell/messages.ts";
@@ -86,7 +87,7 @@ export function withoutMaker(without: number, of: number, listed: number): strin
   if (listed === 0) return "Nothing on these pages has a maker or a site.";
   if (without === of) return "Nothing on these pages has a maker.";
   return without > 0
-    ? `${without.toLocaleString()} of ${plural(of, "item")} ${without === 1 ? "has" : "have"} no maker.`
+    ? `${without.toLocaleString("en-US")} of ${plural(of, "item")} ${without === 1 ? "has" : "have"} no maker.`
     : "";
 }
 
@@ -181,5 +182,5 @@ export function editedWhen(at: string, now: Date): string {
   if (then.getTime() >= midnight) return `${Math.floor(min / 60)} hr ago`;
   if (then.getTime() >= midnight - DAY) return "yesterday";
   const year = then.getFullYear() === now.getFullYear() ? {} : { year: "numeric" as const };
-  return then.toLocaleDateString("en-US", { month: "short", day: "numeric", ...year });
+  return then.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", ...year });
 }

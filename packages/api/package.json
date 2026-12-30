@@ -15,6 +15,7 @@
     "./page-card": "./src/page-card.ts",
     "./invisible": "./src/invisible.ts",
     "./text-search": "./src/text-search.ts",
+    "./date-locale": "./src/date-locale.ts",
     "./search-days": "./src/search-days.ts",
     "./description-words": "./src/description-words.ts",
     "./search-words": "./src/search-words.ts",

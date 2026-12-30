@@ -151,7 +151,9 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
                   <span className="sq-shell-head-link-name">
                     <CutName name={fullName(x)} />
                   </span>
-                  <span className="sq-shell-head-count">{shownItems(x).toLocaleString()}</span>
+                  <span className="sq-shell-head-count">
+                    {shownItems(x).toLocaleString("en-US")}
+                  </span>
                 </a>
               );
             })}

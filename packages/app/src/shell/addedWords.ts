@@ -47,7 +47,9 @@ export function duplicateTitles(files: Duplicate[], links: Duplicate[]): string[
     group: all.filter((x) => placeOf(x.d) === place),
   })).filter((g) => g.group.length > 0);
   if (groups.length > 1) {
-    const parts = groups.map(({ place, group }) => `${group.length.toLocaleString()} ${place}`);
+    const parts = groups.map(
+      ({ place, group }) => `${group.length.toLocaleString("en-US")} ${place}`,
+    );
     return [`Already in Squurl: ${parts.join(", ")}`];
   }
   const only = groups[0];
@@ -79,7 +81,7 @@ export function failureMessage(failed: AddReport["failed"]): string {
       refused: "refused",
       collection: "holding a collection",
     }[r];
-    return `${n.toLocaleString()} ${label}`;
+    return `${n.toLocaleString("en-US")} ${label}`;
   });
   return `${lead} (${counts.join(", ")})`;
 }

@@ -180,7 +180,7 @@ export function matchByName<T>(
 }
 
 function fold(s: string): string {
-  return s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 function score(name: string, needle: string): number {

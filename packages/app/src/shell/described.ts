@@ -1,5 +1,6 @@
 // A description in words: who wrote it and when, and where a search's words stand in it. What an
 // agent wrote is text from outside, so it is cleaned before it is shown.
+import { dateLocale } from "@squurl/api/date-locale";
 import { matchRanges, queryWords } from "@squurl/api/text-search";
 import type { ItemDescription } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
@@ -50,7 +51,7 @@ function writtenOn(at: Date, now: Date): string {
   if (days === 1) return "yesterday";
   if (days <= DAYS_SAID) return `${days} days ago`;
   const sameYear = at.getFullYear() === now.getFullYear();
-  return at.toLocaleDateString(undefined, {
+  return at.toLocaleDateString(dateLocale(), {
     day: "numeric",
     month: "long",
     ...(sameYear ? {} : { year: "numeric" }),

@@ -35,5 +35,5 @@ export function elsewhere(at: Whereabouts, view: ViewId, of: number): string[] {
     [here === "hidden" ? 0 : at.hidden, "hidden"],
     [gone, "gone"],
   ];
-  return said.flatMap(([n, where]) => (n > 0 ? [`${n.toLocaleString()} ${where}`] : []));
+  return said.flatMap(([n, where]) => (n > 0 ? [`${n.toLocaleString("en-US")} ${where}`] : []));
 }

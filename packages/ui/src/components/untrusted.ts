@@ -62,5 +62,5 @@ export function cleanUntrustedText(text: string, max = UNTRUSTED_NAME_MAX): stri
 /** The letter for a letter tile: the first letter or digit of the name, upper-cased. */
 export function tileLetter(name: string, fallback = "?"): string {
   const m = cleanUntrustedText(name, 1000).match(/[\p{L}\p{N}]/u);
-  return m ? m[0].toLocaleUpperCase() : fallback;
+  return m ? m[0].toUpperCase() : fallback;
 }
