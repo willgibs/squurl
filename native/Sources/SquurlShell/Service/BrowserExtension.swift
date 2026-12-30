@@ -11,8 +11,6 @@ import Synchronization
 public final class BrowserExtension: Sendable {
     /// The one extension client's label (and kind).
     public static let label = "extension"
-    /// The Chrome Web Store ids. None yet; keep in step with `SquurlNativeHost`'s list.
-    public static let releaseIDs: [String] = []
     /// The unpacked development extension, pinned by its manifest's `key`.
     public static let developmentID = "kgeiakilgojlhohfecjofdodmhpgbmaf"
     /// Launch with `SQUURL_DEV_EXTENSION=1` to put the development extension on the list and turn
@@ -20,17 +18,15 @@ public final class BrowserExtension: Sendable {
     /// the list and leaves each browser as it is.
     public static let developmentEnvironment = "SQUURL_DEV_EXTENSION"
 
-    public static func origin(_ id: String) -> String { "chrome-extension://\(id)/" }
+    public static let developmentOrigin = ExtensionOrigins.origin(developmentID)
 
     let paths: ServicePaths
     private let allowed: Mutex<Set<String>>
 
     init(paths: ServicePaths) {
         self.paths = paths
-        allowed = Mutex(Self.releaseOrigins.union(Self.readList(paths.originsFile)))
+        allowed = Mutex(ExtensionOrigins.released.union(Self.readList(paths.originsFile)))
     }
-
-    static var releaseOrigins: Set<String> { Set(releaseIDs.map(origin)) }
 
     /// The origins the service accepts and every manifest lists: the release ids plus the list.
     public func origins() -> Set<String> { allowed.withLock { $0 } }
@@ -41,7 +37,7 @@ public final class BrowserExtension: Sendable {
     func launch(developmentExtension: Bool, service: AppService) async {
         let before = Self.readList(paths.originsFile)
         var listed = before
-        let dev = Self.origin(Self.developmentID)
+        let dev = Self.developmentOrigin
         if developmentExtension { listed.insert(dev) } else { listed.remove(dev) }
         if listed != before {
             do { try writeList(listed) } catch {
@@ -49,7 +45,7 @@ public final class BrowserExtension: Sendable {
                     "extension origins not written: \(LogLine.clean(error), privacy: .public)")
             }
         }
-        allowed.withLock { $0 = Self.releaseOrigins.union(Self.readList(paths.originsFile)) }
+        allowed.withLock { $0 = ExtensionOrigins.released.union(Self.readList(paths.originsFile)) }
         let browsers = service.service.browsers
         if let place = browsers.setup.place(), developmentExtension || browsers.anyOn {
             AppService.log.notice(
@@ -87,27 +83,13 @@ public final class BrowserExtension: Sendable {
 
     /// The list as the host reads it; empty when missing or not exactly the documented shape.
     package static func readList(_ file: URL) -> Set<String> {
-        guard let data = try? Data(contentsOf: file), data.count <= 4096,
-            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-            object.count == 2, let v = object["v"] as? NSNumber,
-            CFGetTypeID(v) != CFBooleanGetTypeID(), v == 1,
-            let origins = object["origins"] as? [String], origins.count <= 16,
-            origins.allSatisfy(isOrigin)
-        else { return [] }
-        return Set(origins)
-    }
-
-    static func isOrigin(_ text: String) -> Bool {
-        let prefix = "chrome-extension://"
-        guard text.hasPrefix(prefix), text.hasSuffix("/") else { return false }
-        let id = text.utf8.dropFirst(prefix.utf8.count).dropLast()
-        return id.count == 32 && id.allSatisfy { (0x61...0x70).contains($0) }
+        (try? Data(contentsOf: file)).map(ExtensionOrigins.listed) ?? []
     }
 }
 
 extension ServicePaths {
     /// `credentials/extension-origins.json`, beside the extension's token.
     package var originsFile: URL {
-        supportFolder.appending(path: "credentials/extension-origins.json")
+        supportFolder.appending(path: ExtensionOrigins.listFile.joined(separator: "/"))
     }
 }

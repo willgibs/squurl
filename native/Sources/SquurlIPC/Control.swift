@@ -19,7 +19,8 @@ public enum SocketProtocol {
     /// Kinds that may connect; `app` and `phone` are refused `kind_not_allowed`.
     public static let socketKinds: Set<API.ClientKind> = [.agent, .cli, .extension]
 
-    /// `^[a-z][a-z0-9-]{0,31}$`.
+    /// The contract's rule for a client's label, `^[a-z][a-z0-9-]{0,31}$`, checked byte by byte so
+    /// that nothing outside ASCII slips through. It names the client's credential file too.
     public static func isValidLabel(_ label: String) -> Bool {
         let bytes = Array(label.utf8)
         guard (1...32).contains(bytes.count), (0x61...0x7A).contains(bytes[0]) else { return false }

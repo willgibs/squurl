@@ -305,7 +305,7 @@ extension ClientService {
             scopes: record.scopes, state: record.state, setup: record.setup,
             createdAt: record.createdAt, lastSeenAt: record.lastSeenAt,
             sessions: sessionCount(record, in: s), paused: record.paused == true,
-            // Another active client's name reads the same (contract 0.16.0).
+            // Another active client's name reads the same.
             nameShared: s.registry.flatMap {
                 Self.nameInUse(record.name, in: $0, except: record.id) ? true : nil
             },
@@ -354,7 +354,7 @@ extension ClientService {
         }
         // The label names a file, so it is checked here as well as by the generated pattern
         // (which, before 0.3.1, let "cursor\n" through: ICU's `$` matched before a final newline).
-        guard Names.isLabel(p.label) else {
+        guard SocketProtocol.isValidLabel(p.label) else {
             throw ServiceError(
                 .invalid, "clients.create: invalid request",
                 issues: [API.ValidationIssue(path: "$.params.label", message: "invalid label")])

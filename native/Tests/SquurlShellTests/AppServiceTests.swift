@@ -116,7 +116,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let paths = ServicePaths.temporary(in: root)
         let browser = BrowserExtension(paths: paths)
-        let dev = BrowserExtension.origin(BrowserExtension.developmentID)
+        let dev = BrowserExtension.developmentOrigin
         try browser.writeList([dev])
         #expect(BrowserExtension.readList(paths.originsFile) == [dev])
         let mode =

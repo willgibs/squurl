@@ -149,7 +149,9 @@ struct Registry: Codable, Hashable, Sendable {
         var hashes = Set<String>()
         for c in clients {
             guard ids.insert(c.id).inserted else { throw .corrupt("duplicate id \(c.id)") }
-            guard Names.isLabel(c.label) else { throw .corrupt("bad label in \(c.id)") }
+            guard SocketProtocol.isValidLabel(c.label) else {
+                throw .corrupt("bad label in \(c.id)")
+            }
             // The app is never a registered client; this app cannot have written one.
             guard c.kind != .app else { throw .corrupt("an app record in \(c.id)") }
             guard (1...120).contains(c.name.unicodeScalars.count) else {
@@ -163,7 +165,9 @@ struct Registry: Codable, Hashable, Sendable {
                 guard hashes.insert(hash).inserted else { throw .corrupt("shared hash") }
             }
         }
-        guard declined.allSatisfy(Names.isLabel) else { throw .corrupt("bad declined label") }
+        guard declined.allSatisfy(SocketProtocol.isValidLabel) else {
+            throw .corrupt("bad declined label")
+        }
     }
 
     /// Narrows what was read to what the app could have granted: scopes outside the kind's
@@ -227,14 +231,14 @@ struct RegistryFiles {
     /// case, a Unicode case fold such as `ſ` for `s`) is removed first: renaming over it would
     /// keep the old spelling, which the launch cleanup would not recognise.
     func writeToken(_ token: ClientToken, label: String) throws {
-        precondition(Names.isLabel(label))
+        precondition(SocketProtocol.isValidLabel(label))
         let creds = try credentials()
         try creds.remove("\(label).token")
         try creds.write(token.fileContents, to: "\(label).token")
     }
 
     func removeToken(label: String) throws {
-        precondition(Names.isLabel(label))
+        precondition(SocketProtocol.isValidLabel(label))
         try credentials().remove("\(label).token")
     }
 

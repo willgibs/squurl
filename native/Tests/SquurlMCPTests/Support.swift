@@ -219,7 +219,7 @@ final class TempDir: Sendable {
 
 /// The app-level service's part, played in process: one core session of kind `agent`, the
 /// client's batch (minted at its first write, rotated after ten minutes without one, on an
-/// injectable clock) and the pause switch. What the socket lane builds for real.
+/// injectable clock) and the pause switch.
 final class CoreLinkAdapter: CoreLink {
     let core: Core
     let session: Session

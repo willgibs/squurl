@@ -50,14 +50,13 @@ Development and end-to-end builds (`wxt`, `wxt build --mode e2e`) set the manife
 
 ### When the store has given the id
 
-The store gives the id at the first upload of a draft (its dashboard shows it as the Item ID). Nothing in the repo holds it yet. Writing it changes these places together, and `src/store-id.test.ts` fails until (1), (2) and (4) agree:
+The store gives the id at the first upload of a draft (its dashboard shows it as the Item ID). Nothing in the repo holds it yet. Writing it changes these places together, and `src/store-id.test.ts` fails until (1) and (3) agree:
 
-1. `native/Sources/SquurlShell/Service/BrowserExtension.swift`: `public static let releaseIDs: [String] = []`.
-2. `native/Sources/SquurlNativeHost/HostConfig.swift`: `static let releaseIDs: [String] = []`.
-3. The native host's manifest in each browser: the app writes it from `BrowserExtension.origins()`, so it follows (1) by itself, with no edit of its own.
-4. `apps/site/src/site.config.ts`: `export const CHROME_STORE_URL: string | null = process.env.SQUURL_CHROME_STORE_URL || null;` (the store's address ends in the id); `apps/site/tests/site.spec.ts` expects it null today, and the Chrome and download pages follow it.
-5. `docs/protocols/native-host.md`: "(the Web Store ids; none yet)".
-6. The app's Browser page, `packages/ui/src/components/BrowserPage.tsx`: "How to install" is not built (its comment: `NOT BUILT: "How to install" (there is no page to send a person to yet).`); it comes with the store's address.
+1. `native/Sources/SquurlIPC/ExtensionOrigins.swift`: `public static let releaseIDs: [String] = []`, which the app and the native host both read.
+2. The native host's manifest in each browser: the app writes it from `BrowserExtension.origins()`, so it follows (1) by itself, with no edit of its own.
+3. `apps/site/src/site.config.ts`: `export const CHROME_STORE_URL: string | null = process.env.SQUURL_CHROME_STORE_URL || null;` (the store's address ends in the id); `apps/site/tests/site.spec.ts` expects it null today, and the Chrome and download pages follow it.
+4. `docs/protocols/native-host.md`: "(the Web Store ids; none yet)".
+5. The app's Browser page, `packages/ui/src/components/BrowserPage.tsx`: "How to install" is not built (its comment: `NOT BUILT: "How to install" (there is no page to send a person to yet).`); it comes with the store's address.
 
 The development id `kgeiakilgojlhohfecjofdodmhpgbmaf` is not a release id and stays.
 

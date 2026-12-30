@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 import Synchronization
 import Testing
@@ -290,10 +291,10 @@ import Testing
         #expect(MCPServer.slug("123 Tool") == "tool")
         #expect(MCPServer.slug("日本語") == nil)
         #expect(MCPServer.slug(String(repeating: "a", count: 80))?.count == 32)
-        #expect(MCPServer.isValidLabel("cursor"))
-        #expect(!MCPServer.isValidLabel("Cursor"))
-        #expect(!MCPServer.isValidLabel("../etc"))
-        #expect(!MCPServer.isValidLabel(""))
+        #expect(SocketProtocol.isValidLabel("cursor"))
+        #expect(!SocketProtocol.isValidLabel("Cursor"))
+        #expect(!SocketProtocol.isValidLabel("../etc"))
+        #expect(!SocketProtocol.isValidLabel(""))
     }
 
     @Test func badLabelExitsWithUsage() async {

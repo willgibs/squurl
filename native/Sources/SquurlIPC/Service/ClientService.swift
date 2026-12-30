@@ -302,7 +302,7 @@ public final class ClientService: Sendable {
         let hash = hello.token.flatMap(ClientToken.init)?.sha256Hex
         return
             (try? locked { s, _ -> ClientAuthentication in
-                guard let registry = s.registry, Names.isLabel(hello.label) else {
+                guard let registry = s.registry, SocketProtocol.isValidLabel(hello.label) else {
                     return .unpaired(canRequest: false)
                 }
                 if let hash, let record = registry.record(forTokenHash: hash) {
@@ -412,7 +412,8 @@ public final class ClientService: Sendable {
         guard let kind = API.ClientKind(rawValue: claim.kind), Grants.mayRequestPairing(kind) else {
             return .failure(Refusal(.kindNotAllowed, Messages.pairKindNotAllowed))
         }
-        guard claim.kind == hello.kind, claim.label == hello.label, Names.isLabel(claim.label)
+        guard claim.kind == hello.kind, claim.label == hello.label,
+            SocketProtocol.isValidLabel(claim.label)
         else {
             return .failure(Refusal(.clientMismatch, Messages.clientMismatch))
         }

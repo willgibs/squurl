@@ -53,7 +53,7 @@ import SquurlSpool
         let listed = BrowserExtension.readList(app.paths.originsFile)
         check(
             "development origin listed",
-            listed == [BrowserExtension.origin(BrowserExtension.developmentID)]
+            listed == [BrowserExtension.developmentOrigin]
                 && app.browser.origins() == listed, listed.sorted().joined(separator: ", "))
         let manifestURL = app.paths.browserRoot.appending(
             path: "Google/Chrome/NativeMessagingHosts/\(BrowserSwitch.manifestName)")
@@ -383,7 +383,7 @@ import SquurlSpool
             } catch { return .failure(error) }
         }
         var checks: [Check] = []
-        switch await connect(BrowserExtension.origin(BrowserExtension.developmentID)) {
+        switch await connect(BrowserExtension.developmentOrigin) {
         case .success(let client):
             defer { client.close() }
             let added = await call(
@@ -401,7 +401,7 @@ import SquurlSpool
         case .failure(let error):
             checks.append(("extension relays an add", false, "\(error)"))
         }
-        let stranger = BrowserExtension.origin(String(repeating: "a", count: 32))
+        let stranger = ExtensionOrigins.origin(String(repeating: "a", count: 32))
         switch await connect(stranger) {
         case .success(let client):
             client.close()

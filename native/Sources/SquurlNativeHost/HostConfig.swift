@@ -47,53 +47,13 @@ func parentProgram(of pid: pid_t = getppid()) -> String? {
     return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
 }
 
-/// The extension origins the host serves (native-host.md, "Allowed origins"): the release ids
-/// compiled in, plus the ones the app lists in `credentials/extension-origins.json`, which it
-/// writes when the person turns on a development extension. Any other caller is refused before a
-/// single message is read.
-enum ExtensionOrigins {
-    /// The Chrome Web Store ids. None yet: the store listing does not exist.
-    static let releaseIDs: [String] = []
-    static let listFile = ["credentials", "extension-origins.json"]
-    static let maxListBytes = 4096
-
+extension ExtensionOrigins {
+    /// The origins the host serves. Any other caller is refused before a single message is read.
     static func allowed(supportFolder: String) -> Set<String> {
-        Set(releaseIDs.map { "chrome-extension://\($0)/" })
-            .union(listed(supportFolder: supportFolder))
+        let bytes = SupportFile.read(
+            supportFolder: supportFolder, listFile, maxBytes: maxListBytes)
+        return released.union(bytes.map(listed) ?? [])
     }
-
-    /// The app's list; empty when the file is missing, unreadable, too large or malformed in any
-    /// way, so a bad file only ever leaves the release ids.
-    static func listed(supportFolder: String) -> Set<String> {
-        guard
-            let bytes = SupportFile.read(
-                supportFolder: supportFolder, listFile, maxBytes: maxListBytes),
-            bytes.first == 0x7B,  // `{`: no byte-order mark, no other encoding
-            JSONGuard.check(bytes, maxBytes: maxListBytes, maxDepth: 2) == nil,
-            let object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
-            object.count == 2, (object["v"] as? NSNumber).map({ $0 == 1 && !isBool($0) }) == true,
-            let origins = object["origins"] as? [Any], origins.count <= 16
-        else { return [] }
-        var out = Set<String>()
-        for origin in origins {
-            guard let origin = origin as? String, isOrigin(origin) else { return [] }
-            out.insert(origin)
-        }
-        return out
-    }
-
-    /// `chrome-extension://` and an extension id (32 letters a to p), then `/`, exactly.
-    static func isOrigin(_ text: String) -> Bool {
-        let prefix = "chrome-extension://"
-        let bytes = Array(text.utf8)
-        guard bytes.count == prefix.utf8.count + 33, text.hasPrefix(prefix), bytes.last == 0x2F
-        else { return false }
-        return bytes[prefix.utf8.count..<(bytes.count - 1)].allSatisfy {
-            (0x61...0x70).contains($0)
-        }
-    }
-
-    private static func isBool(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }
 }
 
 /// A small file below the app's support folder, read by the same rule as every client's token

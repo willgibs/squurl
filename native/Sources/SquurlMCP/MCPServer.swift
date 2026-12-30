@@ -510,16 +510,6 @@ public final class MCPServer: Sendable {
 
     // MARK: Labels
 
-    /// `^[a-z][a-z0-9-]{0,31}$`, the credential file's name.
-    public static func isValidLabel(_ label: String) -> Bool {
-        guard let first = label.unicodeScalars.first, ("a"..."z").contains(first),
-            label.unicodeScalars.count <= 32
-        else { return false }
-        return label.unicodeScalars.allSatisfy {
-            ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-"
-        }
-    }
-
     /// A label from a client name: `"Claude Code"` is `claude-code`. Nil when nothing usable
     /// is left.
     static func slug(_ name: String) -> String? {
@@ -534,6 +524,6 @@ public final class MCPServer: Sendable {
         while let first = out.first, !("a"..."z").contains(first) { out.removeFirst() }
         out = String(out.prefix(32))
         while out.hasSuffix("-") { out.removeLast() }
-        return isValidLabel(out) ? out : nil
+        return SocketProtocol.isValidLabel(out) ? out : nil
     }
 }

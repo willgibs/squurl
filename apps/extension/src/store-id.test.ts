@@ -1,5 +1,5 @@
 // The places the Chrome Web Store's id will go (apps/extension/README.md, "When the store has given
-// the id"). None holds one today; once any does, all three must hold the same, well formed.
+// the id"). None holds one today; once any does, both must hold the same, well formed.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
@@ -24,15 +24,11 @@ function idFromAddress(url: string): string {
   );
 }
 
-/** The ids each place holds: Swift's `releaseIDs` lists, and the end of the store's address. */
+/** The ids each place holds: Swift's `releaseIDs`, and the end of the store's address. */
 function places(): Record<string, string[]> {
   return {
-    "BrowserExtension.swift": literals(
-      read("../../../native/Sources/SquurlShell/Service/BrowserExtension.swift"),
-      "static let releaseIDs",
-    ),
-    "HostConfig.swift": literals(
-      read("../../../native/Sources/SquurlNativeHost/HostConfig.swift"),
+    "ExtensionOrigins.swift": literals(
+      read("../../../native/Sources/SquurlIPC/ExtensionOrigins.swift"),
       "static let releaseIDs",
     ),
     "site.config.ts": literals(
@@ -42,7 +38,7 @@ function places(): Record<string, string[]> {
   };
 }
 
-/** Problems with the ids the three places hold; none when no place holds one. */
+/** Problems with the ids the two places hold; none when no place holds one. */
 export function storeIdProblems(held: Record<string, string[]>): string[] {
   const problems: string[] = [];
   for (const [place, ids] of Object.entries(held)) {
@@ -55,34 +51,33 @@ export function storeIdProblems(held: Record<string, string[]>): string[] {
   const lists = Object.values(held).map((ids) => (ids.length === 0 ? "none" : ids.join(" and ")));
   if (lists.some((l) => l !== "none") && new Set(lists).size > 1) {
     problems.push(
-      `The store's id must be the same in BrowserExtension.swift, HostConfig.swift and site.config.ts; they hold ${lists.join(", ")}.`,
+      `The store's id must be the same in ExtensionOrigins.swift and site.config.ts; they hold ${lists.join(", ")}.`,
     );
   }
   return problems;
 }
 
 describe("the store's id", () => {
-  test("the app, the native host and the site agree", () => {
+  test("the app and the site agree", () => {
     expect(storeIdProblems(places())).toEqual([]);
   });
 
-  test("three agreeing ids pass, two that disagree or one malformed fail", () => {
+  test("two agreeing ids pass, two that disagree or one malformed fail", () => {
     const a = "abcdefghijklmnopabcdefghijklmnop";
     const b = "ponmlkjihgfedcbaponmlkjihgfedcba";
-    const held = (x: string[], y: string[], z: string[]) => ({
-      "BrowserExtension.swift": x,
-      "HostConfig.swift": y,
-      "site.config.ts": z,
+    const held = (app: string[], site: string[]) => ({
+      "ExtensionOrigins.swift": app,
+      "site.config.ts": site,
     });
-    expect(storeIdProblems(held([], [], []))).toEqual([]);
-    expect(storeIdProblems(held([a], [a], [a]))).toEqual([]);
-    expect(storeIdProblems(held([a], [b], [a]))).toEqual([
-      `The store's id must be the same in BrowserExtension.swift, HostConfig.swift and site.config.ts; they hold ${a}, ${b}, ${a}.`,
+    expect(storeIdProblems(held([], []))).toEqual([]);
+    expect(storeIdProblems(held([a], [a]))).toEqual([]);
+    expect(storeIdProblems(held([a], [b]))).toEqual([
+      `The store's id must be the same in ExtensionOrigins.swift and site.config.ts; they hold ${a}, ${b}.`,
     ]);
-    expect(storeIdProblems(held([a], [], []))).toEqual([
-      `The store's id must be the same in BrowserExtension.swift, HostConfig.swift and site.config.ts; they hold ${a}, none, none.`,
+    expect(storeIdProblems(held([a], []))).toEqual([
+      `The store's id must be the same in ExtensionOrigins.swift and site.config.ts; they hold ${a}, none.`,
     ]);
-    expect(storeIdProblems(held(["ABC"], ["ABC"], ["ABC"]))).toHaveLength(3);
+    expect(storeIdProblems(held(["ABC"], ["ABC"]))).toHaveLength(2);
   });
 
   test("the store's address ends in the id", () => {
