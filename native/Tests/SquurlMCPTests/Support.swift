@@ -49,14 +49,17 @@ final class Harness: Sendable {
     @discardableResult
     func send(_ line: String) async -> [JSON] {
         server.receive(Data(line.utf8))
-        if !(await idle(within: .seconds(20))) {
-            Issue.record("the server did not answer within 20 s: \(line.prefix(120))")
+        if !(await idle(within: Self.patience)) {
+            Issue.record("the server did not answer within \(Self.patience): \(line.prefix(120))")
         }
         return take().map { JSON.parse($0) ?? ["unparsable": .string($0)] }
     }
 
+    /// Only a hang takes this long: drawing eight pictures once took 45 s on a very busy Mac.
+    static let patience: Duration = .seconds(180)
+
     /// Waits for every request in flight to finish, at most `deadline`, so a hang fails the test
-    /// in seconds instead of blocking the run. False when requests are still running.
+    /// instead of blocking the run. False when requests are still running.
     func idle(within deadline: Duration) async -> Bool {
         let clock = ContinuousClock()
         let end = clock.now.advanced(by: deadline)
