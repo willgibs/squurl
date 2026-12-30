@@ -533,9 +533,9 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         return cardFace(words, propsRef.current.imageOf(rec), ctl.imageFailed.get(id), true).words;
       },
       morphHost: () => ({
-        sourceRect: (id) => {
+        sourceRect: (id, atRest) => {
           const i = ctl.rows.indexOf(id);
-          const card = ctl.viewportRect(i);
+          const card = ctl.viewportRect(i, atRest);
           const row = ctl.rows.rows[i];
           const foot = row ? footOf(ctl.plain, row) : 0;
           if (!card || !row) return card;

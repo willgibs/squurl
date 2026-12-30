@@ -17,7 +17,7 @@ import type {
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
-import { ItemQuery, type ViewQuery } from "./query.ts";
+import { ItemQuery, rowOf, type ViewQuery } from "./query.ts";
 
 /** The first ask, each step of "Show 50 More", and the most the core answers. */
 export const LIKE_FIRST = SIMILAR_LIMIT_DEFAULT;
@@ -94,11 +94,15 @@ export function sortRows(
   return [...rows].sort((a, b) => key(b) - key(a));
 }
 
-/** One "More Like This" list, shaped as the grid's live query. */
+/**
+ * One "More Like This" list, shaped as the grid's live query. The picture asked about is its first,
+ * whatever the order and the other conditions: it is what the rest is compared with. Where nothing is
+ * like it there is no list.
+ */
 export class SimilarQuery extends ItemQuery {
   /** The core's last answer: `ready`, `pending` or `none`; null until it has answered. */
   state: SimilarState | null = null;
-  /** How many rows the last answer held. */
+  /** How many pictures the last answer held, without the one asked about. */
   got = 0;
   /** The item that holds the very file that was asked about, where that is not saved itself. */
   same: ItemID | null = null;
@@ -123,15 +127,17 @@ export class SimilarQuery extends ItemQuery {
   }
 
   protected override async fetchPage(): Promise<ItemsQueryResult> {
-    const res = await this.ask();
-    const rows = this.like.sort ? await this.sorted(res.rows, this.like.sort) : res.rows;
+    const [res, own] = await Promise.all([this.ask(), this.own()]);
+    const near = this.like.sort ? await this.sorted(res.rows, this.like.sort) : res.rows;
+    const rows = own && near.length > 0 ? [own.row, ...near] : near;
     this.state = res.state;
-    this.got = rows.length;
+    this.got = near.length;
     this.same = "same" in res ? (res.same ?? null) : null;
     this.distance = res.distances[0] ?? null;
     for (const l of this.stateListeners) l();
     // Beside the rows by position, and these may stand in another order now.
     const ids = new Set(res.pages?.map((i) => res.rows[i]?.[0]));
+    if (own?.isPage) ids.add(own.row[0]);
     const pages = rows.flatMap((row, i) => (ids.has(row[0]) ? [i] : []));
     return { rows, total: rows.length, cursor: null, ...(pages.length > 0 && { pages }) };
   }
@@ -142,6 +148,17 @@ export class SimilarQuery extends ItemQuery {
     if (id !== null) return this.client.call("items.similar", { id, limit, filter });
     const picture = { kind: "look" as const, look: look ?? "" };
     return this.client.call("items.likePicture", { picture, limit, filter });
+  }
+
+  /** The row of the picture asked about; none where that is not saved, or not to be seen here. */
+  private async own(): Promise<{ row: LayoutRow; isPage: boolean } | null> {
+    const { id } = this.like;
+    if (id === null) return null;
+    const { items } = await this.client.call("items.get", { ids: [id] });
+    const [item] = items;
+    if (!item || item.trashedAt || item.hiddenAt || item.outOfSight) return null;
+    const [own, w, h, color, , isPage = false] = rowOf(item);
+    return { row: [own, w, h, color], isPage };
   }
 
   private async sorted(rows: readonly LayoutRow[], sort: ItemSort): Promise<LayoutRow[]> {

@@ -89,15 +89,6 @@
   filter: none;
 }
 
-/* Cards that came with a change of the grid (travel.ts): whole pictures travel and rise, and none
- * sharpens out of a blur in the middle of it. */
-.sq-grid[data-turned] .sq-grid-card > img:not([data-loaded]) {
-  filter: none;
-}
-.sq-grid[data-turned] .sq-grid-card > img {
-  transition: opacity 120ms ease-out;
-}
-
 /* One whose row is gone is seen only on its way out. */
 .sq-grid-card[data-leaves] {
   opacity: 0;
@@ -272,6 +263,15 @@
   will-change: transform;
   /* Drawn well after quick steps too (controls.css, at the picture mark, says why). */
   image-rendering: optimizeQuality;
+}
+
+/* Cards that came with a change of the grid (travel.ts): whole pictures travel and rise, and none
+ * sharpens out of a blur in the middle of it. */
+.sq-grid[data-turned] .sq-grid-card > img:not([data-loaded]) {
+  filter: none;
+}
+.sq-grid[data-turned] .sq-grid-card > img {
+  transition: opacity 120ms ease-out;
 }
 
 /* The reducedMotion prop, when the host overrides the media query. */

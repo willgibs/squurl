@@ -15,7 +15,8 @@ import { backFromLayer, TabRound } from "./TabRound.tsx";
 export interface FocusMorphHandle<Id> {
   /** `still` opens without the flight: a save that stands as a page has no picture to fly. */
   open(id: Id, src: string, fallback?: string, still?: boolean): void;
-  close(): void;
+  /** `until`: the grid is to show other rows, and the picture waits for its place among them. */
+  close(until?: Promise<void>): void;
   go(id: Id, src: string, fallback?: string, still?: boolean): void;
   /** The open save stands as a page from now on (its picture failed after it opened). */
   standStill(): void;
@@ -68,7 +69,7 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
   // reads is remounted (the samples opened or left, its plain or lined form) and an old grid's
   // controller knows none of the new cards, so the flight would never start.
   const fresh: MorphHost<Id> = {
-    sourceRect: (id) => propsRef.current.host()?.sourceRect(id) ?? null,
+    sourceRect: (id, atRest) => propsRef.current.host()?.sourceRect(id, atRest) ?? null,
     naturalSize: (id) => propsRef.current.host()?.naturalSize(id) ?? null,
     reveal: (id) => propsRef.current.host()?.reveal(id),
     pin: (id) => propsRef.current.host()?.pin(id) ?? (() => {}),
@@ -105,7 +106,7 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
     props.ref,
     (): FocusMorphHandle<Id> => ({
       open: (id, src, fallback, still) => get()?.open(id, src, fallback, still),
-      close: () => get()?.close(),
+      close: (until) => get()?.close(until),
       focus: () => root.current?.focus({ preventScroll: true }),
       go: (id, src, fallback, still) => get()?.go(id, src, fallback, still),
       standStill: () => morph.current?.standStill(),

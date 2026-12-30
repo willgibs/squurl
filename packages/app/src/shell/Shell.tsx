@@ -242,6 +242,8 @@ declare global {
 const NO_COLLECTIONS: readonly Collection[] = [];
 const NO_SEARCHES: readonly KeptSearch[] = [];
 const NO_COMMANDS: readonly PaletteCommand[] = [];
+/** The open picture waits so long at most for its place among those like it, ms. */
+const LIKE_WAIT_MS = 700;
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
@@ -615,7 +617,7 @@ export function Shell({
   const [lookedAt, setLookedAt] = usePreference(PREFERENCES.boardsLookedAt);
   const [boardOrder, setBoardOrder] = usePreference(PREFERENCES.boardOrder);
   const showBoards = useCallback(() => go({ mode: "boards" }), [go]);
-  const { shown, close } = stage;
+  const { shown, close, closeInto } = stage;
   const lookingBack = rediscover.on;
   // From the Inspector: a board with this item on it chosen and in view.
   const lookFor = useRef<{ board: BoardID; item: ItemID } | null>(null);
@@ -697,10 +699,13 @@ export function Shell({
   }, [shown, close, go]);
   const moreLike = useCallback(
     (id: ItemID) => {
-      toLibrary();
+      // The picture that is open goes on to its place among them: it is the first.
+      const ctl = openBoard.current || shown() !== id ? null : grid.current?.controller;
+      if (ctl) closeInto(ctl.nextRows(LIKE_WAIT_MS));
+      else toLibrary();
       showLike(id);
     },
-    [toLibrary, showLike],
+    [toLibrary, shown, closeInto, showLike],
   );
   const itemsOfColor = useCallback(
     (color: RGB24) => {

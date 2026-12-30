@@ -26,6 +26,7 @@ import {
 import { fullName } from "../collections/names.ts";
 import type { MenuAnchor } from "../collections/Shelf.tsx";
 import type { Shelves } from "../collections/shelves.ts";
+import { stillMotion } from "../collections/stillMotion.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { usePart } from "../lazy.ts";
 import type { VisitsBoard } from "../links/board.ts";
@@ -327,6 +328,16 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   // for a name or a line over them, and travel to where they are in the view gone to.
   const over = headed ? "headed" : line ? "lined" : "plain";
   const gridKey = String(p.generation);
+  // It is read once the cards that stood in its place have gone.
+  const stood = useRef(over);
+  useLayoutEffect(() => {
+    const comes = stood.current === "plain" && over !== "plain";
+    stood.current = over;
+    if (!comes || stillMotion()) return;
+    area.current
+      ?.querySelector(".sq-shell-head, .sq-shell-view-line")
+      ?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 180);
+  }, [over, area]);
   // What it asks for is deleted, a tag or a picture: nothing is found, or the core refuses to look.
   const gone = kept ? search.chips.find((c) => isGone(c, p.kept.gone)) : undefined;
   // The Inbox says that new items do not come to it.

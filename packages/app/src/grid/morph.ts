@@ -17,8 +17,11 @@ import type { PictureRect, Rect } from "./layout.ts";
 
 /** What the morph needs from a grid (or any other source of rectangles). */
 export interface MorphHost<Id> {
-  /** Viewport rectangle of the picture on the item's card, from the model. */
-  sourceRect(id: Id): PictureRect | null;
+  /**
+   * Viewport rectangle of the picture on the item's card, from the model: as it is seen now, or with
+   * `atRest` where its card belongs, for one that is on its way there.
+   */
+  sourceRect(id: Id, atRest?: boolean): PictureRect | null;
   /** Natural size of the item, for fitting the focused view. */
   naturalSize(id: Id): { w: number; h: number } | null;
   /** Scrolls the item into view synchronously. */
@@ -324,7 +327,11 @@ export class FocusMorph<Id> {
     this.settle(this.fly(from, this.base), true);
   }
 
-  close(): void {
+  /**
+   * `until`: the grid is to show other rows. What is round the picture goes at once, and the picture
+   * stays where it is until they are there; then it goes on to its place among them.
+   */
+  close(until?: Promise<void>): void {
     const id = this.id;
     if (id === null || !this.open_) return;
     this.open_ = false;
@@ -336,11 +343,29 @@ export class FocusMorph<Id> {
       this.settle(this.fadeImage(0), false, () => this.finishClose());
       return;
     }
+    this.fadeBackdrop(0, 200);
+    if (!until) {
+      this.land(id);
+      return;
+    }
+    const from = this.currentRect();
+    this.flight?.anim.cancel();
+    this.flight = null;
+    this.view = from;
+    this.el.image.style.transform = transformFor(from, this.base);
+    this.host.setHidden(id);
+    void until.then(() => {
+      // Unless it was opened again meanwhile.
+      if (this.id === id && !this.open_ && !this.flight) this.land(id);
+    });
+  }
+
+  /** From where it is to its card. */
+  private land(id: Id): void {
     const from = this.currentRect();
     // The card may have scrolled away while focused: bring it back first.
     this.host.reveal(id);
-    const to = this.host.sourceRect(id);
-    this.fadeBackdrop(0, 200);
+    const to = this.host.sourceRect(id, true);
     if (!to) {
       this.settle(this.fadeImage(0), false, () => this.finishClose());
       return;
