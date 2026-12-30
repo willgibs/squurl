@@ -30,6 +30,8 @@ out="$main/docs/private/pictures/$(date +%Y-%m-%d-%H%M)"
 [ -e "$out" ] && out="$out-$$"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
+# The run must leave the real folders as it found them.
+source "$(dirname "$0")/real-folders.sh"
 # Short, so the socket path fits sun_path.
 sandbox="$(mktemp -d "${TMPDIR:-/tmp}/sqp.XXXXXX")"
 pid=""
@@ -268,6 +270,7 @@ for need in MISSING.txt sheet-01.png; do
 done
 rm -f "$out/seed.json" "$out/ids.json"
 echo "pictures: $out"
+real_folders_same pictures || status=1
 # Last, for whoever reads only the end: an error in a picture that is not meant to show one, a page that
 # was refused something, and what was asked for and has no picture (MISSING.txt says why).
 if grep "^pictures: WRONG " "$sandbox.log"; then
