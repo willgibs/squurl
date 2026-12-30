@@ -1,0 +1,72 @@
+/* The ways in at the foot of a library that holds next to nothing (FirstDays). */
+.sq-first-days {
+  position: absolute;
+  left: 4px;
+  right: var(--sq-grid-gutter);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(216px, 268px));
+  gap: 4px 12px;
+  padding: 0 36px 16px 0;
+  color: var(--sq-text-primary);
+  animation: sq-first-days-in 240ms both;
+  transition:
+    opacity var(--sq-dur-bar-out) var(--sq-ease-standard),
+    visibility var(--sq-dur-bar-out);
+}
+@keyframes sq-first-days-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The selection bar stands where these do: they step aside for it, and keep their room, so that no
+   card moves as one is selected. Also for as long as a frame is drawn over the cards, which selects
+   some and none by turns. */
+.sq-shell:has(.sq-shell-selection[data-open], .sq-grid-lasso) .sq-first-days:not(:focus-within) {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-first-days {
+    animation: none;
+    transition: none;
+  }
+}
+.sq-first-days-way {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: start;
+}
+button.sq-first-days-way:hover {
+  background: var(--sq-fill-control);
+}
+.sq-first-days-way > svg {
+  flex: none;
+}
+.sq-first-days-way svg {
+  color: var(--sq-text-secondary);
+}
+.sq-first-days-way > span,
+.sq-first-days-text {
+  display: block;
+}
+.sq-first-days-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font: var(--sq-type-ui);
+  font-weight: 500;
+}
+.sq-first-days-text {
+  margin-top: 3px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+.sq-first-days-close {
+  position: absolute;
+  top: 6px;
+  right: 0;
+}

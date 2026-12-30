@@ -1,0 +1,487 @@
+/* A search is words plus conditions, each a chip inside the capsule. */
+.sq-shell-search {
+  position: relative;
+  width: 100%;
+}
+.sq-shell-search > .sq-search {
+  width: 100%;
+}
+/* The capsule widens into the free space before the actions capsule when its chips need
+   it or its list is open, and its words stay where they were pressed; while the agent capsule shows, it narrows
+   instead (above). */
+.sq-shell-toolbar-wrap
+  .sq-toolbar:has(.sq-shell-search-wide):not(:has(.sq-agent-capsule:not([data-folded]))) {
+  grid-template-columns:
+    minmax(max-content, calc((100% - 2 * var(--sq-space-3) - var(--sq-search-width)) / 2))
+    minmax(200px, 1fr) max-content;
+}
+/* Under the first fold point (the toolbar's own width, ShellToolbar.tsx) the
+   search is a 40 px glass button 12 px before the actions capsule; opened, it lies across the
+   toolbar from its left edge to the actions capsule, over the places. */
+/* Without a search (Collections) its column keeps no least width, so "New collection" fits. */
+.sq-shell-toolbar-wrap .sq-toolbar.sq-shell-toolbar.sq-shell-toolbar-folded,
+.sq-shell-toolbar-wrap .sq-toolbar.sq-shell-toolbar.sq-shell-toolbar-bare {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+}
+.sq-shell-toolbar-folded > :first-child {
+  grid-area: 1 / 1;
+}
+.sq-shell-toolbar-folded > :nth-child(2) {
+  display: flex;
+  grid-area: 1 / 2;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.sq-shell-toolbar-folded > :last-child {
+  grid-area: 1 / 3;
+}
+.sq-shell-toolbar-folded > :nth-child(2):has(.sq-shell-search[data-open]) {
+  grid-column: 1 / 3;
+  z-index: 1;
+}
+/* Covered by the opened search: not seen through it, and not in the tab order. */
+.sq-shell-toolbar-folded:has(.sq-shell-search[data-open]) > :first-child {
+  visibility: hidden;
+}
+.sq-shell-search-folded:not([data-open]) {
+  width: auto;
+}
+.sq-shell-search-folded:not([data-open]) > .sq-search {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.sq-shell-search-folded[data-open] > .sq-search {
+  background: var(--sq-glass-overlay-tint);
+  -webkit-backdrop-filter: var(--sq-blur-overlay);
+  backdrop-filter: var(--sq-blur-overlay);
+  box-shadow: var(--sq-focus-ring), var(--sq-overlay-shadow);
+}
+.sq-shell-search-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  padding: 0 12px;
+  color: var(--sq-text-on-glass);
+}
+.sq-shell-search-button:not([data-pressed]) {
+  padding: 0;
+}
+.sq-shell-search-button:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-shadow);
+}
+/* Holding something: the pressed segment's fill, and a neutral count. */
+.sq-shell-search-button[data-pressed] {
+  background: var(--sq-fill-segment-on);
+  box-shadow: var(--sq-segment-on-shadow);
+  color: var(--sq-text-primary);
+}
+.sq-shell-search-button[data-pressed]:focus-visible {
+  box-shadow: var(--sq-focus-ring), var(--sq-segment-on-shadow);
+}
+.sq-shell-search-count {
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+/* Under the second fold point Add is its icon alone: an ink circle the button's height. */
+/* The card's menu with every row it can have is whole in the smallest window (500 high). */
+@media (max-height: 520px) {
+  .sq-item-menu .sq-menu-separator {
+    margin-block: 4px;
+  }
+}
+.sq-button.sq-shell-add-icon {
+  width: var(--sq-control-md);
+  padding: 0;
+}
+.sq-shell-search-chip {
+  flex: none;
+  min-width: 0;
+  max-width: 170px;
+}
+.sq-shell-search-chip > .sq-icon {
+  flex: none;
+}
+/* The "Like" chip's picture: 18 px, shown whole on its own color; the img class
+   also serves the Inspector's Similar pictures. */
+.sq-shell-search-chip:has(> .sq-shell-search-chip-thumb),
+.sq-shell-search-chip:has(> .sq-picture-mark) {
+  padding-left: 4px;
+}
+/* The Color chip's swatch, 14 px with round corners. */
+.sq-shell-search-chip-swatch {
+  flex: none;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-shell-search-chip-thumb {
+  flex: none;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-shell-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sq-search > .sq-shell-kind-chip {
+  flex: none;
+}
+/* Chips that do not fit wait out of sight, still measured, behind "+N". */
+.sq-shell-search-chip[data-collapsed],
+.sq-shell-search-chip-collapsed {
+  position: absolute;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.sq-shell-search-chip-more {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.sq-shell-search-chip-more:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-search-chip-more-name {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The list under the capsule: as wide as the capsule. */
+.sq-shell-suggest {
+  position: absolute;
+  top: calc(100% + var(--sq-space-2));
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: auto;
+}
+.sq-shell-suggest .sq-menu-item > .sq-shell-search-chip,
+.sq-shell-suggest .sq-menu-item > .sq-icon,
+.sq-shell-suggest-icon {
+  flex: none;
+}
+.sq-shell-suggest .sq-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Return leaves the row for a color said in plain words alone, so the pointer lights it by itself. */
+.sq-shell-suggest-said:hover {
+  background: var(--sq-fill-current);
+}
+.sq-shell-suggest-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px 8px;
+}
+/* The one that Return would take has the rows' fill, over its own: the ring is the field's alone. */
+.sq-shell-suggest-form[data-highlighted] {
+  background-image: linear-gradient(var(--sq-fill-current), var(--sq-fill-current));
+}
+.sq-shell-suggest-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  height: 32px;
+  margin: 4px -6px -6px;
+  padding: 0 12px;
+  border-top: 0.5px solid var(--sq-line-divider);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+/* Each recent search's ×, on hover and on the highlighted row, and
+   "Clear" at the right of "Recent". */
+.sq-shell-suggest-recent {
+  justify-content: space-between;
+}
+.sq-shell-suggest-clear {
+  padding: 0 2px;
+  font: var(--sq-type-caption);
+  font-weight: 500;
+  color: var(--sq-text-primary);
+}
+.sq-shell-suggest-forget {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  border-radius: 11px;
+  color: var(--sq-icon-default);
+  visibility: hidden;
+}
+.sq-shell-suggest .sq-menu-item:hover .sq-shell-suggest-forget,
+.sq-shell-suggest .sq-menu-item[data-highlighted] .sq-shell-suggest-forget {
+  visibility: visible;
+}
+.sq-shell-suggest-forget:hover {
+  background: var(--sq-line-divider);
+}
+/* A date chip opens the picker again: its icon and words are one button. */
+.sq-shell-search-chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  color: inherit;
+}
+.sq-shell-search-chip-open:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+
+/* The picker of chosen dates, in place of the list. While focus is in
+   it the capsule keeps its ring, as drawn. */
+.sq-shell-search:has(.sq-shell-dates:focus-within) .sq-search {
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
+}
+.sq-shell-dates {
+  right: auto;
+  width: 586px;
+  max-width: calc(100vw - 16px);
+}
+.sq-shell-dates-head {
+  gap: 4px;
+  padding: 0 10px;
+}
+.sq-shell-dates-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--sq-icon-default);
+}
+.sq-shell-dates-head .sq-shell-dates-nav {
+  width: auto;
+  height: auto;
+  margin-left: -4px;
+}
+/* A grid, so the Add under the fields comes after the month in the Tab order. */
+.sq-shell-dates-body {
+  display: grid;
+  grid-template-columns: 208px 252px;
+  grid-template-rows: auto 1fr;
+  column-gap: 28px;
+  align-items: start;
+  padding: 4px 10px 10px;
+}
+.sq-shell-dates-fields {
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1;
+}
+.sq-shell-dates-label {
+  margin: 8px 0 4px;
+  font: var(--sq-type-label);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-dates-fields .sq-shell-input {
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.sq-shell-dates-hint {
+  margin: 12px 0 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-dates-add {
+  grid-area: 2 / 1;
+  justify-self: start;
+  margin-top: 14px;
+}
+.sq-shell-dates-month {
+  grid-area: 1 / 2 / 3 / 3;
+}
+.sq-shell-dates-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  margin-bottom: 2px;
+  font: var(--sq-type-ui);
+  font-weight: 600;
+  color: var(--sq-text-primary);
+}
+.sq-shell-dates-title > span {
+  margin-right: auto;
+}
+.sq-shell-dates-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 36px);
+  row-gap: 2px;
+}
+.sq-shell-dates-weekday {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  font: var(--sq-type-label);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-dates-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  font: var(--sq-type-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-primary);
+}
+.sq-shell-dates-day > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
+}
+/* The two ends as ink circles and the days between as a neutral band; Ember only on keyboard
+   focus. */
+.sq-shell-dates-day[data-between] {
+  background: var(--sq-fill-current);
+}
+.sq-shell-dates-day[data-start] {
+  background: linear-gradient(90deg, transparent 50%, var(--sq-fill-current) 50%);
+}
+.sq-shell-dates-day[data-end] {
+  background: linear-gradient(90deg, var(--sq-fill-current) 50%, transparent 50%);
+}
+.sq-shell-dates-day[data-start][data-end] {
+  background: none;
+}
+.sq-shell-dates-day:is([data-start], [data-end]) > span {
+  background: var(--sq-button-ink);
+  color: var(--sq-button-ink-text);
+  font-weight: 600;
+}
+.sq-shell-dates-day:focus-visible {
+  outline: none;
+}
+.sq-shell-dates-day:focus-visible > span {
+  box-shadow: var(--sq-focus-ring);
+}
+
+/* The color popover in the same place (the board's sizes). The
+   chosen color's swatch is drawn at 72% inside its Ember ring (the accepted ring). */
+.sq-shell-search:has(.sq-shell-colors:focus-within) .sq-search {
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
+}
+.sq-shell-colors {
+  right: auto;
+  box-sizing: border-box;
+  width: 304px;
+  max-width: calc(100vw - 16px);
+  padding: 16px;
+  border-radius: var(--sq-radius-float);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  outline: none;
+}
+.sq-shell-colors-head {
+  margin: 0;
+  font: var(--sq-type-label);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-colors-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 28px;
+}
+.sq-shell-colors .sq-swatch-button[aria-pressed="true"] > span {
+  transform: scale(0.72);
+}
+.sq-shell-colors-pick {
+  align-self: flex-start;
+}
+
+/* A kept search's mark: a picture from it, round, as through a lens. */
+.sq-search-mark.sq-picture-mark {
+  border-radius: 50%;
+}
+
+/* The offer to keep a search, at the end of its words. */
+.sq-shell-search-keep {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: var(--sq-text-on-glass);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+}
+.sq-shell-search-keep[data-sign] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+}
+.sq-shell-search-keep:hover {
+  background: var(--sq-fill-control);
+}
+.sq-shell-search-keep:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+
+/* The name of a kept search, written where it stands: the letters do not move as the field comes. */
+.sq-search-name-field {
+  display: block;
+  box-sizing: border-box;
+  field-sizing: content;
+  min-width: 220px;
+  max-width: calc(100% + 10px);
+  height: calc(1lh + 8px);
+  margin: -4px -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sq-radius-row);
+  outline: none;
+  background: var(--sq-fill-control);
+  box-shadow: var(--sq-focus-ring);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-display);
+  letter-spacing: var(--sq-type-display-tracking);
+  caret-color: var(--sq-accent);
+  pointer-events: auto;
+}
+.sq-search-title {
+  display: flex;
+  gap: 6px;
+}
+/* On the middle of the name's first line, however long it is. */
+.sq-search-more {
+  flex: none;
+  margin-top: calc((1lh - 24px) / 2);
+  font: var(--sq-type-display);
+  pointer-events: auto;
+}

@@ -1,6 +1,6 @@
 /*
  * The palette in the shell: centred on the search capsule, which it replaces while
- * open. The toolbar's insets, so the centres line up (shell.css, .sq-shell-toolbar-wrap). It opens
+ * open. The toolbar's insets, so the centres line up (toolbar.css, .sq-shell-toolbar-wrap). It opens
  * 8 px under the toolbar's capsules, as the agents popover does, so it never covers a capsule's
  * words or a sliver of one at any width (looks pass 2, fault 6).
  */

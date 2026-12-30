@@ -1,8 +1,23 @@
-/* @squurl/app styles: the tokens and @squurl/ui recipes, the grid structure, then the shell. */
+/* @squurl/app styles: the tokens and @squurl/ui recipes, the grid structure, then the shell, part by part.
+   Among rules of equal weight the later file wins. */
 @import "@squurl/ui/styles.css";
 @import "./grid/grid.css";
 @import "./alive.css";
 @import "./shell/shell.css";
+@import "./shell/rail.css";
+@import "./shell/toolbar.css";
+@import "./shell/agents.css";
+@import "./shell/view-line.css";
+@import "./shell/first-days.css";
+@import "./shell/collection-head.css";
+@import "./shell/cards.css";
+@import "./shell/selection-bar.css";
+@import "./shell/states.css";
+@import "./shell/drop.css";
+@import "./shell/focus.css";
+@import "./shell/player.css";
+@import "./shell/page.css";
+@import "./shell/search.css";
 @import "./shell/inspector.css";
 @import "./shell/color-strip.css";
 @import "./shell/bars.css";

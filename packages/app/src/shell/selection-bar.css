@@ -1,0 +1,93 @@
+/* The bar for what is chosen, its tag field, and the question before a deletion. */
+
+.sq-shell-selection {
+  position: absolute;
+  bottom: 24px;
+  left: var(--sq-grid-left);
+  right: var(--sq-grid-gutter);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.sq-shell-selection-bar {
+  height: var(--sq-control-xl);
+  padding: 0 6px;
+  box-sizing: border-box;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(var(--sq-rise-bar));
+  transition:
+    transform var(--sq-dur-bar-out) var(--sq-ease-travel),
+    opacity var(--sq-dur-bar-out) var(--sq-ease-travel);
+}
+.sq-shell-selection[data-open] > .sq-shell-selection-bar {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--sq-dur-bar-in);
+}
+.sq-shell-selection:not([data-open]) > .sq-shell-selection-bar {
+  pointer-events: none;
+}
+.sq-shell-selection-count {
+  padding: 0 6px 0 12px;
+  font-weight: var(--sq-weight-semibold);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+}
+.sq-shell-selection-bar .sq-button {
+  height: 36px;
+  border-radius: 18px;
+}
+
+/* DERIVED: the tag field. The handoff draws no text input; this is the control fill. */
+.sq-shell-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sq-radius-row);
+  background: var(--sq-fill-control);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-input:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-tag-popover {
+  width: 280px;
+}
+.sq-shell-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sq-shell-tag-option {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--sq-fill-control);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-primary);
+}
+.sq-shell-tag-option:hover {
+  background: var(--sq-fill-current);
+}
+.sq-shell-tag-option:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+
+/* The Trash's questions end in an ink line, as the built confirmations do. */
+.sq-shell-confirm .sq-dialog-title {
+  overflow-wrap: anywhere;
+}
+.sq-shell-confirm-note {
+  margin: 0;
+  font: var(--sq-type-body);
+  font-weight: var(--sq-weight-medium);
+  color: var(--sq-text-primary);
+}

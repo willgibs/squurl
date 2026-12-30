@@ -1,0 +1,368 @@
+/* The focused view: one save on its stage, its controls and its corner. */
+
+.sq-shell .sq-morph {
+  /* DERIVED: the focused view sits on the neutral ground, so the image reads true. Opaque once open:
+     nothing behind the stage takes attention from the item. The fade while the view opens and closes
+     is the backdrop's opacity. */
+  --sq-morph-backdrop: var(--sq-ground);
+  z-index: var(--sq-layer-modal);
+}
+.sq-shell .sq-morph-image {
+  border-radius: var(--sq-radius-card);
+}
+
+/* The focused view's stage: the picture moves by a transform
+   only; the controls sit over the stage left of the Inspector and recede when the pointer rests. */
+.sq-shell .sq-morph-image[data-small] {
+  /* An item smaller than the stage: square corners and a hairline at the file's edge. */
+  border-radius: 0;
+  box-shadow: 0 0 0 0.5px var(--sq-line-outline);
+}
+/* A logo on its tile, which is the card it has in the grid and not the edge of a file. */
+.sq-shell .sq-morph-image[data-tile] {
+  /* The tile reaches past the picture, which keeps its size and its place: it is still what is moved
+     and scaled. A shadow for a tile would leave a speck at each corner of the picture. */
+  box-sizing: content-box;
+  margin: calc(-1 * var(--sq-tile-room));
+  padding: var(--sq-tile-room);
+  transform-origin: var(--sq-tile-room) var(--sq-tile-room);
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-tile-color);
+  box-shadow: none;
+}
+.sq-shell .sq-morph-image[data-webpage] {
+  box-shadow: 0 0 0 0.5px var(--sq-line-outline);
+}
+.sq-shell .sq-morph-image[data-held]:not([data-moving]) {
+  /* Zoomed and still: drawn again at its scale, so it is sharp (a layer keeps its first scale). */
+  will-change: auto;
+}
+.sq-shell .sq-morph-image[data-pixels] {
+  image-rendering: pixelated;
+}
+/* A save whose file is missing: the card's image, faded and gray. A filter,
+ * so the morph's own opacity is left alone. */
+.sq-shell .sq-morph-image[data-missing] {
+  filter: grayscale(1) opacity(0.35);
+}
+.sq-focus-stage {
+  position: absolute;
+  inset: 0;
+}
+/* Its ground is no text, nor is a PDF's (choosing.ts). */
+.sq-focus-stage,
+.sq-pdf {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sq-focus-stage[data-movable] {
+  cursor: grab;
+}
+.sq-focus-stage[data-dragging] {
+  cursor: grabbing;
+}
+/* The pages of a PDF (PdfPages.tsx), scrolled by the web view. */
+.sq-pdf {
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  outline: none;
+  visibility: hidden;
+}
+.sq-pdf::-webkit-scrollbar {
+  display: none;
+}
+.sq-pdf[data-up] {
+  visibility: visible;
+}
+.sq-pdf[data-up][data-late] {
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-shell .sq-morph-image[data-away] {
+  visibility: hidden;
+}
+/* At Fit a scroll comes to rest on a whole page (RESTS_ON_A_PAGE). */
+.sq-pdf[data-stops] {
+  scroll-snap-type: y mandatory;
+}
+.sq-pdf-stop {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  scroll-snap-align: start;
+}
+.sq-pdf-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.sq-pdf-page {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-card-placeholder-fallback);
+}
+.sq-pdf-page > div {
+  position: absolute;
+  inset: 0;
+}
+.sq-pdf-picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: optimizeQuality;
+}
+/* An SVG is often clear in places. Each picture of it brings its ground along, or the one drawn from
+   farther away would show through the one over it. */
+.sq-pdf-page[data-svg] {
+  overflow: visible;
+  border-radius: 0;
+  background: var(--sq-tile-color, var(--sq-ground));
+}
+.sq-pdf-page[data-svg] .sq-pdf-picture {
+  background: var(--sq-tile-color, var(--sq-ground));
+}
+/* The tile, as it is behind the picture that flew in. */
+.sq-pdf-page[data-svg]::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--sq-tile-room));
+  border-radius: var(--sq-radius-card);
+  background: inherit;
+}
+.sq-pdf-page[data-svg]::after {
+  content: none;
+}
+.sq-pdf-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: var(--sq-space-2);
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+  text-align: center;
+  text-wrap: balance;
+}
+/* A white page keeps its edge on the light ground. */
+.sq-pdf-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
+}
+.sq-focus-pages {
+  position: absolute;
+  top: 18px;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  border-radius: var(--sq-radius-capsule);
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-focus-pages > span,
+.sq-focus-pages-sign {
+  display: block;
+  border-radius: inherit;
+}
+.sq-focus-pages-sign {
+  padding: 6px 12px;
+  transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+button.sq-focus-pages-sign:hover {
+  background: var(--sq-fill-control-on-glass);
+  transition-duration: var(--sq-dur-hover-in);
+}
+/* Around the whole sign, also while its number is typed: in it, a ring would crowd the words. */
+button.sq-focus-pages-sign:focus-visible,
+.sq-focus-pages-sign[data-open] {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+/* The number typed over, from where it stood: as wide as the last page's, with room for the caret.
+   Its ground goes a little into the spaces beside it. */
+.sq-focus-pages-field,
+.sq-focus-pages[data-widest] .sq-focus-pages-number {
+  display: inline-block;
+  box-sizing: border-box;
+  width: calc(var(--sq-digits) * 1ch + 8px);
+  margin: -2px -4px -2px -3px;
+  padding: 0 3px;
+}
+.sq-focus-pages-field {
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sq-fill-control-on-glass);
+  font: inherit;
+  font-variant-numeric: inherit;
+  color: inherit;
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-focus-pages[data-room="less"] .sq-focus-pages-word {
+  display: none;
+}
+.sq-focus-pages[data-room="none"] {
+  top: calc(12px + var(--sq-control-lg) + 8px);
+}
+.sq-focus-controls {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
+}
+@keyframes sq-focus-controls-in {
+  from {
+    opacity: 0;
+  }
+}
+.sq-focus-controls > * {
+  pointer-events: auto;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-focus-capsule {
+  position: absolute;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--sq-control-lg);
+  padding: 0 4px;
+  border-radius: var(--sq-radius-capsule);
+}
+.sq-focus-counter {
+  left: 24px;
+}
+/* The Mac app draws its window buttons over the focused view's top left: the counter starts after
+   them, where the hidden rail's toggle does. */
+.sq-shell[data-window-controls] .sq-focus-counter {
+  left: var(--sq-window-controls-end);
+}
+/* In its corner the capsule stays when the others recede: the way out is always on screen. The
+   zoom capsule stands before it, or at the picture's right edge while a wide view shows the
+   label. */
+.sq-focus-corner {
+  right: 24px;
+  z-index: 1;
+  animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
+}
+.sq-focus-count {
+  padding: 0 6px;
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-focus-seg {
+  display: flex;
+  align-items: center;
+  height: var(--sq-control-md);
+  padding: 0 12px;
+  border-radius: var(--sq-radius-capsule);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+  transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-focus-seg:not([aria-pressed="true"], [data-on]):hover {
+  background: var(--sq-fill-control-on-glass);
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-focus-seg:is([aria-pressed="true"], [data-on]) {
+  background: var(--sq-fill-segment-on);
+  font-weight: var(--sq-weight-semibold);
+  box-shadow: var(--sq-segment-on-shadow);
+}
+/* Zoom is off while a missing file's panel shows: the capsule is dimmed. */
+.sq-focus-seg[aria-disabled="true"] {
+  opacity: var(--sq-opacity-disabled);
+  pointer-events: none;
+}
+.sq-focus-seg:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+/* Why a picture is not shown at 100%, over the segment that says it. */
+.sq-focus-full {
+  align-items: flex-start;
+  width: fit-content;
+  max-width: 280px;
+}
+.sq-focus-full-why {
+  max-width: 180px;
+  margin: 0;
+  color: var(--sq-text-primary);
+  text-wrap: pretty;
+}
+.sq-shell .sq-focus-edge {
+  position: absolute;
+  top: calc(50% - var(--sq-control-lg) / 2);
+  width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  border-radius: var(--sq-radius-capsule);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--sq-dur-hover-out) var(--sq-ease-standard),
+    visibility 0s linear var(--sq-dur-hover-out);
+}
+.sq-focus-edge[data-side="previous"] {
+  left: 12px;
+}
+.sq-focus-edge[data-side="next"] {
+  right: 12px;
+}
+.sq-shell .sq-focus-edge[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--sq-dur-hover-in) var(--sq-ease-standard),
+    visibility 0s;
+}
+.sq-focus-overview {
+  position: absolute;
+  left: calc(var(--sq-stage-left) + 24px);
+  bottom: 24px;
+  padding: 6px;
+  border-radius: var(--sq-radius-cover);
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-focus-overview-picture {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--sq-radius-mosaic);
+  touch-action: none;
+}
+.sq-focus-overview-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sq-focus-overview-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--sq-ref-white);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--sq-ref-grey-950) 60%, transparent),
+    inset 0 0 0 0.5px color-mix(in srgb, var(--sq-ref-grey-950) 60%, transparent);
+  cursor: grab;
+}

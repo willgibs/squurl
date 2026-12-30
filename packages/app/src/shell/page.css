@@ -1,0 +1,212 @@
+/* A save with no picture: the morph's empty image never shows; its words are
+ * set as type on the ground, in the room beside the Inspector's label. */
+.sq-shell .sq-morph-image[data-page] {
+  visibility: hidden;
+}
+.sq-focus-page-scroll {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
+}
+/* One placement for every page, a picture's at Fit: centered in the room with 64 px
+ * (zoom.ts MARGIN_TOP) clear at each end. A page taller than the room starts at the top clear and
+ * scrolls, its end as clear (spacers, so the scroll keeps them). */
+.sq-focus-page-scroll::before,
+.sq-focus-page-scroll::after {
+  content: "";
+  flex: none;
+  height: 64px;
+}
+/* What stands at the foot (a way's own bar) keeps the page's end clear of it. */
+.sq-focus-page-scroll::after {
+  height: max(64px, var(--sq-stage-foot, 0px));
+}
+/* A note is read, not looked at: it starts in the stage's top third, long or short, and a
+ * long one scrolls on from there. */
+.sq-focus-page-scroll[data-kind="note"]::before {
+  height: max(80px, 19%);
+}
+.sq-focus-page {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: min(600px, 100% - 64px);
+  margin: auto;
+  color: var(--sq-text-primary);
+  cursor: auto;
+  overflow-wrap: anywhere;
+}
+.sq-focus-page[data-kind="note"] {
+  /* Reading type (no tokens for it), written once here. */
+  --sq-focus-note: 400 22px / 34px var(--sq-font-ui);
+  width: min(560px, 100% - 64px);
+  margin: 0 auto auto;
+  letter-spacing: -0.2px;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.sq-focus-page[data-kind="note"][data-long] {
+  --sq-focus-note: 400 17px / 28px var(--sq-font-ui);
+  letter-spacing: -0.1px;
+}
+.sq-focus-page-text {
+  width: 100%;
+  margin: 0;
+  font: var(--sq-focus-note);
+  white-space: pre-wrap;
+}
+.sq-focus-page-title {
+  max-width: 100%;
+  margin: 0;
+  font: var(--sq-weight-semibold) 17px / 24px var(--sq-font-ui);
+  letter-spacing: -0.2px;
+}
+.sq-focus-page[data-kind="note"] > .sq-focus-page-title {
+  margin-bottom: 12px;
+  font: var(--sq-focus-note);
+  font-weight: var(--sq-weight-semibold);
+}
+/* A note's words as a field on its page: the page's own type, no frame; the caret says it edits. */
+.sq-focus-page-field {
+  display: block;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  letter-spacing: inherit;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-focus-page-field::placeholder {
+  color: var(--sq-text-tertiary);
+}
+/* An address, or a file's type, as large as its length lets it be. */
+.sq-focus-page-display {
+  max-width: 100%;
+  margin: 0;
+  font: var(--sq-weight-semibold) 44px / 50px var(--sq-font-ui);
+  letter-spacing: -1px;
+  text-wrap: balance;
+}
+.sq-focus-page-display[data-step="2"] {
+  font-size: 34px;
+  line-height: 40px;
+  letter-spacing: -0.7px;
+}
+.sq-focus-page-display[data-step="3"] {
+  font-size: 26px;
+  line-height: 33px;
+  letter-spacing: -0.4px;
+}
+.sq-focus-page-display[data-quiet] {
+  margin-bottom: 10px;
+  color: var(--sq-text-tertiary);
+}
+.sq-focus-page-title + .sq-focus-page-display {
+  margin-top: 14px;
+}
+.sq-focus-page-address {
+  color: var(--sq-text-secondary);
+  font-weight: var(--sq-weight-regular);
+  text-decoration: none;
+}
+.sq-focus-page-address > bdi:first-child {
+  color: var(--sq-text-primary);
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-focus-page-address:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-focus-page-facts {
+  margin: 4px 0 0;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+}
+.sq-focus-page-verbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sq-space-2);
+  max-width: 100%;
+  margin-top: 26px;
+}
+/* Its two words share one place, so the button keeps its width. */
+.sq-focus-page-get {
+  display: inline-grid;
+}
+.sq-focus-page-get > span {
+  grid-area: 1 / 1;
+}
+.sq-focus-page-get > [data-off] {
+  visibility: hidden;
+}
+.sq-focus-page-said {
+  min-height: 20px;
+  margin: 14px 0 0;
+  font: var(--sq-type-ui);
+  line-height: 20px;
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+@container (max-width: 640px) {
+  .sq-focus-page[data-kind="note"] {
+    --sq-focus-note: 400 19px / 30px var(--sq-font-ui);
+  }
+  .sq-focus-page[data-kind="note"][data-long] {
+    --sq-focus-note: 400 16px / 26px var(--sq-font-ui);
+  }
+  .sq-focus-page-display {
+    font-size: 34px;
+    line-height: 40px;
+    letter-spacing: -0.7px;
+  }
+  .sq-focus-page-display[data-step="2"] {
+    font-size: 26px;
+    line-height: 33px;
+    letter-spacing: -0.4px;
+  }
+  .sq-focus-page-display[data-step="3"] {
+    font-size: 20px;
+    line-height: 28px;
+    letter-spacing: -0.2px;
+  }
+}
+/* A missing file's message: on the grey fill, laid over the ground so a faded picture behind
+ * it never shows through. */
+.sq-shell .sq-focus-card {
+  padding: 32px;
+  border-radius: var(--sq-radius-card);
+  background: linear-gradient(var(--sq-fill-control), var(--sq-fill-control)), var(--sq-ground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-focus-controls,
+  .sq-focus-corner {
+    animation: none;
+  }
+  .sq-focus-page-scroll {
+    animation: none;
+  }
+  .sq-shell .sq-focus-controls > *,
+  .sq-shell .sq-focus-edge,
+  .sq-shell .sq-focus-edge[data-shown],
+  .sq-shell .sq-focus-rail,
+  .sq-shell .sq-focus-volume,
+  .sq-shell .sq-focus-sound:is(:hover, :focus-within) .sq-focus-volume {
+    transition: none;
+  }
+}

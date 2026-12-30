@@ -1,0 +1,61 @@
+/* What stands in the grid's place: nothing here yet, not open, reading. */
+
+.sq-shell-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sq-space-2);
+  padding: 0 var(--sq-space-6);
+  text-align: center;
+  pointer-events: none;
+}
+.sq-shell-state > * {
+  pointer-events: auto;
+}
+.sq-shell-state-title {
+  margin: 0;
+  /* A name or words with no break (an empty result's place) wrap inside the grid area. */
+  overflow-wrap: anywhere;
+  font: var(--sq-type-title);
+  letter-spacing: var(--sq-type-title-tracking);
+  color: var(--sq-text-primary);
+}
+.sq-shell-state-text {
+  max-width: 360px;
+  margin: 0 0 var(--sq-space-2);
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-state-actions {
+  display: flex;
+  gap: 6px;
+}
+/* No library is open: what needs one takes no click and no focus (inert) and is drawn in the
+   tokens' disabled state. */
+.sq-shell-closed {
+  display: contents;
+}
+.sq-shell-closed > *,
+.sq-shell-rail > .sq-rail-nav[inert] {
+  opacity: var(--sq-opacity-disabled);
+}
+/* DERIVED: loading says nothing for a moment, then a quiet caption fades in. */
+.sq-shell-loading .sq-shell-state-text {
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard) 400ms both;
+}
+/* A sentence, which takes longer to read than most libraries take to open. */
+.sq-shell-loading[data-opening] .sq-shell-state-text {
+  animation-delay: 1s;
+}
+/* The library-not-open screen (ErrorState, the only alert): no word or two alone on a last line. */
+.sq-shell-state[role="alert"] .sq-shell-state-text {
+  text-wrap: balance;
+}
+@keyframes sq-fade-in {
+  from {
+    opacity: 0;
+  }
+}

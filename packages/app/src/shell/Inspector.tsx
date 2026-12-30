@@ -37,7 +37,7 @@ import { shownPalette } from "./paletteValue.ts";
 import { type Saving, saveDescription } from "./saveDescription.ts";
 import { saveMaker } from "./saveMaker.ts";
 
-/** The label sets itself line by line as the view opens; after this it is set (shell.css). */
+/** The label sets itself line by line as the view opens; after this it is set (inspector.css). */
 const SETTING_MS = 700;
 
 export interface InspectorProps {
