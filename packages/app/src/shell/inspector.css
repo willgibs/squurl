@@ -292,6 +292,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 /* The × lies over the chip's end, whose text fades under it: the chip keeps its width, so no row
    of chips breaks anew under the pointer. It stays reachable by Tab. */
@@ -789,6 +791,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 
 /* ------------------------------------------------- the line under a picture */
@@ -815,6 +819,8 @@
   text-overflow: ellipsis;
   font-weight: var(--sq-weight-semibold);
   color: var(--sq-text-primary);
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-focus-caption-source {
   flex: none;

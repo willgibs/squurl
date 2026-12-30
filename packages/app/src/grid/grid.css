@@ -380,6 +380,8 @@
 .sq-grid-name > span {
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-grid-name-title {
   font-weight: var(--sq-weight-medium);

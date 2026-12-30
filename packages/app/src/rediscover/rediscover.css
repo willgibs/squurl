@@ -85,6 +85,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-rediscover-name {
   font: var(--sq-type-ui);

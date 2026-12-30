@@ -82,6 +82,8 @@
 .sq-collection-parent {
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 /* CutName: the way to a deep folder gives room before the folder's own name does. */
 .sq-cut-name {
@@ -94,6 +96,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
+}
+.sq-cut-name-way > span {
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 /* One line high. Its words stand on that line as long as about four letters of them fit; else they
    wrap to a second one, which is out of sight, and leave the first to the "…" before them. */
@@ -168,6 +174,8 @@
   font: var(--sq-type-ui);
   letter-spacing: 0;
   color: var(--sq-text-secondary);
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-collection-lens {
   display: flex;
@@ -499,6 +507,8 @@ button.sq-maker:focus-visible {
   font-weight: var(--sq-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-hidden-shelf-parent {
   font-weight: var(--sq-weight-regular);

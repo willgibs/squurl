@@ -46,7 +46,7 @@ export function InspectorFacts({
       {from ? <p>{from}</p> : null}
       {file && (fileMissing || !named) ? (
         <p className="sq-inspector-file" title={file}>
-          <bdi>{fileMissing ? missingFileRow(file) : file}</bdi>
+          {fileMissing ? missingFileRow(file) : file}
         </p>
       ) : null}
       {file && onReveal ? (

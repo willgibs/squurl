@@ -181,6 +181,8 @@
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-sort-said {
   box-sizing: border-box;

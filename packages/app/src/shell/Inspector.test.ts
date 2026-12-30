@@ -250,10 +250,10 @@ describe("nothing is shown for what is empty", () => {
 
   it("a file's name is a fact only while it is not already the title or on the stage", () => {
     const file = { ...plain, fileName: "harbor-final.png" } as Item;
-    expect(render({ ...file, title: "Harbor" } as Item)).toContain("harbor-final.png</bdi>");
-    expect(render(file)).not.toContain("harbor-final.png</bdi>");
+    expect(render({ ...file, title: "Harbor" } as Item)).toContain("harbor-final.png</p>");
+    expect(render(file)).not.toContain("harbor-final.png</p>");
     expect(render({ ...file, title: "Harbor" } as Item, { page: "file" })).not.toContain(
-      "harbor-final.png</bdi>",
+      "harbor-final.png</p>",
     );
     // A missing one is always said.
     expect(render(file, { fileMissing: true })).toContain("harbor-final.png · missing");

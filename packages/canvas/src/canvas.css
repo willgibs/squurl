@@ -494,6 +494,8 @@
 .sq-board__title-words {
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 
 .sq-board__title[data-unnamed] {
