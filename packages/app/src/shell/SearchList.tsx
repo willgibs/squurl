@@ -1,17 +1,7 @@
-// The list under the search capsule: what a typed form offers, a color said in plain words, or an
-// empty search's recent ones and conditions. The capsule decides what stands in it and takes the
-// keys, and this draws it: a part (parts.ts), since nothing of it is on the first screen.
-import type { KeptSearch } from "@squurl/api/types";
-import {
-  type Choice,
-  FORM_LABELS,
-  FORM_TEXT,
-  FORMS,
-  type Form,
-  type SaidColor,
-  type Search,
-  type Typed,
-} from "@squurl/data";
+// The list under the search field, drawn: what a typed form offers, a color said in plain words, or an
+// empty search's recent ones and conditions (searchOptions.ts says which). The field takes the keys.
+// A part (parts.ts), since nothing of it is on the first screen.
+import { FORM_LABELS, FORM_TEXT, FORMS, type Form, type Typed } from "@squurl/data";
 import { Icon, Kbd, Tooltip } from "@squurl/ui";
 import {
   CalendarDays,
@@ -24,13 +14,13 @@ import {
   TagX,
   X,
 } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import { fullName } from "../collections/names.ts";
 import { SearchMark } from "../searches/SearchMark.tsx";
 import { marked } from "./marked.tsx";
 import type { PickList } from "./PickList.tsx";
-import { CHOOSE } from "./SearchCapsule.tsx";
 import { type ChipContext, chipIcon, chipName, chipText } from "./searchChip.tsx";
+import { CHOOSE_DATES, type SearchOption } from "./searchOptions.ts";
 
 const FORM_ICONS: Record<Form, LucideIcon> = {
   tag: TagIcon,
@@ -40,7 +30,7 @@ const FORM_ICONS: Record<Form, LucideIcon> = {
   color: Palette,
   untagged: TagX,
 };
-// "Tags" and "Added" are the board's; "Collections" is the rail's; the kinds' list has no title.
+// Kinds and colors say by themselves what they are, so their lists show no title.
 const TYPED_TITLES: Record<Form, string | undefined> = {
   tag: "Tags",
   in: "Collections",
@@ -58,53 +48,37 @@ const HEARD_TITLES: Record<Form, string> = {
   color: "Colors",
   untagged: "Untagged",
 };
-const CHOOSE_COLOR = "Choose a Color…";
 const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
-
-/** A row, by its place in the list. */
-export interface SearchRow {
-  key: string;
-  choose(): void;
-}
 
 export interface SearchListProps {
   list: PickList;
-  /** The highlighted row, -1 for none. */
+  options: readonly SearchOption[];
+  /** The highlighted option, -1 for none. */
   at: number;
-  rows: readonly SearchRow[];
   ctx: ChipContext;
   typed: Typed | null;
-  offered: readonly Choice[];
-  managing: boolean;
-  choosing: boolean;
-  colorChoosing: boolean;
-  said: SaidColor | null;
-  /** Kept searches, over the recent ones. */
-  keptOnes: readonly KeptSearch[];
-  recent: readonly Search[];
-  /** An empty search: its recent ones, then the conditions. */
-  empty: boolean;
+  onChoose(option: SearchOption): void;
+  /** Forgets the recent search at this place. */
   onForget(i: number): void;
   onForgetAll(): void;
 }
 
-export function SearchList({
-  list,
-  at,
-  rows,
-  ctx,
-  typed,
-  offered,
-  managing,
-  choosing,
-  colorChoosing,
-  said,
-  keptOnes,
-  recent,
-  empty,
-  onForget,
-  onForgetAll,
-}: SearchListProps): ReactElement {
+export function SearchList(p: SearchListProps): ReactElement {
+  const { options, typed, list } = p;
+  const row = (o: SearchOption, i: number) => (
+    <Option
+      key={keyOf(o, i)}
+      id={`${list.id}-${i}`}
+      type={o.type}
+      on={i === p.at}
+      onPoint={() => list.setActive(i)}
+      onChoose={() => p.onChoose(o)}
+    >
+      {inside(o, i, p)}
+    </Option>
+  );
+  const firstForm = options.findIndex((o) => o.type === "form");
+  const rows = firstForm < 0 ? options : options.slice(0, firstForm);
   return (
     <div
       className="sq-glass sq-menu sq-shell-suggest"
@@ -117,234 +91,223 @@ export function SearchList({
         // The list's title names it; a list with no title on screen still has a name to hear.
         aria-label={typed ? (TYPED_TITLES[typed.form] ?? HEARD_TITLES[typed.form]) : "Suggestions"}
       >
-        {typed && (offered.length > 0 || choosing) && TYPED_TITLES[typed.form] ? (
-          <div className="sq-menu-group-label" role="presentation">
-            {TYPED_TITLES[typed.form]}
-          </div>
-        ) : null}
-        {offered.map((c, i) => (
-          <Option
-            key={rows[i]?.key}
-            id={`${list.id}-${i}`}
-            on={i === at}
-            row={rows[i]}
-            list={list}
-            i={i}
-          >
-            <span className="sq-shell-suggest-icon">{chipIcon(c.condition, ctx)}</span>
-            <bdi className="sq-menu-label">{marked(c.name, typed?.value ?? "")}</bdi>
-            {c.count === undefined ? null : (
-              <span className="sq-menu-shortcut">{items(c.count)}</span>
-            )}
-          </Option>
+        {typed && TYPED_TITLES[typed.form] ? <Title>{TYPED_TITLES[typed.form]}</Title> : null}
+        {rows.map((o, i) => (
+          <Fragment key={keyOf(o, i)}>
+            {o.type === options[i - 1]?.type ? null : above(o.type, p)}
+            {row(o, i)}
+          </Fragment>
         ))}
-        {said ? (
-          <Option id={`${list.id}-0`} on={at === 0} row={rows[0]} list={list} i={0} said>
-            <span className="sq-tag sq-shell-search-chip">
-              {chipIcon({ type: "color", color: said.color }, ctx)}
-              <span className="sq-shell-tag-token-text">Color {said.name}</span>
-            </span>
-            <bdi className="sq-menu-label">{said.words}</bdi>
-            {at === 0 ? (
-              <span className="sq-menu-shortcut" aria-hidden="true">
-                ↵
-              </span>
-            ) : null}
-          </Option>
-        ) : null}
-        {managing ? (
+        {firstForm < 0 ? null : (
           <>
-            <div className="sq-menu-separator" role="presentation" />
-            <Option
-              id={`${list.id}-${offered.length}`}
-              on={offered.length === at}
-              row={rows[offered.length]}
-              list={list}
-              i={offered.length}
-            >
-              {/* No icon (the Inspector's list draws none); the slot keeps the names aligned. */}
-              <span className="sq-shell-suggest-icon" style={{ width: 14 }} />
-              <span className="sq-menu-label">Manage Tags…</span>
-            </Option>
-          </>
-        ) : null}
-        {choosing ? (
-          <Option
-            id={`${list.id}-${offered.length}`}
-            on={offered.length === at}
-            row={rows[offered.length]}
-            list={list}
-            i={offered.length}
-          >
-            <span className="sq-shell-suggest-icon">
-              <Icon icon={CalendarDays} size={14} />
-            </span>
-            <span className="sq-menu-label">{CHOOSE}</span>
-          </Option>
-        ) : null}
-        {colorChoosing ? (
-          <Option
-            id={`${list.id}-${offered.length}`}
-            on={offered.length === at}
-            row={rows[offered.length]}
-            list={list}
-            i={offered.length}
-          >
-            <span className="sq-shell-suggest-icon">
-              <Icon icon={Palette} size={14} />
-            </span>
-            <span className="sq-menu-label">{CHOOSE_COLOR}</span>
-          </Option>
-        ) : null}
-        {keptOnes.length > 0 ? (
-          <div className="sq-menu-group-label" role="presentation">
-            Searches
-          </div>
-        ) : null}
-        {keptOnes.map((s, i) => (
-          <Option key={s.id} id={`${list.id}-${i}`} on={i === at} row={rows[i]} list={list} i={i}>
-            <SearchMark id={s.id} />
-            <bdi className="sq-menu-label">{fullName(s)}</bdi>
-          </Option>
-        ))}
-        {recent.length > 0 ? (
-          <div className="sq-menu-group-label sq-shell-suggest-recent" role="presentation">
-            Recent
-            <button
-              type="button"
-              className="sq-unbutton sq-shell-suggest-clear sq-reach"
-              aria-label="Clear Recent Searches"
-              tabIndex={-1}
-              onClick={(e) => {
-                if (e.detail > 1) return;
-                onForgetAll();
-                list.setActive(0);
-              }}
-            >
-              Clear
-            </button>
-          </div>
-        ) : null}
-        {recent.map((s, j) => {
-          const i = keptOnes.length + j;
-          return (
-            <Option
-              key={rows[i]?.key}
-              id={`${list.id}-${i}`}
-              on={i === at}
-              row={rows[i]}
-              list={list}
-              i={i}
-            >
-              <Icon icon={History} />
-              {s.conditions.map((c) => {
-                const name = chipName(c, ctx);
-                return (
-                  <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
-                    {chipIcon(c, ctx)}
-                    <bdi className="sq-shell-tag-token-text">
-                      {name === null ? null : chipText(c, name)}
-                    </bdi>
-                  </span>
-                );
-              })}
-              <bdi className="sq-menu-label">{s.words}</bdi>
-              <Tooltip content="Remove from Recent">
-                <button
-                  type="button"
-                  className="sq-unbutton sq-shell-suggest-forget sq-reach"
-                  aria-label="Remove from Recent"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    // Never runs the search; the second click of a double click is not a
-                    // second remove.
-                    e.stopPropagation();
-                    if (e.detail <= 1) onForget(j);
-                  }}
-                >
-                  <Icon icon={X} size={12} />
-                </button>
-              </Tooltip>
-            </Option>
-          );
-        })}
-        {empty ? (
-          <>
-            {keptOnes.length + recent.length > 0 ? (
-              <div className="sq-menu-separator" role="presentation" />
-            ) : null}
-            <div className="sq-menu-group-label" role="presentation">
-              Add a condition
-            </div>
+            {firstForm > 0 ? <div className="sq-menu-separator" role="presentation" /> : null}
+            <Title>Add a condition</Title>
             <div className="sq-shell-suggest-forms" role="presentation">
-              {FORMS.map((form, j) => {
-                const i = keptOnes.length + recent.length + j;
-                return (
-                  <Option
-                    key={form}
-                    id={`${list.id}-${i}`}
-                    on={i === at}
-                    row={rows[i]}
-                    list={list}
-                    i={i}
-                    button
-                  >
-                    <Icon icon={FORM_ICONS[form]} size={14} />
-                    {FORM_LABELS[form]}
-                  </Option>
-                );
-              })}
+              {options.slice(firstForm).map((o, j) => row(o, firstForm + j))}
             </div>
           </>
-        ) : null}
+        )}
       </div>
-      {said ? null : (
+      {options[0]?.type === "said" ? null : (
         <div className="sq-shell-suggest-foot" aria-hidden="true">
-          {at < keptOnes.length ? (
-            <>
-              <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">esc</Kbd> Close
-            </>
-          ) : at < keptOnes.length + recent.length ? (
-            <>
-              <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">⌘</Kbd>
-              <Kbd variant="key">⌫</Kbd> Remove from Recent <Kbd variant="key">esc</Kbd> Close
-            </>
-          ) : empty ? (
-            <>
-              Or type
-              {FORMS.map((f) => (
-                <Kbd key={f} variant="key">
-                  {FORM_TEXT[f]}
-                </Kbd>
-              ))}
-            </>
-          ) : typed?.form === "added" ? (
-            <>
-              <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">↑</Kbd>
-              <Kbd variant="key">↓</Kbd> Move
-            </>
-          ) : (
-            <>
-              <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">⇥</Kbd> Complete{" "}
-              <Kbd variant="key">esc</Kbd> Keep as words
-            </>
-          )}
+          {foot(options[p.at]?.type, typed)}
         </div>
       )}
     </div>
   );
 }
 
+const keyOf = (o: SearchOption, i: number) => (o.type === "kept" ? o.search.id : `${o.type}${i}`);
+
+function Title({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <div className="sq-menu-group-label" role="presentation">
+      {children}
+    </div>
+  );
+}
+
+/** What stands over the first option of a type. */
+function above(type: SearchOption["type"], p: SearchListProps): ReactNode {
+  switch (type) {
+    case "manageTags":
+      return <div className="sq-menu-separator" role="presentation" />;
+    case "kept":
+      return <Title>Searches</Title>;
+    case "recent":
+      return (
+        <div className="sq-menu-group-label sq-shell-suggest-recent" role="presentation">
+          Recent
+          <button
+            type="button"
+            className="sq-unbutton sq-shell-suggest-clear sq-reach"
+            aria-label="Clear Recent Searches"
+            tabIndex={-1}
+            onClick={(e) => {
+              if (e.detail > 1) return;
+              p.onForgetAll();
+              p.list.setActive(0);
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
+function inside(o: SearchOption, i: number, { at, ctx, typed, onForget }: SearchListProps) {
+  switch (o.type) {
+    case "value":
+      return (
+        <>
+          <span className="sq-shell-suggest-icon">{chipIcon(o.choice.condition, ctx)}</span>
+          <bdi className="sq-menu-label">{marked(o.choice.name, typed?.value ?? "")}</bdi>
+          {o.choice.count === undefined ? null : (
+            <span className="sq-menu-shortcut">{items(o.choice.count)}</span>
+          )}
+        </>
+      );
+    case "said":
+      return (
+        <>
+          <span className="sq-tag sq-shell-search-chip">
+            {chipIcon({ type: "color", color: o.said.color }, ctx)}
+            <span className="sq-shell-tag-token-text">Color {o.said.name}</span>
+          </span>
+          <bdi className="sq-menu-label">{o.said.words}</bdi>
+          {i === at ? (
+            <span className="sq-menu-shortcut" aria-hidden="true">
+              ↵
+            </span>
+          ) : null}
+        </>
+      );
+    case "manageTags":
+      return (
+        <>
+          {/* No icon (the Inspector's list draws none); the slot keeps the names aligned. */}
+          <span className="sq-shell-suggest-icon" style={{ width: 14 }} />
+          <span className="sq-menu-label">Manage Tags…</span>
+        </>
+      );
+    case "chooseDates":
+      return <Chooser icon={CalendarDays}>{CHOOSE_DATES}</Chooser>;
+    case "chooseColor":
+      return <Chooser icon={Palette}>Choose a Color…</Chooser>;
+    case "kept":
+      return (
+        <>
+          <SearchMark id={o.search.id} />
+          <bdi className="sq-menu-label">{fullName(o.search)}</bdi>
+        </>
+      );
+    case "recent":
+      return (
+        <>
+          <Icon icon={History} />
+          {o.search.conditions.map((c) => {
+            const name = chipName(c, ctx);
+            return (
+              <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
+                {chipIcon(c, ctx)}
+                <bdi className="sq-shell-tag-token-text">
+                  {name === null ? null : chipText(c, name)}
+                </bdi>
+              </span>
+            );
+          })}
+          <bdi className="sq-menu-label">{o.search.words}</bdi>
+          <Tooltip content="Remove from Recent">
+            <button
+              type="button"
+              className="sq-unbutton sq-shell-suggest-forget sq-reach"
+              aria-label="Remove from Recent"
+              tabIndex={-1}
+              onClick={(e) => {
+                // Never runs the search; the second click of a double click is not a second remove.
+                e.stopPropagation();
+                if (e.detail <= 1) onForget(i);
+              }}
+            >
+              <Icon icon={X} size={12} />
+            </button>
+          </Tooltip>
+        </>
+      );
+    case "form":
+      return (
+        <>
+          <Icon icon={FORM_ICONS[o.form]} size={14} />
+          {FORM_LABELS[o.form]}
+        </>
+      );
+  }
+}
+
+function Chooser({ icon, children }: { icon: LucideIcon; children: string }): ReactElement {
+  return (
+    <>
+      <span className="sq-shell-suggest-icon">
+        <Icon icon={icon} size={14} />
+      </span>
+      <span className="sq-menu-label">{children}</span>
+    </>
+  );
+}
+
+/** The keys that do something with the highlighted option. */
+function foot(type: SearchOption["type"] | undefined, typed: Typed | null): ReactNode {
+  if (type === "kept")
+    return (
+      <>
+        <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">esc</Kbd> Close
+      </>
+    );
+  if (type === "recent")
+    return (
+      <>
+        <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">⌘</Kbd>
+        <Kbd variant="key">⌫</Kbd> Remove from Recent <Kbd variant="key">esc</Kbd> Close
+      </>
+    );
+  if (type === "form")
+    return (
+      <>
+        Or type
+        {FORMS.map((f) => (
+          <Kbd key={f} variant="key">
+            {FORM_TEXT[f]}
+          </Kbd>
+        ))}
+      </>
+    );
+  if (typed?.form === "added")
+    return (
+      <>
+        <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">↑</Kbd>
+        <Kbd variant="key">↓</Kbd> Move
+      </>
+    );
+  return (
+    <>
+      <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">⇥</Kbd> Complete{" "}
+      <Kbd variant="key">esc</Kbd> Keep as words
+    </>
+  );
+}
+
 function Option(props: {
   id: string;
+  type: SearchOption["type"];
   on: boolean;
-  row: SearchRow | undefined;
-  list: PickList;
-  i: number;
-  button?: boolean;
-  said?: boolean;
+  onPoint(): void;
+  onChoose(): void;
   children: ReactNode;
 }): ReactElement {
+  const isButton = props.type === "form";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: keys are handled by the field.
     // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the field.
@@ -353,16 +316,16 @@ function Option(props: {
       role="option"
       aria-selected={props.on}
       className={
-        props.button
+        isButton
           ? "sq-unbutton sq-button sq-shell-suggest-form"
-          : `sq-menu-item${props.said ? " sq-shell-suggest-said" : ""}`
+          : `sq-menu-item${props.type === "said" ? " sq-shell-suggest-said" : ""}`
       }
-      data-variant={props.button ? "neutral" : undefined}
-      data-size={props.button ? "sm" : undefined}
+      data-variant={isButton ? "neutral" : undefined}
+      data-size={isButton ? "sm" : undefined}
       data-highlighted={props.on ? "" : undefined}
-      onPointerMove={() => !props.on && props.list.setActive(props.i)}
+      onPointerMove={() => !props.on && props.onPoint()}
       // The second click of a double click lands on the row that took this one's place.
-      onClick={(e) => e.detail <= 1 && props.row?.choose()}
+      onClick={(e) => e.detail <= 1 && props.onChoose()}
     >
       {props.children}
     </div>

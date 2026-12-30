@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 const PRIVATE = [
   /\b(?:design )?round \d+\b/i, // the round of a design
   /\bR\d{1,2}-\d/, // a drawing of one
-  /\blanes? [A-Z]{2}\d/, // a piece of the plan
+  /\b[Ll]anes? [A-Z]{2}\d?\b/, // a piece of the plan
   /\b(?:a later|another|this|the \w+) lane(?:'s)?\b(?! (?:is|until|checks|like))/,
   /\bphase \d/i,
   /\brecipes? §|\(§\d/,

@@ -9,7 +9,7 @@ import {
 } from "./matchCaption.ts";
 
 describe("the picture-text caption", () => {
-  it("quotes the snippet in the board's words", () => {
+  it("quotes the snippet", () => {
     expect(pictureCaption({ snippet: "HARBOR 26" })).toBe("Text in the picture: “HARBOR 26”");
   });
   it("says that what it quotes was said of a detail", () => {
