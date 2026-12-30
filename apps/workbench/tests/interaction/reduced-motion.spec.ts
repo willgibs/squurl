@@ -109,7 +109,15 @@ for (const motion of ["reduce", "no-preference"] as const) {
     test("the window that comes round the sample library", async ({ page }) => {
       await openStory(page, "app-first-launch--empty");
       const stop = await watch(page, ".sq-shell");
-      await page.getByRole("button", { name: /Sample Library/ }).click();
+      const samples = page.getByRole("button", { name: /Sample Library/ });
+      await samples.hover();
+      await page.mouse.down();
+      // Held down, a button gets a little smaller; with Reduce Motion it stays as it is.
+      await expect(samples).toHaveCSS(
+        "transform",
+        motion === "reduce" ? "matrix(1, 0, 0, 1, 0, 0)" : "matrix(0.98, 0, 0, 0.98, 0, 0)",
+      );
+      await page.mouse.up();
       await expect(page.locator(".sq-shell-rail")).toBeVisible();
       const came = await stop();
       if (motion === "reduce") expect(came).toEqual([]);
