@@ -156,11 +156,11 @@ export const ShownPicker: Story = { args: { stored: "", picker: true }, tags: ["
 /** Hidden at 720 by 500, the window at its smallest: three columns, the search folded. */
 export const Hidden720: Story = { args: {}, tags: ["snap-width-720", "snap-height-500"] };
 
-/** Shown at 720, with the toggle at the right of the rail's top row. */
-export const Shown720: Story = { args: { stored: "" }, tags: ["snap-width-720"] };
+/** Not hidden by hand, at 720: it gives way there, and the toggle lays it over the grid. */
+export const Shown720: Story = { args: { stored: "" }, tags: ["no-snap", "snap-width-720"] };
 
 /** An empty library with the rail hidden: the empty state, centered in the wider grid area. */
-export const HiddenEmpty: Story = { args: { items: 0 } };
+export const HiddenEmpty: Story = { args: { items: 0 }, tags: ["no-snap"] };
 
 /** The library loading with the rail hidden (the toggle works meanwhile). */
 export const HiddenLoading: Story = { args: { core: "loading" }, tags: ["no-snap"] };

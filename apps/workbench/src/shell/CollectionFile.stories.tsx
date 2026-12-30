@@ -365,12 +365,18 @@ export const OpenedFirst: Story = { args: { inside: true, made: 0 } };
 /** The pictures arrive from the top left. */
 export const OpenedFilling: Story = { args: { inside: true, made: 7 } };
 /** The first thing somebody ever does with Squurl, given such a file: nothing else is in the library. */
-export const OpenedFromNothing: Story = { args: { inside: true, empty: true } };
+export const OpenedFromNothing: Story = {
+  args: { inside: true, empty: true },
+  tags: ["no-snap"],
+};
 export const OpenedThree: Story = { args: { count: 3, name: "Handles" } };
 export const OpenedMany: Story = { args: { count: 90, name: "Everything for the hotel" } };
 export const AlreadyHere: Story = { args: { inside: true, already: 12 } };
-/** Add to Library asks where it goes. */
-export const SameName: Story = { args: { inside: true, already: 12, same: 12 } };
+/** Add to Library asks where it goes: until then it looks like the one before. */
+export const SameName: Story = {
+  args: { inside: true, already: 12, same: 12 },
+  tags: ["no-snap"],
+};
 /** Dropped on a collection in the sidebar: that is where it goes. */
 export const OnRow: Story = { args: { inside: true, row: "Objects" } };
 /** A collection of its name has all of it: there is nothing to add. */

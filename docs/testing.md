@@ -16,7 +16,7 @@ What each suite proves, and when to run it. While you work, run the narrow test 
 
 | Command | What it proves | Run it when |
 |---|---|---|
-| `just ui-test` | The interface answers real keys, clicks and drags: focus order, menus, dialogs, selection, undo, accessible names. WebKit, which the Mac app uses, and Chromium; `just ui-test webkit` or `just ui-test chromium` runs them in that one | You touched the interface |
+| `just ui-test` | The interface answers real keys, clicks and drags: focus order, menus, dialogs, selection, undo, accessible names. WebKit, which the Mac app uses, and Chromium | You touched the interface: `just ui-test webkit` is enough while you work, since Chromium stands for the site's visitors and runs on `main` every night |
 | `just ui-snap` | No story changed its look, light or dark. Every story is compared with its picture in `apps/workbench/baselines`. Mac only, since fonts differ elsewhere | You touched the interface or a token |
 | `just smoke` | The two built apps work as apps: the page loads, a picture goes in and its thumbnail comes back, another program pairs and adds, one copy runs, the window returns to its place | The app must show your change, or you touched `native/` |
 | `just real` | A few walks a person takes, on the app's own page in a headless browser and the real core: a first start, folders and an Eagle library in and out again, a detail, finding and filing, a search that is kept, an agent let in. Each asks the window and the core ([how to add one](../apps/mac-ui/real/README.md)). Under a minute once built | You touched what the interface asks of the core, or what the core answers |

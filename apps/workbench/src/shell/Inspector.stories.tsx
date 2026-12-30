@@ -601,8 +601,11 @@ export const PaletteSix: Story = { args: { item: "image", show: "inspector", pal
 export const PaletteOne: Story = {
   args: { item: "image", show: "inspector", palette: [0xffffff] },
 };
-/** A picture not read yet: a blank strip holds its colors' place. */
-export const PalettePending: Story = { args: { item: "image", show: "inspector", pending: true } };
+/** A picture with text that is not read yet: a blank strip holds its colors' place, and there is no
+ * Text in Picture until the text comes. */
+export const PalettePending: Story = {
+  args: { item: "image", show: "inspector", pending: true, text: { text: TEXT_THREE } },
+};
 /** A color's menu: Copy, then "Show Items of This Color". */
 export const PaletteMenu: Story = {
   args: { item: "image", show: "swatchMenu", palette: BOARD },
@@ -677,10 +680,6 @@ export const TextTwoLanguages: Story = {
     text: { text: NIGHT_MARKET, languages: ["ja", "en"] },
     seen: true,
   },
-};
-/** A picture with text, still being read: no Text in Picture until the text comes (fault 7). */
-export const TextReading: Story = {
-  args: { item: "image", show: "inspector", pending: true, text: { text: TEXT_THREE } },
 };
 /** The line said once over the first text shown, with its ×. */
 export const TextOnce: Story = {

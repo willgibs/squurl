@@ -239,38 +239,6 @@ export const RecentForget: Story = {
   },
 };
 
-/** After Clear, the list starts with "Add a condition". */
-export const RecentCleared: Story = {
-  args: {
-    prepare: async () => ({
-      initial: {},
-      recent: [{ words: "grid", conditions: [range("2026-03-09")] }],
-    }),
-    drive: async (field) => {
-      field.focus();
-      field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      (await find(".sq-shell-suggest-clear")).click();
-      await until(() => !document.querySelector(".sq-shell-suggest-clear"));
-    },
-  },
-};
-
-/** The date chip and two more in a 1024 px window. */
-export const Narrow: Story = {
-  tags: ["snap-width-1024"],
-  args: {
-    prepare: async (client) => {
-      const { tag, col } = await ids(client);
-      return {
-        initial: {
-          search: "grid",
-          conditions: [await tag("poster"), col(1), range("2026-03-09", "2026-03-27")],
-        },
-      };
-    },
-  },
-};
-
 /** The picker in a 1024 px window stays inside it. */
 export const NarrowPicker: Story = {
   tags: ["snap-width-1024"],

@@ -77,11 +77,13 @@ function CreditsStory(p: Setup): ReactElement {
       setSize(laid);
     })();
   }, []);
+  // The whole page in the window, so that its picture shows what is on it.
+  const fit = size ? Math.min(1, innerWidth / size.width, innerHeight / size.height) : 1;
   return (
     <div
       ref={host}
       data-settling={size ? undefined : ""}
-      style={{ position: "relative", width: size?.width, height: size?.height }}
+      style={{ position: "relative", width: size?.width, height: size?.height, zoom: fit }}
     />
   );
 }
@@ -90,6 +92,7 @@ export default {
   title: "App/Board credits",
   component: CreditsStory,
   parameters: { layout: "fullscreen" },
+  tags: ["snap-wide"],
 } satisfies Meta<typeof CreditsStory>;
 type Story = StoryObj<typeof CreditsStory>;
 
