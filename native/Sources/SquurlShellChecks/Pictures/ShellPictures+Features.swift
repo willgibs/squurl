@@ -281,6 +281,31 @@ extension ShellPictures {
             bar.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
             return P.done(await P.until(() => P.all(".sq-focus-closely").length, 3000), "the line for its frames did not open");
             """),
+        // Two moments of it pointed at, and the second one pressed: the video stands there.
+        "focus-video-details": feature(
+            """
+            if (!F.video) return P.done(false, "the video was not added");
+            await P.point(F.video, [
+              { moment: 0.6, at: [0.1, 0.2, 0.3, 0.3], words: "The first frame that reads on its own" },
+              { moment: 1.8, at: [0.45, 0.35, 0.3, 0.35], words: "Everything rests here before it turns back" }]);
+            // Not by P.focus: a video that plays is never still, which that waits for.
+            window.__picsShown = true;
+            P.emit("shell.showItem", { id: F.video });
+            await P.until(() => P.all(".sq-grid [aria-selected='true']").length > 0, 5000);
+            P.cmd("item.openFocused");
+            if (!(await P.until(() => P.all(".sq-focus-bar").length, 8000))) return P.done(false, "the video did not open");
+            const shown = () => P.all(".sq-shell-inspector .sq-shell-details").length > 0;
+            if (!shown()) P.cmd("focus.inspector");
+            if (!(await P.until(shown, 4000))) return P.done(false, "the Inspector did not open");
+            const rows = () => P.all(".sq-pointed-crop");
+            if (!(await P.until(() => rows().length === 2, 5000))) return P.done(false, `${rows().length} of 2 details are in the list`);
+            P.press(rows()[1]);
+            const marks = () =>
+              [...document.querySelectorAll(".sq-pointed-mark")].some((m) => Number(m.style.opacity) > 0);
+            if (!(await P.until(marks, 5000))) return P.done(false, "no corners show on the video");
+            P.stir();
+            return P.done();
+            """),
     ]
 
     /// Makes what they show. The pictures are the seed's: makers for a few, two collections, a kept

@@ -263,6 +263,12 @@ launch
 # run that left pictures out, but not after one that was stopped before its sheets.
 if [ -z "$pid" ] && [ -s "$out/ids.json" ] && [ -s "$out/sheet-01.png" ]; then
   launch SQUURL_PICTURES_AGAIN=1
+  # And on a disk that is ejected while it is open: a folder that Squurl is told is one.
+  if [ -z "$pid" ]; then
+    mkdir "$sandbox/Field Drive"
+    mv "$sandbox/Main.squurllibrary" "$sandbox/Field Drive/"
+    launch SQUURL_PICTURES_ON_DISK=1 SQUURL_LIBRARY="$sandbox/Field Drive/Main.squurllibrary"
+  fi
 fi
 grep "^pictures:" "$sandbox.log" | grep -vE "^pictures: (FAIL not drawn: |WRONG )" || true
 for need in MISSING.txt sheet-01.png; do

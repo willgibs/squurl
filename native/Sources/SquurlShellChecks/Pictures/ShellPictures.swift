@@ -72,7 +72,7 @@ enum ShellPictures {
     /// cannot be reached is named in `MISSING.txt`, never skipped in silence.
     static func run(
         host: ShellHost, folder: URL, library: URL, service: Task<AppService?, Never>?,
-        ingestIdle: () async -> Bool
+        disk: SmokeDisk?, ingestIdle: () async -> Bool
     ) async -> Bool {
         begin("loading the interface")
         guard await host.waitForLoad(), let webView = host.webView, let window = host.window
@@ -80,8 +80,11 @@ enum ShellPictures {
             print("pictures: FAIL the interface did not load: \(host.lastLoadError ?? "?")")
             return false
         }
+        if let disk {
+            return await runAgain(webView, window, folder, onDisk) { try await disk.eject() }
+        }
         if ProcessInfo.processInfo.environment["SQUURL_PICTURES_AGAIN"] != nil {
-            return await runAgain(webView, window, folder)
+            return await runAgain(webView, window, folder, afterRestart)
         }
         let seedFile = folder.appending(path: "seed.json")
         guard let seed = try? String(contentsOf: seedFile, encoding: .utf8) else {
@@ -176,6 +179,7 @@ enum ShellPictures {
         }
         _ = try await walk.page("await window.__pics.settle(); return '{}';")
         await walk.everywhere(states)
+        await walk.everywhere(passingStates)
         await held(&walk)
         await overOtherApps(&walk, host: host)
         await walk.everywhere(youngStates)
@@ -209,14 +213,26 @@ enum ShellPictures {
         try? (before + line).write(to: file, atomically: true, encoding: .utf8)
     }
 
+    /// The launch with the library on a disk of its own (`SQUURL_PICTURES_ON_DISK`).
+    static let isOnDisk =
+        ProcessInfo.processInfo.environment["SQUURL_PICTURES_ON_DISK"] != nil
+    private static let onDisk: KeyValuePairs<String, String> = [
+        "library-away": body(
+            """
+            return P.done(await P.until(() => P.all(".sq-away").length, 8000), "nothing says that the disk is away");
+            """)
+    ]
+
     /// The seed's ids, for the launch after this one.
     private static func idsFile(_ folder: URL) -> URL { folder.appending(path: "ids.json") }
 
     /// The second launch (`SQUURL_PICTURES_AGAIN`), on the library the first one seeded and closed:
-    /// what a person finds on opening Squurl again.
-    private static func runAgain(_ webView: WKWebView, _ window: NSWindow, _ folder: URL) async
-        -> Bool
-    {
+    /// what a person finds on opening Squurl again. Or the one after it, where the library lies on a
+    /// disk that goes `first`.
+    private static func runAgain(
+        _ webView: WKWebView, _ window: NSWindow, _ folder: URL,
+        _ list: KeyValuePairs<String, String>, first: () async throws -> Void = {}
+    ) async -> Bool {
         guard let ids = try? String(contentsOf: idsFile(folder), encoding: .utf8) else {
             print("pictures: FAIL the first launch left no ids.json")
             return false
@@ -231,7 +247,8 @@ enum ShellPictures {
             _ = try await walk.page(helpers)
             _ = try await walk.page(
                 "window.__picsIds = JSON.parse(ids); return '{}';", ["ids": ids])
-            await walk.everywhere(afterRestart)
+            try await first()
+            await walk.everywhere(list)
         } catch {
             print("pictures: FAIL \(currentStep): \(error)")
             return false
@@ -239,7 +256,7 @@ enum ShellPictures {
         let faults = await walk.faults()
         walk.writeMissing()
         print(
-            "pictures: wrote \(walk.taken.count) pictures after a second launch;"
+            "pictures: wrote \(walk.taken.count) pictures after another launch;"
                 + " \(walk.missing.count) lines in MISSING.txt")
         sayMoves()
         sayUndrawn(walk)

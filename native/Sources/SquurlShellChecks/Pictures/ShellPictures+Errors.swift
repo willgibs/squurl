@@ -6,6 +6,7 @@ import WebKit
 extension ShellPictures {
     /// The states that show one, and a part of its words.
     static let errorsMeant = [
+        "any-app-none": "No results for",
         "file-broken": "could not be opened",
         "focus-svg-undrawn": "cannot be drawn",
     ]

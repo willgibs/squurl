@@ -70,12 +70,17 @@ public final class ChecksRunner {
     }
 
     /// The disks as the smoke run has them: its library lies on one that the run takes away and brings
-    /// back, of which this Mac knows nothing. Nil for the real ones.
+    /// back, of which this Mac knows nothing, as the last launch of the pictures does. Nil for the real
+    /// ones.
     public func volumes(of library: URL) -> (any Volumes)? {
-        guard mode.isSmoke, let folder = smokeFolder else { return nil }
-        let disk = SmokeDisk(folder)
-        smokeDisk = disk
-        return disk
+        switch mode {
+        case .smoke: smokeDisk = smokeFolder.map { SmokeDisk($0) }
+        case .pictures where ShellPictures.isOnDisk:
+            let folder = library.deletingLastPathComponent()
+            smokeDisk = SmokeDisk(folder, name: folder.lastPathComponent)
+        default: break
+        }
+        return smokeDisk
     }
 
     /// How the pictures of its library are read; nil as a person's are.
@@ -264,7 +269,7 @@ public final class ChecksRunner {
             var ok = false
             if let library = try? await library?.library(), let url {
                 ok = await ShellPictures.run(
-                    host: host, folder: folder, library: url, service: service,
+                    host: host, folder: folder, library: url, service: service, disk: smokeDisk,
                     ingestIdle: { await library.waitUntilIngestIdle(timeout: .seconds(300)) })
             } else {
                 print("pictures: FAIL the library did not open")

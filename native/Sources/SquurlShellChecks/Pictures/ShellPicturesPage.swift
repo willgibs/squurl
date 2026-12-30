@@ -94,8 +94,8 @@ extension ShellPictures {
         // Details made for one state; `home` takes them away, so that no other picture shows them.
         const pointed = [];
         const point = async (itemId, parts) => {
-          for (const { words, page, at: [x, y, width, height] } of parts) {
-            const place = { x, y, width, height, ...(page ? { page } : {}) };
+          for (const { words, page, moment, at: [x, y, width, height] } of parts) {
+            const place = { x, y, width, height, ...(page ? { page } : {}), ...(moment ? { at: moment } : {}) };
             pointed.push((await rpc("details.add", { itemId, place, ...(words ? { words } : {}) })).detail.id);
           }
         };
@@ -161,6 +161,8 @@ extension ShellPictures {
         if (client && !client.__picsPlace) {
           const call = client.call.bind(client);
           client.call = async (command, ...rest) => {
+            // No page is asked for its picture here: a state says what came of it.
+            if (command === "items.fetchPicture" && window.__picsVisit) return window.__picsVisit;
             const r = await call(command, ...rest);
             if (window.__picsRealPlace || !r || typeof r !== "object") return r;
             if (command === "app.info") { const { transientPlace, ...kept } = r; return kept; }
@@ -570,7 +572,7 @@ extension ShellPictures {
     /// Nothing in the library, for the seeding.
     static let empty = body("\(startAgain) return P.done();")
 
-    private static func body(_ code: String) -> String {
+    static func body(_ code: String) -> String {
         "const P = window.__pics; const I = window.__picsIds; return JSON.stringify(await (async () => { \(code) })());"
     }
 

@@ -6,16 +6,18 @@ import SquurlShell
 import SquurlSpool
 import Synchronization
 
-/// The disk that the smoke run's library lies on, as far as Squurl is told: in truth it is a folder
-/// in the temporary one, and no disk is connected, mounted or ejected.
+/// The disk that a check's library lies on, as far as Squurl is told: in truth it is a folder in the
+/// temporary one, and no disk is connected, mounted or ejected.
 final class SmokeDisk: Volumes {
     static let name = "Smoke disk"
+    private let name: String
     private let folder: URL
     private let aside: URL
     private let there = Mutex(true)
     private let watchers = Mutex<[any VolumeWatcher]>([])
 
-    init(_ folder: URL) {
+    init(_ folder: URL, name: String = SmokeDisk.name) {
+        self.name = name
         self.folder = folder
         aside = folder.deletingLastPathComponent().appending(
             path: folder.lastPathComponent + "-away", directoryHint: .isDirectory)
@@ -32,7 +34,7 @@ final class SmokeDisk: Volumes {
     }
 
     private var disk: Volume {
-        Volume(uuid: "SMOKE-DISK", name: Self.name, top: Self.path(folder), own: false)
+        Volume(uuid: "SMOKE-DISK", name: name, top: Self.path(folder), own: false)
     }
 
     func all() -> [Volume] {
