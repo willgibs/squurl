@@ -66,7 +66,7 @@ import Testing
         let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
         let add = try #require(try await store.activity().first)
         let collection = try await store.createCollection(named: "Refs")
-        try await store.write("test.cover", nil) { tx in
+        _ = try await store.recordedWrite("test.cover", nil) { tx in
             try tx.update(
                 "collections", key: ["id": .text(collection.rawValue)],
                 set: ["cover_item_id": .text(item.rawValue)])

@@ -389,12 +389,6 @@ public actor IngestWorker {
         for id in ids { layout.remove(id) }
     }
 
-    /// Queues failed jobs again.
-    public func retryFailed() async throws {
-        try await store.retryFailedJobs(prefix: SquurlIngest.jobPrefix)
-        gate.wake()
-    }
-
     // MARK: Progress
 
     /// Progress events from now on. Each call gets its own stream.

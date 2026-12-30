@@ -165,7 +165,7 @@ import Testing
             ])
         let brought = await rig.bringIn(["Work.library"], yes: true, starsAsTags: true)
         #expect(brought.printed.out.last == "added 2, already there 0, failed 0")
-        #expect(try await rig.core.store.tags().map(\.name) == ["5 stars", "chair"])
+        #expect(try await rig.core.store.tagInfos().map(\.name) == ["5 stars", "chair"])
 
         #expect(await rig.bringIn(["Work.library", "In"]).code == 8)
         try Data().write(to: URL(fileURLWithPath: library + "/metadata.json"))

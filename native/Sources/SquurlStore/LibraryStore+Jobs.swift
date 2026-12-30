@@ -297,21 +297,6 @@ extension LibraryStore {
         }
     }
 
-    /// Queues every failed job of this prefix again, from scratch.
-    @discardableResult
-    public func retryFailedJobs(prefix: String) async throws -> Int {
-        let now = clock().millis
-        return try await pool.write { db in
-            try db.execute(
-                sql: """
-                    UPDATE jobs SET state = 'queued', attempts = 0, last_error = NULL,
-                        run_after = 0, updated_at = ?
-                    WHERE state = 'failed' AND kind LIKE ? ESCAPE '\\'
-                    """, arguments: [now, Self.likePrefix(prefix)])
-            return db.changesCount
-        }
-    }
-
     /// What the error of a parked job begins with when it says nothing of the file.
     public static let passing = "passing: "
     /// And when the item waits for it still: the Mac had no time, and it is tried again in this run.

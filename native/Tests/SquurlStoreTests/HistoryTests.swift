@@ -172,7 +172,7 @@ import Testing
         #expect(try await store.items([second]).first?.trashedAt == nil)
         let collections = try await store.collections()
         #expect(collections.map(\.name) == ["Existing"])
-        #expect(try await store.tags().isEmpty)
+        #expect(try await store.tagInfos().isEmpty)
         #expect(try await store.activity(batch: session.batch).allSatisfy { $0.undoneBy != nil })
         await #expect(throws: StoreError.notFound(session.batch.rawValue)) {
             try await store.undo(batch: session.batch)
@@ -199,12 +199,12 @@ import Testing
         #expect(tags[0].origin == .user && tags[0].confidence == nil && tags[0].name == "Red")
         try await store.removeTag(tag, from: [item])
         #expect(try await store.items([item]).first?.tags.isEmpty == true)
-        #expect(try await store.tags().map(\.itemCount) == [0])
+        #expect(try await store.tagInfos().map(\.itemCount) == [0])
         // One out of range is refused by the database itself, with nothing of the write left.
         await #expect(throws: (any Error).self) {
             try await store.addTag(named: "x", to: [item], origin: .auto, confidence: 2)
         }
-        #expect(try await store.tags().map(\.name) == ["Red"])
+        #expect(try await store.tagInfos().map(\.name) == ["Red"])
     }
 
     @Test func collectionsNestOneLevelOnly() async throws {
@@ -221,14 +221,14 @@ import Testing
 
         // The database enforces it too, whoever writes.
         await #expect(throws: StoreError.nestingTooDeep) {
-            try await store.write("test.nest", nil) { tx in
+            _ = try await store.recordedWrite("test.nest", nil) { tx in
                 try tx.update(
                     "collections", key: ["id": .text(parent.rawValue)],
                     set: ["parent_id": .text(other.rawValue)])
             }
         }
         await #expect(throws: StoreError.nestingTooDeep) {
-            try await store.write("test.nest", nil) { tx in
+            _ = try await store.recordedWrite("test.nest", nil) { tx in
                 try tx.update(
                     "collections", key: ["id": .text(other.rawValue)],
                     set: ["parent_id": .text(child.rawValue)])

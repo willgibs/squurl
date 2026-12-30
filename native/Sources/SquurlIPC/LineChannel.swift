@@ -42,7 +42,6 @@ final class LineChannel: @unchecked Sendable {
     private var writerDone = false
     private var capacityWaiters: [CheckedContinuation<Void, Never>] = []
     private var users = 2  // the reader's owner and the writer thread
-    private var onWriterDone: [@Sendable () -> Void] = []
     private let limits: Limits
     /// Bytes handed to the kernel so far; the stall watchdog compares it between two looks.
     private let written = Atomic<Int>(0)
@@ -182,18 +181,6 @@ final class LineChannel: @unchecked Sendable {
         for waiter in waiters { waiter.resume() }
     }
 
-    /// Runs `body` once the writer has stopped (at once if it already has).
-    func whenWriterDone(_ body: @escaping @Sendable () -> Void) {
-        condition.lock()
-        if writerDone {
-            condition.unlock()
-            body()
-        } else {
-            onWriterDone.append(body)
-            condition.unlock()
-        }
-    }
-
     /// The most bytes ever queued at once (tests check back-pressure with it).
     var peakPendingBytes: Int {
         condition.lock()
@@ -244,13 +231,10 @@ final class LineChannel: @unchecked Sendable {
         if failed { shutdown(fd, SHUT_WR) } else { Posix.shutdownBoth(fd) }
         condition.lock()
         writerDone = true
-        let callbacks = onWriterDone
-        onWriterDone.removeAll()
         let waiters = takeWaiters()
         condition.broadcast()
         condition.unlock()
         for waiter in waiters { waiter.resume() }
-        for callback in callbacks { callback() }
         release()
     }
 
