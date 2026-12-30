@@ -124,10 +124,15 @@ function notHad(page: readonly ViewRow[], had: Set<ItemID>): ViewRow[] {
  */
 const FROM_FILES: ReadonlySet<ChangeEntity> = new Set(["item_media", "item_color", "item_text"]);
 
+/** The orders in which a picture has its place once it has been read. */
+const goesByLook = (sort: ItemSort | undefined): boolean =>
+  sort === "by_color" || sort === "by_likeness";
+
 /**
  * Whether what was read from a file can put its save in or out of a query, or in another place.
- * By the contract and the core only one order and four conditions ask for any of it:
- * - the order `by_color`: goes by the palette, which counts once the picture has been read.
+ * By the contract and the core only two orders and four conditions ask for any of it:
+ * - the orders `by_color` and `by_likeness`: go by the palette and by how the picture looks, which
+ *   count once it has been read.
  * - `kinds`: a save's kind is taken from its name until its file is read.
  * - `picture`: so is whether it has a picture of its own.
  * - `color`: found by the palette, and ordered by it (`nearest_color` exists only beside a color).
@@ -144,7 +149,7 @@ export function filesDecide(
 ): boolean {
   const read = entities.filter((e) => FROM_FILES.has(e));
   if (read.length === 0) return false;
-  if (filter.color !== undefined || sort === "by_color") return true;
+  if (filter.color !== undefined || goesByLook(sort)) return true;
   if (read.includes("item_text") && filter.text) return true;
   const media = read.some((e) => e !== "item_text");
   return media && (Boolean(filter.kinds?.length) || filter.picture !== undefined);
@@ -181,8 +186,8 @@ export function affectsQuery(
     if ((e === "item_text" || e === "tag") && filter.text) return true;
     // A picture's reading (`analysis.ready`) comes as its text, its colors with it: until then the
     // core finds it by none, so a search by color gains it now. (0 is a color: black.) And in the
-    // order by color it stood at the end.
-    if (e === "item_text" && (filter.color !== undefined || sort === "by_color")) return true;
+    // orders by color and by likeness it stood at the end.
+    if (e === "item_text" && (filter.color !== undefined || goesByLook(sort))) return true;
   }
   return false;
 }

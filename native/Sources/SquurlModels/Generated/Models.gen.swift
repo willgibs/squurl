@@ -6865,7 +6865,7 @@ extension API {
         case all = "all"
     }
 
-    /// nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, and those before its description, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.
+    /// nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, and those before its description, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out. by_likeness: pictures that look alike near each other, one kind passing into the next, as one long walk through them all; items without a picture that has been read come last, newest first. The walk is worked out for the whole library and kept: a new picture takes its place beside its likes. It is never the order when sort is left out.
     public enum ItemSort: String, Codable, Hashable, Sendable, CaseIterable {
         case newest = "newest"
         case oldest = "oldest"
@@ -6873,6 +6873,7 @@ extension API {
         case nearestColor = "nearest_color"
         case bestMatch = "best_match"
         case byColor = "by_color"
+        case byLikeness = "by_likeness"
     }
 
     public struct ItemTag: APIPayload {

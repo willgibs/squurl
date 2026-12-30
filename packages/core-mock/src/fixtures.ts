@@ -254,6 +254,11 @@ export interface GivenLibrary {
    * their palettes.
    */
   apart?: readonly (readonly number[])[];
+  /**
+   * The order `by_likeness` as the Swift core walked it: for each place the item's number in `items`.
+   * Absent: the mock gathers pictures by color.
+   */
+  likeness?: readonly number[];
 }
 
 /** What the picture analysis starts from for a given item. */
@@ -264,6 +269,8 @@ export interface GivenReading {
   labels: string[];
   /** Its measured distance to each other given item, where the library has them. */
   apart?: ReadonlyMap<ItemID, number>;
+  /** Its place in the order `by_likeness`, where the library came with that. */
+  likeness?: number;
 }
 
 /** What a Mac calls a screenshot taken then, by the clock on its wall. */
@@ -373,6 +380,11 @@ export function seedGiven(
     const apart = measured(library.items, library.apart, idOf);
     for (const [id, reading] of readings) reading.apart = apart.get(id) as Map<ItemID, number>;
   }
+  library.likeness?.forEach((at, place) => {
+    const reading = readings.get(idOf.get(library.items[at] as GivenItem) as ItemID);
+    if (!reading) throw new Error(`no item ${at} for the order by likeness`);
+    reading.likeness = place;
+  });
   seedBoards(tables, ids, library.boards ?? [], pictures, now);
   return readings;
 }

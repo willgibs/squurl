@@ -383,12 +383,14 @@ extension LibraryStore {
     /// Pages are keyset-paginated: pass the returned `next` to continue. Each page and its
     /// total are read in one snapshot, but pages are separate reads; under `mostViewed` a
     /// changing count can shift an item between pages (see `ItemSort`). `byColor` goes by
-    /// `place`: a stored palette's place among all, the smallest first. `run` is one number for all
+    /// `place`: a stored palette's place among all, the smallest first; `byLikeness` by `places`, a
+    /// picture's place by its item's row number. `run` is one number for all
     /// the pages that continue one first page. What the first has found out is kept for them: the
     /// total, and the order where it has to be worked out (`KeptOrder`). `client` asks for them.
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
-        place: (@Sendable ([StoredColor]) -> Int)? = nil, run: Int? = nil, client: ClientID? = nil,
+        place: (@Sendable ([StoredColor]) -> Int)? = nil, places: [Int64: Int64]? = nil,
+        run: Int? = nil, client: ClientID? = nil,
         after cursor: PageCursor? = nil,
         limit: Int = 200
     ) async throws -> ItemPage {
@@ -399,22 +401,26 @@ extension LibraryStore {
             case .nearestColor: filter.color == nil ? .newest : .near
             case .bestMatch: .placed
             case .byColor: place == nil ? .newest : .placed
+            case .byLikeness: places == nil ? .newest : .placed
             case .newest: .newest
             case .oldest: .oldest
             case .mostViewed: .mostViewed
             }
         let words = sort == .bestMatch ? phrases : []
         let place = sort == .byColor ? place : nil
+        let places = sort == .byLikeness ? places : nil
         // Where no index gives the order, it is worked out from every match.
-        if filter.color != nil || place != nil || !phrases.isEmpty {
+        if filter.color != nil || place != nil || places != nil || !phrases.isEmpty {
             return try await pool.read { db in
                 try self.orderedPage(
                     db, filter, order, run: run, client: client, after: cursor, limit: limit
                 ) {
                     if let color = filter.color {
-                        return try Self.ofColor(
-                            db, filter, color, order, phrases: words, place: place)
+                        let found = try Self.ofColor(
+                            db, filter, color, order, phrases: words, place: place, places: places)
+                        return places == nil ? found : Self.ranked(found)
                     }
+                    if let places { return try Self.byLikeness(db, filter, places: places) }
                     if let place { return try Self.byColor(db, filter, place: place) }
                     return try Self.found(db, filter, phrases, order)
                 }
@@ -422,9 +428,9 @@ extension LibraryStore {
         }
         let (keyColumn, descending) =
             switch sort {
-            // Without a color nothing is near, without words nothing fits and without `place` nothing
+            // Without a color nothing is near, without words nothing fits and without places nothing
             // has one: as newest (`ItemSort`).
-            case .newest, .nearestColor, .bestMatch, .byColor: ("added_at", true)
+            case .newest, .nearestColor, .bestMatch, .byColor, .byLikeness: ("added_at", true)
             case .oldest: ("added_at", false)
             case .mostViewed: ("view_count", true)
             }

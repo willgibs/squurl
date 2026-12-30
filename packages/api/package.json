@@ -12,6 +12,7 @@
     "./board-layout": "./src/board-layout.ts",
     "./board-take": "./src/board-take.ts",
     "./color-order": "./src/color-order.ts",
+    "./likeness-order": "./src/likeness-order.ts",
     "./page-card": "./src/page-card.ts",
     "./invisible": "./src/invisible.ts",
     "./text-search": "./src/text-search.ts",

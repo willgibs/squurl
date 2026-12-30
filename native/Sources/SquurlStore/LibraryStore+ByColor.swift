@@ -111,7 +111,7 @@ extension LibraryStore {
         try eachRow(db, try db.makeStatement(sql: sql), arguments, body)
     }
 
-    private static func eachRow(
+    static func eachRow(
         _ db: Database, _ statement: Statement, _ arguments: StatementArguments,
         _ body: (OpaquePointer) throws -> Void
     ) throws {

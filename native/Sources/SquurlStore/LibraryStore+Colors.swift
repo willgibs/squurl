@@ -96,7 +96,7 @@ public struct ColorCondition: Hashable, Sendable {
 
 extension PageCursor {
     /// A cursor at several sort keys (`ItemSort.nearestColor` has three, `bestMatch` and
-    /// `byColor` two) and an id.
+    /// `byColor` and `byLikeness` two) and an id.
     public init(sortKeys: [Int64], id: String) {
         self.init(key: sortKeys.first ?? 0, rest: Array(sortKeys.dropFirst()), id: id)
     }
@@ -182,7 +182,7 @@ extension LibraryStore {
     /// own is `near`, and in any other it only filters.
     static func ofColor(
         _ db: Database, _ filter: ItemFilter, _ color: ColorCondition, _ order: ListOrder,
-        phrases: [String], place: (([StoredColor]) -> Int)?
+        phrases: [String], place: (([StoredColor]) -> Int)?, places: [Int64: Int64]?
     ) throws -> [KeptOrder.Entry] {
         let fits = phrases.isEmpty ? [:] : try fits(db, filter, phrases: phrases)
         var ids: [String] = []
@@ -203,6 +203,7 @@ extension LibraryStore {
             entry.place =
                 switch order {
                 case .near: ListOrder.near(match)
+                case .placed where places != nil: places?[entry.rid] ?? .max
                 case .placed: phrases.isEmpty ? Int64(place?(colors) ?? 0) : fits[id] ?? 0
                 case .newest, .oldest: 0
                 case .mostViewed: -entry.place
