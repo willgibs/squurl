@@ -423,7 +423,7 @@ export class GridController<Id, R> implements Ground<Id> {
       this.lastScroll = { t: performance.now(), top };
       this.placeFromScroll(top);
     } else this.placeFromScroll(0);
-    if (scene) this.travels.turn(scene);
+    if (scene) this.turn(scene);
     this.updateWindow(true);
   }
 
@@ -1117,6 +1117,7 @@ export class GridController<Id, R> implements Ground<Id> {
   }
 
   handleScroll(top: number, now = performance.now()): void {
+    if (top !== this.scrollTop) this.inSightOnly = false;
     const v = scrollSpeed(this.lastScroll.top, this.lastScroll.t, top, now);
     this.lastScroll = { t: now, top };
     if (top <= 0 && this.waitsAbove) {
@@ -1144,13 +1145,19 @@ export class GridController<Id, R> implements Ground<Id> {
     return out;
   }
 
+  /**
+   * The cards set off sooner without those out of sight, which come as all are in their places or as
+   * the grid is scrolled.
+   */
+  private inSightOnly = false;
+
   updateWindow(force = false): void {
     if (this.wantRest && this.nearsEnd()) this.wantRest();
     const next = visibleIndices(
       this.layout,
       this.viewTop,
       this.viewportH,
-      this.opts.overscanPx,
+      this.inSightOnly ? 0 : this.opts.overscanPx,
       this.pinnedIndices(),
     ).filter((i) => i < this.layout.count);
     if (!force && sameIndices(next, this.visible)) return;
@@ -1266,6 +1273,7 @@ export class GridController<Id, R> implements Ground<Id> {
 
   /** From there to where the cards belong now, with the next commit; without it they are there at once. */
   private turn(was: Scene<Id> | null, wave = false): void {
+    this.inSightOnly = was !== null;
     if (was) this.travels.turn(was, wave);
     else this.travels.stop();
   }
@@ -1490,7 +1498,8 @@ export class GridController<Id, R> implements Ground<Id> {
     return this.els.get(id);
   }
 
-  changed(): void {
+  rests(): void {
+    this.inSightOnly = false;
     this.updateWindow(true);
   }
 
