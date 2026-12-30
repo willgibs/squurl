@@ -115,6 +115,15 @@ extension ShellSmoke {
         return event
     }
 
+    /// Whether what is open is still on its way somewhere. Its place alone does not say so: while a busy
+    /// Mac draws no frame, it seems to stand where it is.
+    static let flies = #"""
+        const flies = () => !!document.querySelector(".sq-morph[data-open]")
+          ?.getAnimations({ subtree: true }).some((a) => a.playState !== "finished"
+            && a.effect?.getComputedTiming().endTime !== Infinity);
+
+        """#
+
     private static let dragUntil = #"""
         const until = async (done) => {
           const end = Date.now() + ceiling;
@@ -130,7 +139,7 @@ extension ShellSmoke {
     /// Opens a save and says where to take hold of it and where beside it to click. From here on the
     /// page keeps what it hears of the button, for a check that fails to say.
     private static let dragOpens =
-        dragUntil + #"""
+        dragUntil + flies + #"""
             if (!window.__dragHeard) {
               const heard = [];
               for (const type of ["pointerdown", "mousedown", "pointerup", "pointercancel", "mouseup",
@@ -156,12 +165,12 @@ extension ShellSmoke {
               ?.getAttribute("aria-label")?.includes(title)))
               return JSON.stringify({ why: `${title} was not selected` });
             emit("shell.menuCommand", { command: "item.openFocused" });
-            // Come to rest: the same place for ten looks.
+            // Come to rest: its flight is over, and the same place for ten looks.
             let [was, same] = ["", 0];
             const box = () => (document.querySelector(".sq-pdf-page[data-shown]")
               ?? document.querySelector(there))?.getBoundingClientRect();
             const rests = () => {
-              const r = opened() && document.querySelector(there) ? box() : undefined;
+              const r = opened() && document.querySelector(there) && !flies() ? box() : undefined;
               const at = r && r.width > 0 ? `${r.x} ${r.y} ${r.width} ${r.height}` : "";
               same = at && at === was ? same + 1 : 0;
               was = at;
@@ -192,7 +201,9 @@ extension ShellSmoke {
     private static let dragCloses =
         dragUntil + #"""
             const closed = await until(() => !opened() && !document.querySelector(".sq-focus-stage"));
-            const how = closed ? "closed" : `still open; ${window.__dragHeard()}`;
+            const r = document.querySelector(".sq-morph-image")?.getBoundingClientRect();
+            const how = closed ? "closed" : `still open; ${window.__dragHeard()}; `
+              + `the picture from ${r?.left},${r?.top} to ${r?.right},${r?.bottom}`;
             // Left open, it would be in the way of the checks that follow.
             if (!closed) await until(() => (press("Escape"), !document.querySelector(".sq-focus-stage")));
             return JSON.stringify({ closed, how });
