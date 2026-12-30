@@ -527,6 +527,36 @@ test("of nothing but notes there is no picture to keep", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Keep as Picture" })).toHaveCount(0);
 });
 
+test("what stands there follows when the Mac changes between Light and Dark", async ({ page }) => {
+  await openStory(page, "app-everything--notes");
+  await page.keyboard.press("ControlOrMeta+0");
+  await reads(page, "everything");
+  /** How much of the wall is light, of a hundred. */
+  const light = async () => {
+    const shot = (await page.locator(".sq-wall canvas").screenshot()).toString("base64");
+    return page.evaluate(async (png) => {
+      const from = await fetch(`data:image/png;base64,${png}`);
+      const picture = await createImageBitmap(await from.blob());
+      const at = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+      if (!at) throw new Error("no canvas");
+      at.drawImage(picture, 0, 0);
+      const { data } = at.getImageData(0, 0, picture.width, picture.height);
+      let n = 0;
+      for (let i = 1; i < data.length; i += 4) if ((data[i] as number) > 128) n++;
+      return Math.round((n / (data.length / 4)) * 100);
+    }, shot);
+  };
+  const scheme = (to: string) =>
+    page.evaluate((s) => {
+      document.documentElement.dataset.scheme = s;
+    }, to);
+  await expect.poll(light).toBe(100);
+  await scheme("dark");
+  await expect.poll(light).toBeLessThan(5);
+  await scheme("light");
+  await expect.poll(light).toBe(100);
+});
+
 test("the picture has what is seen: a search's own lit, nothing hidden, and none without its panel", async ({
   page,
 }) => {

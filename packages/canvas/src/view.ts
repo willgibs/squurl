@@ -11,7 +11,7 @@
 
 import { BOARD_GAP_DEFAULT } from "@squurl/api/board-layout";
 import type { BoardNodeText, BoardTake, BoardTextPatch } from "@squurl/api/types";
-import { prefersReducedMotion } from "@squurl/tokens";
+import { onColors, prefersReducedMotion } from "@squurl/tokens";
 import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
 import { Camera, sameView } from "./camera.ts";
 import { type Carried, CarryGesture, type Landing, newBoxes } from "./carry.ts";
@@ -239,9 +239,7 @@ export class BoardView {
   readonly #isWhole: (item: BoardItem) => boolean;
   readonly #resize: ResizeObserver;
   readonly #zoomed: () => void;
-  readonly #scheme: MutationObserver;
-  readonly #dark = window.matchMedia("(prefers-color-scheme: dark)");
-  readonly #contrast = window.matchMedia("(prefers-contrast: more)");
+  readonly #colored: () => void;
   readonly #off: () => void;
   readonly #listeners = new Set<() => void>();
 
@@ -409,10 +407,7 @@ export class BoardView {
     window.addEventListener("blur", this.#onWindowBlur);
     window.addEventListener("click", this.#onAnyClick, true);
 
-    this.#scheme = new MutationObserver(this.#onScheme);
-    this.#scheme.observe(document.documentElement, { attributeFilter: ["data-scheme"] });
-    this.#dark.addEventListener("change", this.#onScheme);
-    this.#contrast.addEventListener("change", this.#onScheme);
+    this.#colored = onColors(this.#onColors);
     this.#off = opts.engine.subscribe(this.#onChange);
     this.#resize = new ResizeObserver(([entry]) => {
       const { width: w, height: h } = entry?.contentRect ?? { width: 0, height: 0 };
@@ -445,9 +440,7 @@ export class BoardView {
     this.#off();
     this.#resize.disconnect();
     this.#zoomed();
-    this.#scheme.disconnect();
-    this.#dark.removeEventListener("change", this.#onScheme);
-    this.#contrast.removeEventListener("change", this.#onScheme);
+    this.#colored();
     this.#far.hide();
     this.#behind.clear();
     this.#layer.destroy();
@@ -901,7 +894,7 @@ export class BoardView {
 
   // --- what is drawn ---
 
-  #onScheme = (): void => {
+  #onColors = (): void => {
     this.#far.refresh();
     this.#layer.inkAgain();
     this.#redraw("over");

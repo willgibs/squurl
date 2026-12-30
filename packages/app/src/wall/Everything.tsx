@@ -4,6 +4,7 @@ import type { Item, ItemID } from "@squurl/api/types";
 import { onScreenPixels, screenPixels } from "@squurl/canvas/density";
 import type { CoreClient } from "@squurl/core-client";
 import { type ItemQuery, type LibraryStore, tileOf, type ViewQuery } from "@squurl/data";
+import { onColors } from "@squurl/tokens";
 import { modalOpen } from "@squurl/ui";
 import {
   type ReactElement,
@@ -225,6 +226,7 @@ export function Everything(p: EverythingProps): ReactElement {
   // biome-ignore lint/correctness/useExhaustiveDependencies: ended when one of these is another.
   useLayoutEffect(() => () => session.current?.end(), [view, p.client, p.store]);
 
+  // Its room, its pixels or its colors are others.
   const resized = useEffectEvent(() => {
     if (!session.current) return;
     place();
@@ -233,7 +235,8 @@ export function Everything(p: EverythingProps): ReactElement {
   useEffect(() => {
     const el = p.area.current;
     if (!el) return;
-    const ends = [onResize([el], () => resized()), onScreenPixels(() => resized())];
+    const again = () => resized();
+    const ends = [onResize([el], again), onScreenPixels(again), onColors(again)];
     return () => {
       for (const end of ends) end();
     };
