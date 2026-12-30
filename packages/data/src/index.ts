@@ -94,9 +94,10 @@ export {
 export { chunk, LIMITS } from "./limits.ts";
 export { blank, PICTURE_KINDS, recognized } from "./markPick.ts";
 export { MEDIA_TYPES } from "./mediaTypes.ts";
+export { matchByName } from "./names.ts";
 export { type PairingSnapshot, PairingStore } from "./pairing.ts";
 export { type PairingLevel, scopesFor } from "./pairingRequest.ts";
-export { matchByName, type PaletteSaves, PaletteSearch, paletteText } from "./palette.ts";
+export { type PaletteSaves, PaletteSearch, paletteText } from "./palette.ts";
 export {
   affectsQuery,
   asksForClosest,

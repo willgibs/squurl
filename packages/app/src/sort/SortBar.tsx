@@ -1,6 +1,6 @@
 // The bar under the save: what Return does, and the field that finds a collection or names one.
 import type { Collection } from "@squurl/api/types";
-import type { SortingSave } from "@squurl/data";
+import { matchByName, type SortingSave } from "@squurl/data";
 import { Button, Glass, Icon, Kbd, once } from "@squurl/ui";
 import { Check, CornerDownLeft, FolderPlus, Plus, Search } from "lucide-react";
 import {
@@ -247,11 +247,9 @@ function FindField({
 
   const all = railOrder(collections);
   const typed = text.trim().toLowerCase();
-  const found = all.filter((c) => fullName(c).toLowerCase().includes(typed));
+  const found = typed ? matchByName(all, text, (c) => [fullName(c)]) : all;
   const likely = typed ? [] : current.likely.flatMap((l) => all.find((c) => c.id === l.id) ?? []);
   const others = found.filter((c) => !likely.includes(c));
-  // Names and words that begin with what was typed come before those that only hold it.
-  if (typed) others.sort((a, b) => begins(b, typed) - begins(a, typed));
   const row = (c: Collection, group?: string): PickOption => ({
     key: c.id,
     ...(group ? { group } : {}),
@@ -316,13 +314,6 @@ function FindField({
       </Glass>
     </div>
   );
-}
-
-/** 2 when the name begins with what was typed, 1 when a word in it does, else 0. */
-function begins(c: Collection, typed: string): number {
-  const name = fullName(c).toLowerCase();
-  if (name.startsWith(typed)) return 2;
-  return name.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(typed)) ? 1 : 0;
 }
 
 /** An input method is still writing a word: its Return and Escape are its own. */

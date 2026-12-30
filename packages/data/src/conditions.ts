@@ -28,6 +28,7 @@ import type {
 import { dayText, type SearchClock } from "./days.ts";
 import { holdsWords } from "./holdsWords.ts";
 import { LIMITS } from "./limits.ts";
+import { matchByName } from "./names.ts";
 
 export { ordered } from "@squurl/api/search-days";
 
@@ -185,19 +186,18 @@ export interface Choice {
 
 const MAX_CHOICES = 8;
 
-/** The values a typed form offers, matched on the shown name; empty means it stays words. */
+/** The values a typed form offers, matched on the shown name, best first; empty means it stays words. */
 export function choices(typed: Typed, catalog: Catalog): Choice[] {
   const t = typed.value.trim().toLowerCase();
   const hit = (name: string) => !t || name.toLowerCase().includes(t);
   const named = <I extends string>(list: readonly Named<I>[], make: (id: I) => Condition) =>
-    list
-      .filter((n) => hit(n.name))
-      .slice(0, MAX_CHOICES)
-      .map((n) => ({
+    (t ? matchByName(list, t, (n) => [n.name], MAX_CHOICES) : list.slice(0, MAX_CHOICES)).map(
+      (n) => ({
         condition: make(n.id),
         name: n.name,
         ...(n.count === undefined ? {} : { count: n.count }),
-      }));
+      }),
+    );
   switch (typed.form) {
     case "tag":
       return named(catalog.tags, (id) => ({ type: "tag", id }));

@@ -1,5 +1,6 @@
 // Choosing a tag by typing, shared by the selection bar's tag picker and the Inspector's tag
 // field: the same matching, and the same rule that a typed name never makes a look-alike tag.
+import { matchByName } from "@squurl/data";
 import { tagName } from "./labels.ts";
 
 /**
@@ -15,13 +16,15 @@ export function typedTagName(text: string): string {
   return out.trimEnd();
 }
 
-/** The tags whose shown (cleaned) name holds what was typed; the same text the list displays. */
+/**
+ * The tags whose shown (cleaned) name holds what was typed, the same text the list displays, the
+ * nearest first; every tag while nothing is typed.
+ */
 export function tagMatches<T extends { readonly name: string }>(
   tags: readonly T[],
   text: string,
 ): T[] {
-  const t = text.trim().toLowerCase();
-  return tags.filter((tag) => !t || tagName(tag).toLowerCase().includes(t));
+  return text.trim() ? matchByName(tags, text, (tag) => [tagName(tag)]) : [...tags];
 }
 
 /**
