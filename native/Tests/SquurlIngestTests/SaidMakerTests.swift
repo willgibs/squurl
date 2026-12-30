@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import SquurlModels
+import SquurlTestKit
 import Testing
 import UniformTypeIdentifiers
 
@@ -159,9 +160,8 @@ import UniformTypeIdentifiers
         let h = try Harness()
         defer { Task { await h.finish() } }
         let measure = h.worker.measure
-        let options = AddItemOptions(author: "Somebody Else")
-        func saved(_ url: URL, _ options: AddItemOptions = AddItemOptions()) async throws -> ItemID
-        {
+        let options = ItemDetails(author: "Somebody Else")
+        func saved(_ url: URL, _ options: ItemDetails = ItemDetails()) async throws -> ItemID {
             try await h.store.addItem(fromFile: url, options: options, measure: measure).itemID
         }
         let said = try await saved(try picture("said.jpg", .jpeg, Self.byline))

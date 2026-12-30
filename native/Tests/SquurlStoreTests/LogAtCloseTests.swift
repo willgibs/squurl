@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore

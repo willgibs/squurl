@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -204,7 +205,7 @@ import Testing
         let rig = try await rig()
         let store = rig.store
         let picture = try await store.addItem(fromFile: try rig.dir.png("a.png", seed: 3)).itemID
-        try await store.updateItem(picture, ItemPatch(title: .set("Zanzibar settle")))
+        try await store.updateItem(picture, ItemDetailsPatch(title: .set("Zanzibar settle")))
         let like = Condition.like(.init(id: picture, name: "Zanzibar settle"))
         var ids: [SearchID] = []
         for n in 0..<4 {

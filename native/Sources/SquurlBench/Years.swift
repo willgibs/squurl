@@ -103,7 +103,7 @@ public enum BenchYears {
                 }
                 try data.write(to: file)
             }
-            if case .added(let id) = try await worker.add(file: file) { added.append(id) }
+            if let id = try await BenchWriter.add(file, to: store, worker) { added.append(id) }
         }
         var words = Words(seed: 5)
         for index in 0..<(models - files) {

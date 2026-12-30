@@ -1,5 +1,6 @@
 import Foundation
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -97,7 +98,8 @@ import Testing
         }
         let journals = try await t.store.journals(of: .batch(add.batch))
         try await t.store.updateItem(
-            added[0], ItemPatch(title: .set("Mine")), context: MutationContext(client: t.agent))
+            added[0], ItemDetailsPatch(title: .set("Mine")),
+            context: MutationContext(client: t.agent))
         await #expect { try await t.store.undo(journals, context: nil) } throws: {
             $0 as? StoreError
                 == .undoChanged(table: "items", id: added[0].rawValue, column: "title")

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Darwin
 import Foundation
+import SquurlTestKit
 import Testing
 import WebKit
 

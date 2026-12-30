@@ -45,15 +45,20 @@ let package = Package(
         .testTarget(
             name: "SquurlStoreTests",
             dependencies: [
-                "SquurlStore", "SquurlModels", .product(name: "GRDB", package: "GRDB.swift"),
+                "SquurlStore", "SquurlModels", "SquurlTestKit",
+                .product(name: "GRDB", package: "GRDB.swift"),
             ]),
         .target(name: "SquurlIngest", dependencies: ["SquurlModels", "SquurlStore"]),
         .testTarget(
             name: "SquurlIngestTests",
             dependencies: [
-                "SquurlIngest", "SquurlStore", "SquurlModels",
+                "SquurlIngest", "SquurlStore", "SquurlModels", "SquurlTestKit",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
+        // What the tests of the store and of what stands on it set up, in few words.
+        .target(
+            name: "SquurlTestKit", dependencies: ["SquurlStore", "SquurlModels"],
+            path: "Tests/SquurlTestKit"),
         // The helpers that read PDFs and draw SVGs, in processes of their own (docs/adr/0015, 0016).
         // `squurl` alone names them, so nothing that runs in the app can open one
         // (scripts/pdf-door.test.ts).
@@ -86,7 +91,7 @@ let package = Package(
             name: "SquurlCoreTests",
             dependencies: [
                 "SquurlCore", "SquurlStore", "SquurlModels", "SquurlIngest", "SquurlIntelligence",
-                "SquurlSpool", .product(name: "GRDB", package: "GRDB.swift"),
+                "SquurlSpool", "SquurlTestKit", .product(name: "GRDB", package: "GRDB.swift"),
             ]),
         .target(name: "SquurlIPC", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC", "SquurlModels"]),
@@ -95,7 +100,7 @@ let package = Package(
             name: "SquurlMCPTests",
             dependencies: [
                 "SquurlMCP", "SquurlIPC", "SquurlCore", "SquurlStore", "SquurlIngest",
-                "SquurlModels",
+                "SquurlModels", "SquurlTestKit",
             ]),
         // The client end of the app's socket as a `CoreLink`, for `squurl mcp` and the CLI.
         .target(name: "SquurlLink", dependencies: ["SquurlIPC", "SquurlMCP", "SquurlModels"]),
@@ -116,7 +121,7 @@ let package = Package(
             name: "SquurlServiceTests",
             dependencies: [
                 "SquurlService", "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlSpool",
-                "SquurlStore",
+                "SquurlStore", "SquurlTestKit",
             ]),
         .target(
             name: "SquurlShell",
@@ -131,7 +136,7 @@ let package = Package(
                 "SquurlShell", "SquurlCore", "SquurlIngest", "SquurlIPC", "SquurlModels",
                 "SquurlService", "SquurlStore",
                 "SquurlIntelligence", "SquurlSpool",
-                .product(name: "GRDB", package: "GRDB.swift"),
+                .product(name: "GRDB", package: "GRDB.swift"), "SquurlTestKit",
             ]),
         // The app's checks, which the release app answers too: `--smoke`, `--bench…` and, in a debug
         // build, `--pictures` and `--off-screen`. Nothing in SquurlShell knows of them.

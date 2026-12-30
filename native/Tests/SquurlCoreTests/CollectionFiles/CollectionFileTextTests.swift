@@ -1,5 +1,6 @@
 import Foundation
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlCore

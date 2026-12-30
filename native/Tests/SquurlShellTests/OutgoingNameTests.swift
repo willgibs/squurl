@@ -3,6 +3,7 @@ import Foundation
 import SquurlCore
 import SquurlModels
 import SquurlStore
+import SquurlTestKit
 import Testing
 import WebKit
 

@@ -4,6 +4,7 @@ import SquurlCore
 import SquurlIPC
 import SquurlModels
 import SquurlStore
+import SquurlTestKit
 import Synchronization
 import Testing
 

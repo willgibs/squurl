@@ -21,7 +21,8 @@ extension ShellSmoke {
             path: "Second.squurllibrary", directoryHint: .isDirectory)
         do {
             let made = try LibraryStore.create(at: url, name: "Second")
-            _ = try await made.createCollection(named: "Only in the second")
+            _ = try await made.createCollection(
+                named: "Only in the second", parent: nil, color: nil)
             try await made.close()
         } catch { return [("a second library is made", false, "\(error)")] }
         func ask(_ script: String) async -> [String: Any] {

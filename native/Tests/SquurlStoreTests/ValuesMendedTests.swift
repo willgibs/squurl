@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -305,7 +306,7 @@ import Testing
         let id = try await store.pool.read { db in
             ItemID(try #require(try String.fetchOne(db, sql: "SELECT id FROM items")))
         }
-        try await store.updateItem(try #require(id), ItemPatch(title: .set("Oak table")))
+        try await store.updateItem(try #require(id), ItemDetailsPatch(title: .set("Oak table")))
         let change = try #require(try await store.activity(limit: 1).first)
         await #expect(
             throws: StoreError.undoConflict("a value in items could not be read any more")

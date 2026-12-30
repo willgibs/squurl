@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import SquurlIngest
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlCore
@@ -484,9 +485,7 @@ import Testing
             .appending(path: "../../../apps/workbench/src/shell/media/clear").standardizedFileURL
         var ids: [String: String] = [:]
         for name in ["logo-white", "logo-black", "logo-blue"] {
-            ids[name] = try await h.core.ingest.add(
-                file: folder.appending(path: "\(name).png")
-            ).itemID.rawValue
+            ids[name] = try await h.addForIngest(folder.appending(path: "\(name).png")).rawValue
         }
         try await h.core.ingest.start()
         #expect(await h.core.ingest.waitUntilIdle())

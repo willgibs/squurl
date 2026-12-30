@@ -3,6 +3,7 @@ import SQLite3
 import SquurlCore
 import SquurlModels
 import SquurlSpool
+import SquurlTestKit
 import Synchronization
 import Testing
 

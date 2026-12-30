@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -365,7 +366,7 @@ import Testing
         let clock = TestClock()
         let store = try makeStore(dir, clock: clock)
         let id = try await picture(store, dir)
-        try await store.updateItem(id, ItemPatch(title: .set("Green chair")))
+        try await store.updateItem(id, ItemDetailsPatch(title: .set("Green chair")))
         let hinge = try await store.addDetail(to: id, at: try place(), words: "Brass hinge").detail
         clock.advance(1)
         let long = String(repeating: "far ", count: 100) + "the woven\nseat and the hinge"

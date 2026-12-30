@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -102,7 +103,7 @@ import Testing
         let dir = try TempDir()
         let store = try makeStore(dir)
         let chair = try await store.addItem(fromFile: try dir.png("chair.png", seed: 3)).itemID
-        try await store.updateItem(chair, ItemPatch(title: .set("Shell chair")))
+        try await store.updateItem(chair, ItemDetailsPatch(title: .set("Shell chair")))
         let kept = try await store.keepSearch(
             named: "Like it", words: nil, conditions: [.like(.init(id: chair))])
         #expect(kept.search.conditions == [.like(.init(id: chair, name: "Shell chair"))])

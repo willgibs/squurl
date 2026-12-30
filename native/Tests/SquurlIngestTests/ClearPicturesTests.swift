@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import ImageIO
 import SquurlModels
+import SquurlTestKit
 import Testing
 import UniformTypeIdentifiers
 

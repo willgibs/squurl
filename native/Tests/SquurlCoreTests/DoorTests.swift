@@ -3,6 +3,7 @@ import GRDB
 import SquurlIngest
 import SquurlModels
 import SquurlStore
+import SquurlTestKit
 import Synchronization
 import Testing
 
