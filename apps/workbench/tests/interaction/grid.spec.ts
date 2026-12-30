@@ -260,11 +260,18 @@ test("column changes keep the first card in view in place and the focus ring rid
     // Mid-flight: the focused card itself is animating, so its ring is too.
     // Sampled in the same task as the commit, so a slow round trip cannot miss the flight.
     const mid = await page.evaluate(async (n) => {
+      const isSeen = (atRest: boolean) => {
+        const c = window.__grid.ctl;
+        const r = c?.viewportRect(c.focusIdx, atRest);
+        return !!c && !!r && r.y + r.h > c.box.top && r.y < c.box.top + c.viewportH;
+      };
+      const was = isSeen(false);
       window.__grid.setColumns(n);
       while (window.__grid.ctl?.layout.cols !== n) await new Promise((r) => setTimeout(r, 0));
       const a = document.activeElement as HTMLElement | null;
       const c = window.__grid.ctl;
       return {
+        seen: was || isSeen(true),
         animating: a?.getAnimations().length ?? 0,
         focusVisible: a?.matches(":focus-visible") ?? false,
         flights: c?.animating,
@@ -291,8 +298,9 @@ test("column changes keep the first card in view in place and the focus ring rid
     expect(after.active).toBe(focused);
     expect(Math.abs(after.y - anchor.y)).toBeLessThanOrEqual(2);
     expect(after.flights).toBe(false);
-    // The focused card changes width and place, so it (and its ring) was in flight.
-    expect(mid.animating).toBeGreaterThan(0);
+    // The focused card changes width and place, so it (and its ring) was in flight, where it is seen.
+    if (cols === 2) expect(mid.seen).toBe(true);
+    expect(mid.animating > 0).toBe(mid.seen);
     expect(mid.flights).toBe(true);
   }
 });
@@ -397,19 +405,25 @@ test("the morph pins its source, survives scrolling, reverses and settles", asyn
     .toBe(true);
 });
 
-test("reduced motion: instant relayout and a crossfade morph", async ({ page }) => {
+test("reduced motion: cards are in their new places at once and fade in there, and a crossfade morph", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await load(page);
-  await page.evaluate(() => window.__grid.setColumns(3));
-  await expect.poll(() => page.evaluate(() => window.__grid.ctl?.layout.cols)).toBe(3);
-  const anims = await page.evaluate(
-    () =>
-      [...document.querySelectorAll<HTMLElement>(".sq-grid-card")].filter(
-        (el) => el.getAnimations().length > 0,
-      ).length,
-  );
-  expect(anims).toBe(0);
-  expect(await page.evaluate(() => window.__grid.ctl?.layout.cols)).toBe(3);
+  // Looked at in the task of the commit: the fade is short.
+  const change = await page.evaluate(async () => {
+    window.__grid.setColumns(3);
+    while (window.__grid.ctl?.layout.cols !== 3) await new Promise((r) => setTimeout(r, 0));
+    const frames = [...document.querySelectorAll<HTMLElement>(".sq-grid-card")]
+      .flatMap((el) => el.getAnimations())
+      .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes());
+    return {
+      moving: window.__grid.ctl?.animating,
+      fades: frames.some((k) => "opacity" in k),
+      goes: frames.some((k) => "transform" in k),
+    };
+  });
+  expect(change).toEqual({ moving: false, fades: true, goes: false });
 
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");

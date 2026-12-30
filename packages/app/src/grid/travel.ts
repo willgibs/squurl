@@ -19,10 +19,13 @@ import {
 } from "@squurl/tokens";
 import type { Rect } from "./layout.ts";
 
-/** Where a card is seen, how much of it shows through (1: nothing), and how fast it goes, px a ms. */
+/** Where a card is seen, and how much of it: 0 to 1. */
 export interface Pose extends Rect {
   o: number;
+  /** How fast it goes, px a ms. */
   v?: Rect;
+  /** It is on a way that is not over, also while it waits there: it goes on, however far that is. */
+  under?: boolean;
 }
 
 /** The whole of one card's way. */
@@ -32,6 +35,8 @@ export interface Way {
   /** It stays at `from` so long, ms. */
   wait: number;
   move: SampledEasing;
+  /** What it stays for is only its place: it is seen more or less from the start. */
+  fadesAtOnce?: boolean;
   /** What its speed at `from` does to a way on this spring. */
   kick?: (t: number) => number;
   fade: SampledEasing;
@@ -137,7 +142,7 @@ export function poseAt(way: Way, t: number): Pose {
     y: lerp(from.y, to.y, p) + v.y * k,
     w: lerp(from.w, to.w, p) + v.w * k,
     h: lerp(from.h, to.h, p) + v.h * k,
-    o: lerp(from.o, to.o, way.fade.at(at)),
+    o: lerp(from.o, to.o, way.fade.at(way.fadesAtOnce ? t : at)),
   };
 }
 
@@ -147,8 +152,8 @@ function movingAt(way: Way, t: number): Pose {
   const was = poseAt(way, t - 4);
   const by = (k: keyof Rect) => (now[k] - was[k]) / 4;
   const v = { x: by("x"), y: by("y"), w: by("w"), h: by("h") };
-  const moves = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.w) + Math.abs(v.h) > 0.05;
-  return moves ? { ...now, v } : now;
+  const goes = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.w) + Math.abs(v.h) > 0.05;
+  return { ...now, under: true, ...(goes && { v }) };
 }
 
 const lengthOf = (way: Way): number => way.wait + Math.max(way.move.duration, way.fade.duration);
@@ -201,13 +206,13 @@ export function waysOf<Id>(c: Change<Id>): Map<Id, Way> {
   for (const [id, to] of is) {
     const from = was.poses.get(id);
     if (!(seen(to) || (from && seen(from)))) continue;
-    if (from && (c.wave ? seen(to) : near(from) && near(to))) {
+    if (from && (c.wave ? seen(to) : (near(from) || from.under) && near(to))) {
       if (from.o === 1 && !from.v && samePlace(from, to)) continue;
       ways.set(id, {
         from,
         to: { ...to, o: 1 },
         // One that is on its way already does not stop for its turn.
-        wait: from.v || c.wave ? 0 : SPREAD_MS * turn(to),
+        wait: from.under || c.wave ? 0 : SPREAD_MS * turn(to),
         move: SPRING,
         kick: KICK,
         fade: COME_FADE,
@@ -290,16 +295,11 @@ export function framesOf(way: Way, at: Rect, draw: (r: Rect) => string): Keyfram
   const { from, to, wait, move, fade, z } = way;
   const frames: Keyframe[] = [];
   /** One property: it waits, goes by its own easing, and stays. */
-  const go = (
-    a: Keyframe,
-    b: Keyframe,
-    { easing, duration }: SampledEasing,
-    on: Keyframe[] = [],
-  ) => {
-    const over = (wait + duration) / length;
+  const go = (a: Keyframe, b: Keyframe, by: SampledEasing, wait: number, on: Keyframe[] = []) => {
+    const over = Math.min(1, (wait + by.duration) / length);
     if (wait > 0) frames.push({ ...a, offset: 0 });
-    frames.push({ ...a, offset: wait / length, easing: on.length > 0 ? "linear" : easing }, ...on);
-    frames.push({ ...b, offset: Math.min(1, over) });
+    frames.push({ ...a, offset: wait / length, easing: on.length > 0 ? "linear" : by.easing });
+    frames.push(...on, { ...b, offset: over });
     if (over < 1) frames.push({ ...b, offset: 1 });
   };
   const points: Keyframe[] = [];
@@ -309,8 +309,9 @@ export function framesOf(way: Way, at: Rect, draw: (r: Rect) => string): Keyfram
       points.push({ offset: t / length, transform: draw(poseAt(way, t)) });
     }
   if (moves(way) || !samePlace(to, at))
-    go({ transform: draw(from) }, { transform: draw(to) }, move, points);
-  if (from.o < 1 || to.o < 1) go({ opacity: from.o }, { opacity: to.o }, fade);
+    go({ transform: draw(from) }, { transform: draw(to) }, move, wait, points);
+  if (from.o < 1 || to.o < 1)
+    go({ opacity: from.o }, { opacity: to.o }, fade, way.fadesAtOnce ? 0 : wait);
   if (z) frames.push({ offset: 0, zIndex: z }, { offset: 1, zIndex: z });
   return frames.sort((a, b) => (a.offset as number) - (b.offset as number));
 }
@@ -357,10 +358,13 @@ export class Travels<Id> {
     return movingAt(way, typeof anim.currentTime === "number" ? anim.currentTime : 0);
   }
 
-  /** Where a card is drawn just now, in the layout's coordinates; its place when nothing moves it. */
+  /**
+   * Where a card is drawn just now, in the layout's coordinates; its place when nothing moves it, and
+   * when what is seen of it is only on its way out.
+   */
   rectOf(id: Id, place: Rect): Rect {
     const run = this.runs.get(id);
-    if (!run) return place;
+    if (!run || run.way.to.o === 0) return place;
     const { x, y, w, h } = this.now(run);
     return { x, y: y + run.top, w, h };
   }
@@ -440,6 +444,7 @@ export class Travels<Id> {
         wait: start ? delay : 0,
         move: start ? move : fades,
         fade: fades,
+        fadesAtOnce: true,
       });
     }
     // Cards from outside the grid's box are not cut at its edge as they come. Nor can it scroll
@@ -500,12 +505,20 @@ export class Travels<Id> {
       };
       const duration = lengthOf(way);
       longest = Math.max(longest, duration);
-      const anim = el.animate(framesOf(way, { ...own, y: own.y - top }, draw), { duration });
+      // Held at its end until the page hears of it: WebKit else says for a frame that the card is back
+      // where it set off.
+      const frames = framesOf(way, { ...own, y: own.y - top }, draw);
+      const anim = el.animate(frames, { duration, fill: "forwards" });
+      // One that was on its way goes on from the frame that showed it, not from the next, which a busy
+      // page draws late: meanwhile it went on.
+      const last = way.from.under ? document.timeline?.currentTime : null;
+      if (last) anim.startTime = last;
       const run: Run = { way, top, anim };
       this.runs.set(id, run);
       anim.finished.then(
         () => {
           if (this.runs.get(id) === run) this.runs.delete(id);
+          anim.cancel();
         },
         () => {},
       );

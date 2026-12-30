@@ -106,7 +106,7 @@ export interface MasonryGridProps<Id, R> {
   aboutOf?: ((record: R) => string) | undefined;
   /** What a card whose picture moves says of it, for alive.ts, which plays it (plays.ts). */
   playsOf?(record: R): string | undefined;
-  /** The ids of the mounted cards, after each change: what the core is asked about. */
+  /** The ids of the mounted cards, after each change and for each query: what the core is asked about. */
   onVisibleIds?(ids: readonly Id[]): void;
   /**
    * The save's file is missing: the card's picture fades and goes gray,
@@ -821,13 +821,16 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
 
   // The mounted cards, told after each change (never during a render).
   const onVisibleIds = props.onVisibleIds;
-  const toldVisible = useRef<readonly Id[]>([]);
+  const toldVisible = useRef<{ ids: readonly Id[]; of: unknown }>({ ids: [], of: null });
   useEffect(() => {
     if (!onVisibleIds) return;
     const ids = ctl.visible.map((i) => ctl.rows.idAt(i));
+    const of = ctl.rowsOf;
     const told = toldVisible.current;
-    if (ids.length === told.length && ids.every((id, i) => id === told[i])) return;
-    toldVisible.current = ids;
+    // The same cards under another query are told again: other words can have found them.
+    const same = ids.length === told.ids.length && ids.every((id, i) => id === told.ids[i]);
+    if (same && (of === told.of || ids.length === 0)) return;
+    toldVisible.current = { ids, of };
     onVisibleIds(ids);
   });
   const selectedCount = sel.size(ctl.total);
@@ -940,8 +943,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         <div className="sq-grid-spacer" aria-hidden="true" style={{ height: ctl.mapping.spacer }} />
         {/* The controller writes this layer's transform directly in scaled scroll mode. */}
         <div ref={layerRef} className="sq-grid-layer" role="none">
-          {[...drawn.values()].filter((card) => card.props.leaves)}
           {cards}
+          {[...drawn.values()].filter((card) => card.props.leaves)}
           {lasso ? (
             <div
               className="sq-grid-lasso"
