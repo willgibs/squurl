@@ -74,9 +74,9 @@ export class ShelfFlight {
     const head = area?.querySelector<HTMLElement>(".sq-shell-head[data-shelf]");
     const ctl = this.grid()?.controller;
     if (!area || !head || !ctl) return;
-    const cards = [...area.querySelectorAll<HTMLElement>(".sq-grid-card")];
+    const cards = [...area.querySelectorAll<HTMLElement>(".sq-grid-card[data-idx]")];
     this.leave(area, head.dataset.shelf as ShelfID, "out", (copy) => {
-      const copies = [...copy.querySelectorAll<HTMLElement>(".sq-grid-card")];
+      const copies = [...copy.querySelectorAll<HTMLElement>(".sq-grid-card[data-idx]")];
       const name = head.querySelector<HTMLElement>(NAME);
       const nameCopy = copy.querySelector<HTMLElement>(NAME);
       return {
@@ -163,7 +163,9 @@ export class ShelfFlight {
     const grid = this.grid();
     const ctl = grid?.controller;
     if (!ctl || (ctl.loading && ctl.rows.count === 0)) return null;
-    const cards = [...area.querySelectorAll<HTMLElement>(":scope > .sq-shell-grid .sq-grid-card")];
+    const cards = [
+      ...area.querySelectorAll<HTMLElement>(":scope > .sq-shell-grid .sq-grid-card[data-idx]"),
+    ];
     if (ctl.rows.count > 0 && cards.length === 0) return null;
     return {
       name: area.querySelector<HTMLElement>(`:scope > .sq-shell-head ${NAME}`),

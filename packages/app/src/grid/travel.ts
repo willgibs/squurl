@@ -82,8 +82,8 @@ export interface Ground<Id> {
   /** A card's place in the element that holds the cards. */
   domX(x: number): number;
   domY(y: number): number;
-  /** Which cards have to be mounted has changed. */
-  changed(): void;
+  /** All are in their places: only cards in and near the window have to be mounted. */
+  rests(): void;
 }
 
 const SPRING = springEasing(SPRING_RELAYOUT);
@@ -91,10 +91,10 @@ const KICK = springKick(SPRING_RELAYOUT);
 /** The cards set off in an order, from the top left on: the last so long after the first, ms. */
 const SPREAD_MS = 36;
 /** What goes, goes in this time, and this small. */
-const LEAVE = easeOut(120);
+const LEAVE = easeOut(110);
 const LEAVE_SCALE = 0.9;
 /** What is new begins once what goes is nearly gone, rises this far and is whole in this time. */
-const COME_AFTER_MS = 55;
+const COME_AFTER_MS = 60;
 const COME_RISE = 26;
 const COME_SCALE = 0.96;
 const COME_FADE = easeOut(130);
@@ -529,14 +529,12 @@ export class Travels<Id> {
     this.timer = window.setTimeout(() => this.rest(), longest + 32);
   }
 
-  /** All are in their places: only cards in and near the window stay mounted. */
   private rest(): void {
     this.timer = 0;
     delete this.ground.scroller?.dataset.wave;
-    if (this.pins.size === 0 && this.leaving.size === 0) return;
     this.pins = new Set();
     this.leaving = new Map();
-    this.ground.changed();
+    this.ground.rests();
   }
 
   /** A card is no longer in the page. */

@@ -145,7 +145,7 @@ describe("cards on their way", () => {
         }) as unknown as HTMLElement,
       domX: (x) => x,
       domY: (y) => y,
-      changed() {},
+      rests() {},
     };
     const travels = new Travels(ground);
     const turnTo = (next: Record<string, Rect>) => {
