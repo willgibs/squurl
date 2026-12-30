@@ -154,6 +154,11 @@ export interface Stage {
   show(id: ItemID, known?: Item): void;
   step(dir: StageStep): void;
   close(): void;
+  /**
+   * Closes as the grid is about to show other rows: once those are there, the picture goes on to its
+   * place among them.
+   */
+  closeInto(rows: Promise<void>): void;
   /** Takes a save's record as answered; dropped when the person has moved on from it. */
   take(id: ItemID, item: Item | null): void;
   /** The save whose picture failed for good since it was opened. */
@@ -286,15 +291,19 @@ export function useStage(o: {
     },
     [showWhenReady],
   );
-  const close = useCallback(() => {
-    waiting.current = null;
-    giveBack.current = focusIsFree(".sq-morph");
-    morph.current?.close();
-    const open = showing.current !== null;
-    showing.current = null;
-    setId(null);
-    if (open) stepping.current.closed?.();
-  }, [morph]);
+  const closeInto = useCallback(
+    (rows?: Promise<void>) => {
+      waiting.current = null;
+      giveBack.current = focusIsFree(".sq-morph");
+      morph.current?.close(stepping.current.cards ? undefined : rows);
+      const open = showing.current !== null;
+      showing.current = null;
+      setId(null);
+      if (open) stepping.current.closed?.();
+    },
+    [morph],
+  );
+  const close = useCallback(() => closeInto(), [closeInto]);
 
   useEffect(
     () => (id ? followItem(client, store, id, (now) => take(id, now)) : undefined),
@@ -337,6 +346,7 @@ export function useStage(o: {
     show,
     step,
     close,
+    closeInto,
     take,
     pictureFailed,
     setPictureFailed,

@@ -20,7 +20,10 @@ export function useFoundSaid(o: {
   const last = useRef<{ view: string; asked: string } | null>(null);
   const { state, total } = rows.status;
   // Of a picture that is still being read, its own line speaks.
-  const reads = at.like !== null && rows.likeAnswer?.state === "pending";
+  const like = at.like && rows.likeAnswer;
+  const reads = like?.state === "pending";
+  // Beside those like it stands the picture asked about, which was not looked for.
+  const found = like && total > 0 ? like.got : total;
   const settled = rests && rows.answered && state === "ready" && !waits && !reads;
   useEffect(() => {
     if (!settled) return;
@@ -28,7 +31,7 @@ export function useFoundSaid(o: {
     last.current = { view: at.view, asked };
     // Another place says itself; so does the library as it opens.
     if (!was || was.view !== at.view || was.asked === asked) return;
-    const found = total > 0 ? plural(total, "item") : noResultsTitle(text);
-    announce(near ? `${near} ${found}` : found);
-  }, [settled, asked, at.view, total, text, near, announce]);
+    const said = found > 0 ? plural(found, "item") : noResultsTitle(text);
+    announce(near ? `${near} ${said}` : said);
+  }, [settled, asked, at.view, found, text, near, announce]);
 }

@@ -655,6 +655,16 @@ export class GridController<Id, R> implements Ground<Id> {
         this.setFocus(this.firstOnScreen(), { domFocus: true });
     }
     if (this.rows.count > 0) this.firstTakesFocus = false;
+    for (const go of this.awaited.splice(0)) go();
+  }
+  private awaited: (() => void)[] = [];
+
+  /** Once the first rows of the query that is asked for next are in their places, or after `most` ms. */
+  nextRows(most: number): Promise<void> {
+    return new Promise((go) => {
+      this.awaited.push(go);
+      setTimeout(go, most);
+    });
   }
 
   /** The item focused before the query has a row again: the focus is on it, and it is in view if it was. */
@@ -1070,10 +1080,13 @@ export class GridController<Id, R> implements Ground<Id> {
     return idx < this.rows.count ? this.travels.rectOf(this.rows.idAt(idx), place) : place;
   }
 
-  /** Viewport (client) rectangle of an item from the model, or null if unknown. */
-  viewportRect(idx: number): Rect | null {
+  /**
+   * Viewport (client) rectangle of an item from the model, or null if unknown: where it is drawn just
+   * now, or with `atRest` its place.
+   */
+  viewportRect(idx: number, atRest = false): Rect | null {
     if (idx < 0 || idx >= this.layout.count) return null;
-    const v = this.visualRect(idx);
+    const v = atRest ? this.placeOf(idx) : this.visualRect(idx);
     return {
       x: this.box.left + this.opts.padding + v.x,
       y: this.box.top + v.y - this.viewTop,
@@ -1451,6 +1464,13 @@ export class GridController<Id, R> implements Ground<Id> {
 
   get still(): boolean {
     return this.opts.reducedMotion;
+  }
+
+  /** The chosen card goes over the others. */
+  get foremost(): Id | null {
+    return this.focusIdx >= 0 && this.focusIdx < this.rows.count
+      ? this.rows.idAt(this.focusIdx)
+      : null;
   }
 
   *mounted(): Iterable<{ id: Id; all: readonly Id[]; place: Rect }> {

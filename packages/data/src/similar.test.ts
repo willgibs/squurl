@@ -144,11 +144,30 @@ describe("SimilarQuery", () => {
       { id, limit: 5, sort: null },
     );
     const page = await q.page(null, signal);
-    expect(page.rows).toEqual(want.rows);
+    // Before them stands the picture they are compared with.
+    expect(page.rows[0]?.[0]).toBe(id);
+    expect(page.rows.slice(1)).toEqual(want.rows);
     expect(page.nextCursor).toBeNull();
-    expect(page.total).toBe(want.rows.length);
+    expect(page.total).toBe(want.rows.length + 1);
+    expect(q.got).toBe(want.rows.length);
     expect(q.state).toBe(want.state);
-    expect(q.rows().some((r) => r[0] === id)).toBe(false);
+  });
+
+  it("the picture asked about does not stand alone, nor where it is in the Trash", async () => {
+    const { client, id } = await setup();
+    const { tag } = await client.call("tags.add", { itemIds: [id], name: "only this" });
+    const ask = (filter: object) =>
+      new SimilarQuery(client, { filter, sort: "newest" }, { id, limit: 5, sort: "oldest" });
+    expect((await ask({ tagIds: [tag.id] }).page(null, signal)).rows).toEqual([]);
+    expect((await ask({}).page(null, signal)).rows[0]?.[0]).toBe(id);
+    await client.call("items.trash", { ids: [id] });
+    const rows = await ask({})
+      .page(null, signal)
+      .then(
+        (page) => page.rows,
+        () => [],
+      );
+    expect(rows.some((row) => row[0] === id)).toBe(false);
   });
 
   it("a picture that is not saved is asked about by its look, and its own item is named", async () => {
@@ -192,6 +211,7 @@ describe("SimilarQuery", () => {
     const x = (await near.page(null, signal)).rows.map((r) => r[0]);
     const y = (await oldest.page(null, signal)).rows.map((r) => r[0]);
     expect([...y].sort()).toEqual([...x].sort());
+    expect([x[0], y[0]]).toEqual([id, id]);
   });
 
   it("asks again on text in the feed only while pictures are being read", () => {

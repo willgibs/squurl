@@ -36,7 +36,7 @@ export interface Way {
   kick?: (t: number) => number;
   fade: SampledEasing;
   /** Over the cards that stand, or under them. */
-  z?: 1 | -1;
+  z?: 2 | 1 | -1;
 }
 
 /** Everything that is seen just now, measured from the window's top left. */
@@ -66,6 +66,9 @@ export interface Ground<Id> {
   readonly viewportH: number;
   /** Nothing travels: Reduce Motion. */
   readonly still: boolean;
+  /** The card that goes over all others, and one that something else stands in for meanwhile. */
+  readonly foremost: Id | null;
+  readonly hiddenId: Id | null;
   /** The mounted cards: the item each shows, all it stands for, and its place. */
   mounted(): Iterable<{ id: Id; all: readonly Id[]; place: Rect }>;
   /** The place of the card an item is on, and whether it is the one that shows. */
@@ -83,12 +86,12 @@ const KICK = springKick(SPRING_RELAYOUT);
 /** The cards set off in an order, from the top left on: the last so long after the first, ms. */
 const SPREAD_MS = 36;
 /** What goes, goes in this time, and this small. */
-const LEAVE = easeOut(130);
-const LEAVE_SCALE = 0.92;
+const LEAVE = easeOut(120);
+const LEAVE_SCALE = 0.9;
 /** What is new begins once what goes is nearly gone, rises this far and is whole in this time. */
-const COME_AFTER_MS = 70;
-const COME_RISE = 18;
-const COME_SCALE = 0.97;
+const COME_AFTER_MS = 55;
+const COME_RISE = 26;
+const COME_SCALE = 0.96;
 const COME_FADE = easeOut(130);
 /** A place this share of the window's height outside it is near enough to travel from or to. */
 const NEAR = 0.5;
@@ -161,6 +164,7 @@ export interface Change<Id> {
   under(id: Id): Rect | null;
   w: number;
   h: number;
+  foremost?: Id | null;
   still?: boolean;
   /** Many come at once over what stands there: one after another from the top down. */
   wave?: boolean;
@@ -208,7 +212,7 @@ export function waysOf<Id>(c: Change<Id>): Map<Id, Way> {
         kick: KICK,
         fade: COME_FADE,
         // What lay under the picture on its stack comes out from under it.
-        z: was.cards.has(id) ? 1 : -1,
+        z: id === c.foremost ? 2 : was.cards.has(id) ? 1 : -1,
       });
     } else if (seen(to)) coming.push([id, to]);
     else if (from) going.push([id, from]);
@@ -481,8 +485,10 @@ export class Travels<Id> {
       const at = ground.whereIs(id)?.place;
       return at ? { ...at, y: at.y - top } : null;
     };
-    const { viewportW: w, viewportH: h, still } = ground;
-    const ways = "ways" in pending ? pending.ways : waysOf({ ...pending, is, under, w, h, still });
+    const { viewportW: w, viewportH: h, still, foremost, hiddenId } = ground;
+    const ways =
+      "ways" in pending ? pending.ways : waysOf({ ...pending, is, under, w, h, still, foremost });
+    if (hiddenId !== null) ways.delete(hiddenId);
     let longest = 0;
     for (const [id, way] of ways) {
       const el = ground.elementOf(id);
