@@ -254,7 +254,10 @@ enum BoardTools {
                 ),
                 "gap": Schema.described(
                     Schema.integer(min: 0, max: 400, default: 16), "Space between them."),
-                "frameId": Schema.described(Schema.contract("NodeID"), "A frame to put them in."),
+                "frameId": Schema.described(
+                    Schema.contract("NodeID"),
+                    "A frame to put them in, across its width. It grows down when they need it, and what lies below it moves down."
+                ),
                 "words": Schema.array(words, min: 1, max: 50),
                 "takes": Schema.array(take, min: 1, max: 100),
                 "colors": Schema.array(Schema.contract("HexColor"), min: 1, max: 20),
