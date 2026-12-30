@@ -1,5 +1,5 @@
 name: tags
-description: Tag items by name (created on first use, names ignore case), rename, untag and delete; agent tags are marked as agent tags.
+description: Tag items by name (created on first use, names ignore case, width and how an accent is encoded), rename, untag and delete; agent tags are marked as agent tags until the person gives the same one.
 covers: [tags.list, tags.add, tags.remove, tags.rename, tags.delete]
 clients:
   agent: { kind: agent, scopes: [read, organize] }
@@ -23,6 +23,35 @@ steps:
   - call: items.get
     params: { ids: ["${b}"] }
     expect: { result: { items: [{ tags: [{ id: "${grain}", origin: agent, confidence: 0.8 }] }] } }
+  - call: tags.add
+    note: the person gives what the agent suggested, so it is theirs now
+    params: { name: ＧＲＡＩＮ, itemIds: ["${b}"] }
+    expect:
+      {
+        result:
+          { tag: { id: "${grain}", itemCount: 2 }, created: false, added: 0, alreadyTagged: 1 },
+      }
+  - call: items.get
+    params: { ids: ["${b}"] }
+    expect:
+      result:
+        { items: [{ tags: [{ id: "${grain}", origin: user, confidence: { $absent: true } }] }] }
+  - call: tags.add
+    note: an agent's suggestion does not take the person's place
+    as: agent
+    params: { name: grain, itemIds: ["${b}"], confidence: 0.4 }
+  - call: items.get
+    params: { ids: ["${b}"] }
+    expect: { result: { items: [{ tags: [{ id: "${grain}", origin: user }] }] } }
+  - call: tags.add
+    params: { name: "Caf\u00e9", itemIds: ["${a}"] }
+    save: { cafe: result.tag.id }
+  - call: tags.add
+    note: the same letters, the accent on its own
+    params: { name: "CAFE\u0301", itemIds: ["${b}"] }
+    expect: { result: { tag: { id: "${cafe}", itemCount: 2 }, created: false } }
+  - call: tags.delete
+    params: { id: "${cafe}" }
   - call: tags.add
     params: { name: Blue, itemIds: ["${b}"] }
     save: { blue: result.tag.id }

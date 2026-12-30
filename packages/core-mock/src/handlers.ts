@@ -42,7 +42,6 @@ import type {
   PicturePreview,
   SheetEntry,
   SheetShows,
-  SyncCursor,
   Tag,
   TagID,
   TagOrigin,
@@ -96,6 +95,7 @@ import {
   MockError,
   type TagRow,
   Tx,
+  tagKey,
   undoConflicts,
 } from "./store.ts";
 import { deleteItemRows, sealDeletion, sortIds, trashedIds } from "./trash.ts";
@@ -772,13 +772,14 @@ function ensureTag(
   const wanted = clean(name);
   if (!wanted) throw new MockError("INVALID", "tag name is empty");
   for (const row of ctx.lib.tables.tag.values()) {
-    if (row.name.toLowerCase() === wanted.toLowerCase()) return { row, created: false };
+    if (tagKey(row.name) === tagKey(wanted)) return { row, created: false };
   }
   const id = ctx.lib.makeId<TagID>("tag");
   const row = tx.put("tag", id, { id, name: wanted, createdAt: tx.now, rev: 0 });
   return { row, created: true };
 }
 
+/** Tags one item; false when it already had the tag. A person's tag takes the place of a suggestion. */
 function tagItem(
   tx: Tx,
   itemId: ItemID,
@@ -787,7 +788,14 @@ function tagItem(
   confidence?: number,
 ): boolean {
   const key = `${itemId}/${tagId}`;
-  if (tx.get("item_tag", key)) return false;
+  const current = tx.get("item_tag", key);
+  if (current) {
+    if (origin === "user" && current.origin !== "user") {
+      const { confidence: _suggested, ...rest } = current;
+      tx.put("item_tag", key, { ...rest, origin });
+    }
+    return false;
+  }
   tx.put("item_tag", key, {
     itemId,
     tagId,
@@ -1062,16 +1070,6 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
       }),
   );
   if (activityId) {
-    const job = lib.tables.seq;
-    lib.emit({
-      event: "job.progress",
-      at: iso(lib.now()),
-      jobId: job,
-      kind: "thumbnails",
-      state: "done",
-      done: added.length,
-      total: added.length,
-    });
     announceMedia(lib, [...added, ...pictured], isMeasuredAtOnce);
   }
   if (back.length) lib.mediaReady(back, ["original"]);
@@ -1860,23 +1858,29 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
     });
   }
   const limit = p.limit ?? 500;
-  const window = feed.filter((c) => c.seq > from).slice(0, limit);
-  // Left out, every entity is included (as in the Swift core).
+  // Left out, every entity is included.
   const wanted = p.entities ? new Set<ChangeEntity>(p.entities) : undefined;
   const boards = lib.service.mayUseBoards(ctx.client);
-  const changes = window
-    .filter(
-      (c) =>
-        c.entity !== "setting" &&
-        (!wanted || wanted.has(c.entity)) &&
-        !(lib.sight.seer === "agent" && lib.sight.hidesKey(c.key)) &&
-        (boards || (c.entity !== "board" && c.entity !== "board_node")) &&
-        !(p.excludeOwn && c.clientId === ctx.client.id),
-    )
-    .map((c) => ({ ...c, entity: c.entity as ChangeEntity, at: iso(c.at) }));
-  const last = window.at(-1)?.seq ?? from;
-  const cursor: SyncCursor = { epoch: lib.sight.epoch, seq: last };
-  return { changes, cursor, hasMore: window.length === limit && last < latest };
+  const asked = feed.filter(
+    (c) =>
+      c.seq > from &&
+      c.entity !== "setting" &&
+      (!wanted || wanted.has(c.entity)) &&
+      (boards || (c.entity !== "board" && c.entity !== "board_node")) &&
+      !(p.excludeOwn && c.clientId === ctx.client.id),
+  );
+  const page = asked.slice(0, limit);
+  const hasMore = asked.length > limit;
+  // A full page stops at its last change; otherwise everything up to the end was seen.
+  const seq = hasMore ? (page.at(-1)?.seq ?? from) : latest;
+  return {
+    // An agent does not hear that something out of its sight changed.
+    changes: page
+      .filter((c) => !(lib.sight.seer === "agent" && lib.sight.hidesKey(c.key)))
+      .map((c) => ({ ...c, entity: c.entity as ChangeEntity, at: iso(c.at) })),
+    cursor: { epoch: lib.sight.epoch, seq },
+    hasMore,
+  };
 }
 
 type Details = Pick<
@@ -2657,7 +2661,7 @@ export const handlers: Handlers = {
     const name = clean(p.name);
     if (!name) throw new MockError("INVALID", "tag name is empty");
     for (const other of lib.tables.tag.values()) {
-      if (other.id !== tag.id && other.name.toLowerCase() === name.toLowerCase()) {
+      if (other.id !== tag.id && tagKey(other.name) === tagKey(name)) {
         throw new MockError("CONFLICT", `a tag named ${other.name} exists`, {
           reason: "name_taken",
           existingId: other.id,

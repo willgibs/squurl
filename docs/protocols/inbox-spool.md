@@ -174,7 +174,7 @@ These are in the contract (API 0.4.0, `packages/api/src/inbox.ts`), settings sco
 | `inbox.removeFolder` | `{ id } → { folder }`; what it added stays |
 | `inbox.restoreFolder` | `{ id } → { folder }`; a folder removed since the app started, as it was |
 
-Progress reuses `job.progress` with `kind: "inbox"`; a watch folder's finished batch is `inbox.arrived` (the interface only). `fileRoots` is a host-only core session option, not schema. Only the interface has the settings scope, so agents and the extension cannot see or touch failed entries.
+A watch folder's finished batch is `inbox.arrived` (the interface only). `fileRoots` is a host-only core session option, not schema. Only the interface has the settings scope, so agents and the extension cannot see or touch failed entries.
 
 ## Rejected alternatives
 

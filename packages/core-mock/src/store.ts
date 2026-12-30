@@ -77,6 +77,16 @@ export interface MembershipRow {
   rev: number;
 }
 
+/**
+ * What two names of one tag have in common: they differ at most in case, in the width of their
+ * letters, or in how an accent is encoded.
+ */
+export const tagKey = (name: string): string =>
+  name
+    .replace(/[\u3000\uff00-\uffef]/g, (letter) => letter.normalize("NFKC"))
+    .toLowerCase()
+    .normalize("NFC");
+
 export interface TagRow {
   id: TagID;
   name: string;
@@ -526,9 +536,9 @@ export function clash(tables: Tables, ops: RowOp[]): string | undefined {
     }
     const tag = entity === "tag" ? tables.tag.get(key as TagID) : undefined;
     if (tag) {
-      const name = tag.name.toLowerCase();
+      const name = tagKey(tag.name);
       for (const other of tables.tag.values()) {
-        if (other.id !== tag.id && other.name.toLowerCase() === name) {
+        if (other.id !== tag.id && tagKey(other.name) === name) {
           return "another tag has that name now";
         }
       }

@@ -32,6 +32,15 @@ steps:
   - call: sync.changes
     params: { cursor: "${start}", limit: 1, entities: [item] }
     expect: { result: { changes: { $len: 1 }, hasMore: true } }
+  - call: sync.changes
+    as: agent
+    note: a page holds as many as were asked for, whatever lies between them that was not
+    params: { cursor: "${start}", limit: 1, excludeOwn: true, entities: [item] }
+    expect:
+      result:
+        changes: [{ key: "${appItem}" }]
+        cursor: "${end}"
+        hasMore: false
   - call: items.trash
     params: { ids: ["${appItem}"] }
   - call: sync.changes
