@@ -108,6 +108,17 @@ import Testing
         }
     }
 
+    /// The first page is in the file by then, and nothing is under way that would be waited for.
+    @Test func onePageThatFailsLeavesNoFile() async throws {
+        let painter = try painter(
+            #"["", ""]"#, "if (at === 1) throw new Error('no such page');" + Self.words)
+        await #expect(throws: BoardArtistError.self) {
+            _ = try await painter.drawPages(sheet, title: "", to: file) { _ in }
+        }
+        #expect(painter.leaving.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
     @Test func oneThatIsStoppedEndsAtOnceAndTheNextIsDrawn() async throws {
         let painter = try painter(
             "Array(300).fill('')", "await new Promise((done) => setTimeout(done, 50));" + Self.words

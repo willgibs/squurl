@@ -115,7 +115,8 @@ public final class BoardPainter: BoardArtist {
         easel.write = write
         prepare(easel.webView)
         self.easel = easel
-        defer { leave(easel, file) }
+        var isDrawn = false
+        defer { leave(easel, isDrawn ? nil : file) }
         let clock = Task {
             while ContinuousClock.now < easel.wentOn + most {
                 try await Task.sleep(until: easel.wentOn + most, clock: .continuous)
@@ -123,11 +124,13 @@ public final class BoardPainter: BoardArtist {
             easel.fail(.tookTooLong)
         }
         defer { clock.cancel() }
-        return try await withTaskCancellationHandler {
+        let drawn = try await withTaskCancellationHandler {
             try await work(easel)
         } onCancel: {
             Task { @MainActor in easel.fail(.failed("nobody waits for it any more")) }
         }
+        isDrawn = true
+        return drawn
     }
 
     // MARK: Turns
@@ -163,8 +166,9 @@ public final class BoardPainter: BoardArtist {
     /// at its work, and a web view that is let go of while WebKit owes it an answer takes the app down
     /// when its process ends. So one that was given up is kept until all is answered, however long
     /// that takes, and the next board begins beside it. The end of its process is an answer too. A
-    /// file that is still being compressed cannot be stopped either, and goes after.
-    private func leave(_ easel: Easel, _ file: URL) {
+    /// file that is still being compressed cannot be stopped either, and goes after. `file` is nil for
+    /// a board that was drawn: any other leaves none.
+    private func leave(_ easel: Easel, _ file: URL?) {
         self.easel = nil
         drawing = false
         if easel.isBusy {
@@ -173,13 +177,14 @@ public final class BoardPainter: BoardArtist {
             Task {
                 await easel.rest()
                 easel.close()
-                try? FileManager.default.removeItem(at: file)
+                if let file { try? FileManager.default.removeItem(at: file) }
                 leaving.removeAll { $0 === easel }
                 stuck = false
                 next()
             }
         } else {
             easel.close()
+            if let file { try? FileManager.default.removeItem(at: file) }
         }
         next()
     }
