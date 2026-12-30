@@ -321,8 +321,13 @@ extension Harness {
     /// still runs, which can take as long as a reading may.
     @Test func aReadingIsAnnouncedWithoutWaitingForTheNext() async throws {
         let first = Mutex<String?>(nil)
+        let nextEnded = Mutex(false)
         let analyzer = RecordingAnalyzer(delay: .zero) { id in
-            if first.withLock({ $0 }) != id { try await Task.sleep(for: .seconds(20)) }
+            if first.withLock({ $0 }) != id {
+                // Until the core stops.
+                defer { nextEnded.withLock { $0 = true } }
+                try await Task.sleep(for: .seconds(600))
+            }
             return .done(AnalysisResult(text: "", textMethod: "fake/v1"))
         }
         let pause = PauseSwitch()
@@ -343,7 +348,7 @@ extension Harness {
             }
         }
         #expect(announced == [ids[1]])
-        #expect(analyzer.running == 1)
+        #expect(!nextEnded.withLock { $0 })
         await h.core.stop()
     }
 
