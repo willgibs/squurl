@@ -333,6 +333,7 @@ export class WallSession {
       // What changes while they fly turns them in the air.
       flies: flies || this.view.isFlying,
     });
+    this.host.canvas.dataset.order = order;
     const { times } = this.reading(order);
     this.host.times(order === "time" && times ? { wall: this.wall, ...times } : null);
     this.arrange();

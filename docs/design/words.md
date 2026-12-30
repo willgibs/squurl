@@ -30,7 +30,8 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | description | What a picture shows, in a sentence or two, by an agent or by you. Never a title, and never said to be one: VoiceOver hears "Picture: …" | caption, alt text, summary, AI description |
 | library | Everything kept in one place, on this Mac or on a disk | |
 | disk | Where the library can be, by the name Finder gives it | drive, volume |
-| See Everything | All of a view in the window at once, by color | wall, map, overview (the code's word is wall) |
+| See Everything | All of a view in the window at once: by Color, by Likeness or by Time | wall, map, overview, timeline (the code's word is wall) |
+| Likeness | The order in which pictures that look alike lie near each other | similarity, semantic, clusters, AI |
 | Keep as Picture | Everything, as it stands there, as one picture to save, copy, share or drag out | export, screenshot, poster |
 | Inbox | Items in no collection | unsorted (except as a scope's value) |
 | collection | A named group; one can hold others | folder, board |
