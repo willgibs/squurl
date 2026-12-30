@@ -35,7 +35,7 @@ import {
   type WallOrder,
 } from "../shell/views.ts";
 import type { WallHandle } from "./KeepAsPicture.tsx";
-import type { WallMove } from "./layout.ts";
+import { type WallMove, wallRect } from "./layout.ts";
 import { cellsFrom } from "./pictures.ts";
 import { type Pointed, TIMES_HIGH, type Times, WallSession } from "./session.ts";
 import { timeNames } from "./times.ts";
@@ -508,8 +508,10 @@ function TimeNames({ at }: { at: Times }): ReactElement {
     probe.remove();
     return out;
   }, [at]);
+  // Right over the columns: a few things do not fill the room and stand in its middle.
+  const top = Math.min(...at.wall.columns.map((rows) => wallRect(at.wall, rows[0] as number).y));
   return (
-    <div className="sq-wall-times" style={{ height: TIMES_HIGH }}>
+    <div className="sq-wall-times" style={{ top: top - TIMES_HIGH, height: TIMES_HIGH }}>
       {names.map(({ words, x, first }) => (
         <span
           key={`${words} ${x}`}

@@ -16,13 +16,17 @@ export interface WallThings {
   readonly across: Float32Array;
   /** How high it belongs, from 0 to 1: by how light it is, or by its place. */
   readonly light: Float32Array;
-  /** So many steps from left to right stand side by side; `STEPS` where it says nothing. */
-  readonly steps?: number;
   /**
-   * How many things, from left to right, stand before each place where a new column has to begin with
-   * some room before it, and `count` at the end.
+   * How many things, from left to right, stand before the end of each part of them. A part begins a
+   * column of its own with some room before it, and in it what follows from left to right goes on from
+   * column to column. Without parts, steps of color stand side by side.
    */
   readonly parts?: readonly number[];
+  /**
+   * So many slices of a part stand side by side, where there are columns enough: the columns of one
+   * are filled together, which keeps what is as high as each other level. Without it each column is one.
+   */
+  readonly slices?: number;
 }
 
 export interface Box {
@@ -35,8 +39,6 @@ export interface Wall {
   readonly box: Box;
   /** Between two things, in points. */
   readonly gap: number;
-  /** The first column of each of the parts; one that is too small for a column has that of the next. */
-  readonly partAt: readonly number[];
   /** x, y, w, h of each row in the box. */
   readonly rects: Float32Array;
   /** The rows of each column from the top. */
@@ -121,6 +123,19 @@ function groupsOf(t: WallThings, order: Int32Array, tall: Float32Array, step: nu
   return ends;
 }
 
+/** Rows from the lightest in so many columns side by side, each going to the one that is least tall. */
+function level(rows: Int32Array, tall: Float32Array, wide: number): number[][] {
+  const columns: number[][] = Array.from({ length: wide }, () => []);
+  const heights = new Float64Array(wide);
+  for (const row of rows) {
+    let c = 0;
+    for (let k = 1; k < wide; k++) if ((heights[k] as number) < (heights[c] as number)) c = k;
+    (columns[c] as number[]).push(row);
+    heights[c] = (heights[c] as number) + (tall[row] as number);
+  }
+  return columns;
+}
+
 /** The columns of one count: each a list of rows from the top. */
 function fill(t: WallThings, order: Int32Array, tall: Float32Array, count: number): number[][] {
   // How tall the first `k` are together, in columns.
@@ -131,7 +146,7 @@ function fill(t: WallThings, order: Int32Array, tall: Float32Array, count: numbe
   const columns: number[][] = [];
   let from = 0;
   let done = 0;
-  for (const end of groupsOf(t, order, tall, whole / Math.min(count, t.steps ?? STEPS))) {
+  for (const end of groupsOf(t, order, tall, whole / Math.min(count, STEPS))) {
     // A group fills whole columns, or they would be of different widths: the few that are over go in
     // with their neighbors.
     const until = Math.round(((upTo[end] as number) / whole) * count);
@@ -140,24 +155,16 @@ function fill(t: WallThings, order: Int32Array, tall: Float32Array, count: numbe
     let to = until === count ? t.count : from;
     while (to < t.count && ((upTo[to] as number) + (upTo[to + 1] as number)) / 2 < share) to++;
     const rows = sorted(order.subarray(from, to), (row) => 1 - (t.light[row] as number));
-    const group: number[][] = Array.from({ length: until - done }, () => []);
+    columns.push(...level(rows, tall, until - done));
     [from, done] = [to, until];
-    const heights = new Float64Array(group.length);
-    for (const row of rows) {
-      let c = 0;
-      for (let k = 1; k < heights.length; k++)
-        if ((heights[k] as number) < (heights[c] as number)) c = k;
-      (group[c] as number[]).push(row);
-      heights[c] = (heights[c] as number) + (tall[row] as number);
-    }
-    columns.push(...group);
   }
   return columns.filter((c) => c.length > 0);
 }
 
 /**
- * The columns of things that come in parts: each part has its own, all of about the same height, and in
- * each its things go down from the lightest. A part under half a column goes in with the next.
+ * The columns of things that come in parts, all of about the same height, and in each its things go
+ * down from the lightest; and those that begin a part. A part under half a column goes in with the
+ * next, and the last with the one before.
  */
 function fillParts(
   t: WallThings,
@@ -165,32 +172,42 @@ function fillParts(
   order: Int32Array,
   tall: Float32Array,
   count: number,
-): { columns: number[][]; partAt: number[] } {
+): { columns: number[][]; begins: Set<number> } {
   const upTo = new Float64Array(t.count + 1);
   for (let k = 0; k < t.count; k++)
     upTo[k + 1] = (upTo[k] as number) + (tall[order[k] as number] as number);
   const whole = upTo[t.count] as number;
+  // Up to which thing and which column each goes that has columns of its own.
+  const own: { end: number; until: number }[] = [];
+  for (const end of parts) {
+    const last = own.at(-1);
+    const until = Math.round(((upTo[end] as number) / whole) * count);
+    if (until > (last?.until ?? 0)) own.push({ end, until });
+    else if (last && end === t.count) last.end = end;
+  }
   const columns: number[][] = [];
-  const partAt: number[] = [];
+  const begins = new Set<number>();
   let from = 0;
-  for (const [i, end] of parts.entries()) {
-    partAt.push(columns.length);
-    const until =
-      i === parts.length - 1 ? count : Math.round(((upTo[end] as number) / whole) * count);
-    const many = Math.min(end - from, until - columns.length);
-    if (many <= 0) continue;
-    const begins = upTo[from] as number;
-    const each = ((upTo[end] as number) - begins) / many;
-    for (let c = 1; c <= many; c++) {
-      let to = c === many ? end : from + 1;
-      while (to < end && ((upTo[to] as number) + (upTo[to + 1] as number)) / 2 < begins + c * each)
+  let done = 0;
+  for (const { end, until } of own) {
+    const many = Math.min(end - from, until - done);
+    done = until;
+    begins.add(columns.length);
+    const start = upTo[from] as number;
+    const each = ((upTo[end] as number) - start) / many;
+    const together = t.slices ? Math.max(1, Math.round(count / t.slices)) : 1;
+    for (let c = 0; c < many && from < end; ) {
+      const wide = Math.min(together, many - c);
+      c += wide;
+      let to = c === many ? end : from + wide;
+      while (to < end && ((upTo[to] as number) + (upTo[to + 1] as number)) / 2 < start + c * each)
         to++;
       const rows = sorted(order.subarray(from, to), (row) => 1 - (t.light[row] as number));
-      if (rows.length > 0) columns.push(Array.from(rows));
+      columns.push(...level(rows, tall, wide));
       from = to;
     }
   }
-  return { columns, partAt: partAt.map((c) => Math.min(c, columns.length - 1)) };
+  return { columns, begins };
 }
 
 /** How wide every column would be with its things in their own shapes, and all of them together. */
@@ -221,7 +238,7 @@ export function layWall(t: WallThings, box: Box, top = 0): Wall {
   if (t.count === 0) {
     const none = new Float32Array(0);
     const at = { rects, columnOf, placeIn, columnX: none, columnW: none };
-    return { count: 0, box, gap: 0, partAt: [], columns: [], stretch: 1, ...at };
+    return { count: 0, box, gap: 0, columns: [], stretch: 1, ...at };
   }
   const order = acrossOrder(t);
   const high = Math.max(1, box.h - top);
@@ -232,7 +249,7 @@ export function layWall(t: WallThings, box: Box, top = 0): Wall {
   // With few things one column more or less changes every shape: the count that cuts least.
   let chosen: {
     columns: number[][];
-    partAt: number[];
+    begins: ReadonlySet<number>;
     each: number[];
     /** What stands between the columns, all of it together. */
     gaps: number;
@@ -241,21 +258,20 @@ export function layWall(t: WallThings, box: Box, top = 0): Wall {
   const near = best < 24 ? 2 : 0;
   for (let d = -near; d <= near; d++) {
     const count = Math.min(t.count, Math.max(1, Math.round(best) + d));
-    const { columns, partAt } = t.parts
+    const { columns, begins } = t.parts
       ? fillParts(t, t.parts, order, tall, count)
-      : { columns: fill(t, order, tall, count), partAt: [] };
+      : { columns: fill(t, order, tall, count), begins: new Set([0]) };
     const { each, all } = widths(columns, tall, high, gap);
-    const gaps = (columns.length - 1) * gap + new Set(partAt.filter((c) => c > 0)).size * before;
+    const gaps = (columns.length - 1) * gap + (begins.size - 1) * before;
     const stretch = Math.max(1, box.w - gaps) / all;
     if (!chosen || Math.abs(Math.log(stretch)) < Math.abs(Math.log(chosen.stretch)))
-      chosen = { columns, partAt, each, gaps, stretch };
+      chosen = { columns, begins, each, gaps, stretch };
   }
-  const { columns, partAt, each, gaps } = chosen as NonNullable<typeof chosen>;
+  const { columns, begins, each, gaps } = chosen as NonNullable<typeof chosen>;
   const stretch = Math.min(CUT, Math.max(1 / CUT, chosen?.stretch ?? 1));
 
   const columnX = new Float32Array(columns.length);
   const columnW = new Float32Array(columns.length);
-  const begins = new Set(partAt);
   // What it takes at that cut: too wide, all of it is made smaller; and it stands in the middle.
   const wide = each.reduce((sum, w) => sum + w * stretch, 0);
   const small = Math.min(1, Math.max(1, box.w - gaps) / wide);
@@ -280,7 +296,6 @@ export function layWall(t: WallThings, box: Box, top = 0): Wall {
     count: t.count,
     box,
     gap,
-    partAt,
     rects,
     columns: columns.map((rows) => Int32Array.from(rows)),
     columnX,
@@ -321,7 +336,6 @@ export function layPicture(
     aspect: of(t.aspect),
     across: of(t.across),
     light: of(t.light),
-    ...(t.steps ? { steps: t.steps } : {}),
     ...(t.parts ? { parts: partsAmong(t, rows, t.parts) } : {}),
   };
   const { rects, gap } = layWall(things, room);

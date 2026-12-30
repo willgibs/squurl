@@ -111,6 +111,8 @@ interface Reading {
   times?: { by: "day" | "month"; stretches: Stretch[] };
   /** They changed since that was asked. */
   changed: boolean;
+  /** All rows are being read, or have been: false where there are more than are drawn. */
+  all?: Promise<boolean>;
   deaf(): void;
 }
 
@@ -169,15 +171,16 @@ export class WallSession {
     this.order = host.order;
     this.records = new RecordCache(this.reading(host.order).query, () => this.say());
     const deaf = host.changes((change) => {
-      const { query } = this;
-      // Nothing is read for what nobody looks at: it is made anew when it is wanted.
-      if (this.asleep !== null) {
-        if (change.truncated || query.affectedBy(change.entities)) this.end();
-        return;
+      const asleep = this.asleep !== null;
+      for (const [order, one] of this.readings) {
+        if (!change.truncated && !one.query.affectedBy(change.entities)) continue;
+        // Nothing is read for what nobody looks at: it is made anew when it is wanted.
+        if (asleep) return this.end();
+        // The one that stands here and the one it is on its way to go on with what changed.
+        if (order === this.order || order === this.wanted) one.query.changed(change);
+        else this.forget(order);
       }
-      for (const [order, one] of this.readings)
-        if (order !== this.order && one.query.affectedBy(change.entities)) this.forget(order);
-      query.changed(change);
+      if (asleep) return;
       this.records.invalidate(change.truncated ? "all" : change.itemIds);
       if (change.media) this.askAgain(change.itemIds, change.truncated);
     });
@@ -219,16 +222,23 @@ export class WallSession {
     one?.query.dispose();
   }
 
-  /** Reads all rows of an order; false where there are more than are drawn. */
-  private async read(order: WallOrder): Promise<boolean> {
-    const { query } = this.reading(order);
-    if (query.complete) return true;
-    for (let cursor: string | null = null; ; ) {
-      const page = await query.page(cursor, this.signal);
-      if (page.total > this.host.most) return false;
-      cursor = page.nextCursor;
-      if (cursor === null) return true;
-    }
+  /** Reads all rows of an order, once however often it is asked for; false where there are too many. */
+  private read(order: WallOrder): Promise<boolean> {
+    const one = this.reading(order);
+    const { query } = one;
+    if (query.complete) return Promise.resolve(true);
+    const all = async () => {
+      for (let cursor: string | null = null; ; ) {
+        const page = await query.page(cursor, this.signal);
+        if (page.total > this.host.most) return false;
+        cursor = page.nextCursor;
+        if (cursor === null) return true;
+      }
+    };
+    one.all ??= all().finally(() => {
+      delete one.all;
+    });
+    return one.all;
   }
 
   /** Whose pictures became ready, for the next time that is asked: with many saves they come in runs. */
@@ -345,7 +355,7 @@ export class WallSession {
       if (!(await this.ready) || !(await this.read(order))) return;
       // What has to be asked is asked while the old order still stands.
       const placed = await this.placed(order);
-      if (!placed || this.wanted !== order || this.signal.aborted) return;
+      if (!placed || this.wanted !== order || this.order === order || this.signal.aborted) return;
       const id = this.on?.id;
       const byKey = this.on?.byKey ?? false;
       this.point(-1);

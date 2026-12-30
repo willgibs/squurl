@@ -1,13 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// See Everything: every thing of the view in the window at once, by color, and back to the grid as it
-// was left. The canvas says nothing to a test, so these go by what a person is told: the list, the
+// See Everything: every thing of the view in the window at once, by color, by likeness or by time, and
+// back to the grid as it was left. The canvas says nothing to a test, so these go by what a person is told: the list, the
 // thing that is pointed at, and the grid that is there afterwards.
 
 const button = (page: Page) => page.getByRole("button", { name: "See Everything" });
 const wall = (page: Page) => page.getByRole("listbox", { name: "Everything, by color" });
-const thing = (page: Page) => wall(page).getByRole("option");
+const thing = (page: Page, on = wall(page)) => on.getByRole("option");
 const at = (page: Page) =>
   page.evaluate(() => {
     const area = document.querySelector<HTMLElement>(".sq-shell-grid-area");
@@ -26,7 +26,7 @@ const grid = (page: Page) =>
       focused: ctl.focusIdx < 0 ? null : String(ctl.rows.idAt(ctl.focusIdx)),
     };
   });
-const answer = (page: Page, sort: "newest" | "by_color") =>
+const answer = (page: Page, sort: "newest" | "oldest" | "by_color" | "by_likeness") =>
   page.evaluate(async (sort) => {
     const r = await window.__everything?.client.call("items.query", { sort });
     return (r?.rows ?? []).map(([id]) => String(id));
@@ -66,8 +66,8 @@ test("the button shows all of it, and Escape is back at the same place", async (
     page.evaluate(() =>
       Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
     );
-  // All but the note and the link.
-  await expect.poll(pictures, { timeout: 20_000 }).toBe(before.count - 2);
+  // The note and the link too: they say what they are.
+  await expect.poll(pictures, { timeout: 20_000 }).toBe(before.count);
   await page.keyboard.press("Escape");
   await reads(page, "grid");
   const read = [await asked(page, "items.query"), await asked(page, "items.get")];
@@ -99,6 +99,51 @@ test("arrows go from picture to picture by name, and Return goes in by color for
   await page.getByRole("link", { name: "All", exact: true }).click();
   const newest = await answer(page, "newest");
   await expect.poll(async () => (await grid(page)).first).toBe(newest[0]);
+});
+
+test("the switch turns it to another order, a press goes in in that one, and it is there again the next time", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--museum");
+  await open(page);
+  const order = page.getByRole("group", { name: "Order" });
+  const listed = (by: string) => page.getByRole("listbox", { name: `Everything, by ${by}` });
+  await order.getByRole("button", { name: "Time" }).click();
+  await expect(listed("time")).toBeFocused();
+  // The years, or the months of one, stand over the columns.
+  await expect(page.locator(".sq-wall-time").first()).toBeVisible();
+  // Turned again before they are all there, while something is saved.
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLElement>(".sq-wall-orders button")];
+    buttons.find((b) => b.textContent === "Likeness")?.click();
+    void window.__everything?.client.call("items.add", {
+      inputs: [{ kind: "note", text: "Saved while they were in the air." }],
+    });
+  });
+  await expect(page.locator(".sq-wall-time")).toHaveCount(0);
+  const alike = listed("likeness");
+  await expect
+    .poll(async () => {
+      await alike.press("Home");
+      return thing(page, alike).getAttribute("aria-setsize");
+    })
+    .toBe(String((await answer(page, "newest")).length));
+  await alike.press("ArrowRight");
+  await expect(thing(page, alike)).not.toHaveAccessibleName(/^Item \d/);
+  const chosen = await thing(page, alike).getAttribute("aria-label");
+  await page.keyboard.press("Enter");
+  await reads(page, "grid");
+  expect((await grid(page)).first).toBe((await answer(page, "by_likeness"))[0]);
+  await expect(page.locator(".sq-grid-card:focus")).toHaveAccessibleName(chosen ?? "");
+  // The grid's own order is what it was; that of everything is the one that was chosen.
+  expect(await kept(page)).toBeNull();
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await open(page);
+  await expect(order.getByRole("button", { name: "Likeness" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(alike).toBeFocused();
 });
 
 test("a press on a picture goes to that picture", async ({ page }) => {

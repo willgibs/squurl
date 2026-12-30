@@ -9,8 +9,8 @@ import type { WallThings } from "./layout.ts";
 
 type Rows = ArrayLike<LayoutRow<ItemID>>;
 
-/** On a wall by likeness what lies beside in the order lies beside here: many narrow steps. */
-const LIKE_STEPS = 96;
+/** With so many slices side by side, pictures that touch are most alike, at five thousand and fifty. */
+const SLICES = 60;
 
 /**
  * The rows of `by_likeness`: laid along the curve they were walked for, with their likes on every
@@ -36,7 +36,8 @@ export function byLikeness(
       light[i] = 1 - y;
     } else across[i] = 2;
   }
-  return { count, aspect, across, light, steps: LIKE_STEPS };
+  const parts = walked < count ? [walked, count] : [count];
+  return { count, aspect, across, light, parts, slices: SLICES };
 }
 
 /**
