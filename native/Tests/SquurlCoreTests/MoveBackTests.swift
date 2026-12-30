@@ -9,7 +9,7 @@ import Testing
 @testable import SquurlStore
 
 /// A move is taken back: what it brought goes, whatever its size, and nothing else does.
-@Suite struct MoveBackTests {
+@Suite(.timeLimit(.minutes(5))) struct MoveBackTests {
     typealias Given = FolderMovesTests
 
     /// Brings a folder in and waits for the end.

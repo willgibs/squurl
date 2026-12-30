@@ -50,7 +50,7 @@ private struct HeldReaders {
 
 /// What a site, a link's address or a person's timing can do to a visit: whom it asks, whom it leaves
 /// alone, and what it may write.
-@Suite struct LinkVisitReviewTests {
+@Suite(.timeLimit(.minutes(5))) struct LinkVisitReviewTests {
     private func harness(_ transport: some FetchTransport) throws -> Harness {
         try Harness(
             fetcher: MediaFetcher(transport: transport),

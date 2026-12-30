@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 @testable import SquurlIngest
 
 /// Contact sheets: where things stand on one, and how one is drawn from previews of any kind.
-@Suite struct SheetTests {
+@Suite(.timeLimit(.minutes(5))) struct SheetTests {
     /// Nothing over anything else, nothing over an edge, and rows read from left to right.
     static func check(_ layout: SheetLayout, _ count: Int, side: Int, _ why: String) {
         #expect(layout.cells.count == count, "\(why)")

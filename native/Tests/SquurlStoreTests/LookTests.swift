@@ -8,7 +8,7 @@ import Testing
 @testable import SquurlStore
 
 /// The look through the whole database, when an opening puts it off until the library is open.
-@Suite struct LookTests {
+@Suite(.timeLimit(.minutes(5))) struct LookTests {
     /// Opens the library as the app does.
     static func opened(_ dir: TempDir, _ clock: TestClock) throws -> LibraryStore {
         var options = clock.options

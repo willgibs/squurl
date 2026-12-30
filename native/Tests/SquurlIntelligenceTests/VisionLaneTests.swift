@@ -16,7 +16,7 @@ private final class Shared<Value: Sendable>: Sendable {
 }
 
 /// Every Vision request in the process runs alone (pull request 80's crash investigation).
-@Suite struct VisionLaneTests {
+@Suite(.timeLimit(.minutes(5))) struct VisionLaneTests {
     @Test func theLaneRunsOneAtATimeInOrder() async throws {
         let lane = SerialLane()
         let running = Shared((now: 0, peak: 0, order: [Int]()))

@@ -9,7 +9,7 @@ import WebKit
 
 /// A board’s movie made ahead, saved and stopped: stand-ins for the drawing and the panel, and files in
 /// a temporary folder.
-@MainActor @Suite struct BoardMovieCommandTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct BoardMovieCommandTests {
     let dir: TempDir
     let native: NativeCommands
     let drawer: Drawer

@@ -9,7 +9,7 @@ import Testing
 
 /// A board printed page by page in a web view of no window (`Easel.printPages`), on a page of the
 /// test's own. What the interface lays out is for smoke to say.
-@MainActor @Suite(.serialized) struct BoardPagesTests {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(5))) struct BoardPagesTests {
     let dir: TempDir
     var file: URL { dir.url.appending(path: "out.pdf") }
 

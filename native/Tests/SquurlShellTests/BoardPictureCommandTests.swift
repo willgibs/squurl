@@ -9,7 +9,7 @@ import WebKit
 
 /// A board's picture saved, copied and dragged out: stand-ins for the drawing, the panel, the
 /// clipboard and the drag, and files in a temporary folder.
-@MainActor @Suite struct BoardPictureCommandTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct BoardPictureCommandTests {
     let dir: TempDir
     let source = FakeDragSource()
     let effects = FakeHostEffects()

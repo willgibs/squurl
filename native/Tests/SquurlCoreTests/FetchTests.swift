@@ -93,7 +93,7 @@ func leftovers(_ dir: TempDir) -> [String] {
     }
 }
 
-@Suite struct MediaFetcherTests {
+@Suite(.timeLimit(.minutes(5))) struct MediaFetcherTests {
     @Test func theTypeComesFromTheBytesNotTheName() async throws {
         let dir = try TempDir()
         let result = await fetch(
@@ -353,7 +353,7 @@ func leftovers(_ dir: TempDir) -> [String] {
     }
 }
 
-@Suite struct FetchPolicyTests {
+@Suite(.timeLimit(.minutes(5))) struct FetchPolicyTests {
     @Test func plainHTTPIsFetchedOverHTTPSAndItsFailuresAreFinal() async throws {
         let dir = try TempDir()
         let png = serving(FakeFetchTransport.png)
@@ -637,7 +637,7 @@ final class FixedResolver: Sendable {
 
 let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
 
-@Suite struct NetworkTransportTests {
+@Suite(.timeLimit(.minutes(5))) struct NetworkTransportTests {
     func sink(_ dir: TempDir, limit: Int = 1000) throws -> BodySink {
         let (_, handle) = try MediaFetcher.createPrivateFile(in: dir.url)
         return BodySink(handle: handle, limit: limit)
@@ -892,7 +892,7 @@ final class LoopbackServer: Sendable {
     deinit { listener.cancel() }
 }
 
-@Suite struct ItemsAddFetchTests {
+@Suite(.timeLimit(.minutes(5))) struct ItemsAddFetchTests {
     func fetchFolder(_ h: Harness) -> [String] {
         (try? FileManager.default.contentsOfDirectory(atPath: h.core.fetchDirectory.path)) ?? []
     }

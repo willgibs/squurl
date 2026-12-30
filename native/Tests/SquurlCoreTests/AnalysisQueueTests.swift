@@ -131,7 +131,7 @@ extension Harness {
     }
 }
 
-@Suite struct AnalysisQueueTests {
+@Suite(.timeLimit(.minutes(5))) struct AnalysisQueueTests {
     @Test func oneAtATimeNewestFirstAndPausedUntilTheMachineAllows() async throws {
         let analyzer = RecordingAnalyzer()
         let pause = PauseSwitch()
