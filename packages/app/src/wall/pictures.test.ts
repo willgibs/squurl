@@ -11,6 +11,7 @@ const base = {
   aspectAt: () => 1,
   groundAt: () => 0,
   shapeAt: () => 1,
+  heightAt: () => 32,
   calm: async () => {},
 };
 
@@ -92,7 +93,14 @@ function smallHost(there: readonly number[], get: (ids: readonly ItemID[]) => Pr
   const ids = there.map((_, i) => `i${i}` as ItemID);
   const ask = (shapes = ids.map(() => 1)) =>
     maker.row(
-      { ids, aspects: ids.map(() => 1), grounds: ids.map(() => 0), shapes, cell: 8 },
+      {
+        ids,
+        aspects: ids.map(() => 1),
+        grounds: ids.map(() => 0),
+        heights: ids.map(() => 8),
+        shapes,
+        cell: 8,
+      },
       new AbortController().signal,
     );
   return { ask, asked };

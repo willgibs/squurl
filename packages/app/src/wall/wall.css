@@ -40,6 +40,10 @@
   background-color: transparent;
   box-shadow: none;
 }
+/* A card of words becomes its tile on the wall, which has type of its own. */
+[data-wall="zooming"] .sq-grid-card[data-words] {
+  opacity: var(--sq-wall-near, 1);
+}
 /* The grid's own focus is somewhere else until it is the page again. */
 [data-wall] .sq-grid-card:focus-visible {
   outline: none;
@@ -90,6 +94,87 @@
   -webkit-line-clamp: 4;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* ---- By time: the years over their columns, quiet, and the months quieter */
+.sq-wall-times {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  animation: sq-wall-times-in var(--sq-dur-crossfade) var(--sq-ease-standard) 0.9s both;
+}
+@keyframes sq-wall-times-in {
+  from {
+    opacity: 0;
+  }
+}
+.sq-wall-time {
+  position: absolute;
+  top: 0;
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-tertiary);
+  white-space: nowrap;
+}
+.sq-wall-time[data-first] {
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-primary);
+}
+
+/* ---- The switch between the orders, at the foot */
+.sq-wall-orders {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(var(--sq-wall-foot, 0px) + 28px);
+  left: 50%;
+  padding: 4px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition:
+    opacity var(--sq-dur-bar-out) var(--sq-ease-standard),
+    transform var(--sq-dur-bar-out) var(--sq-ease-standard),
+    visibility 0s var(--sq-dur-bar-out);
+}
+[data-wall="everything"] > .sq-wall > .sq-wall-orders {
+  visibility: visible;
+}
+[data-wall="everything"]
+  > .sq-wall
+  > .sq-wall-orders:is(:not([data-rests]), :hover, :focus-within, [data-waits]) {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-duration: var(--sq-dur-bar-in), var(--sq-dur-bar-in), 0s;
+  transition-delay: 0s;
+}
+/* Where nothing tells that a hand is near, it stays. */
+@media (hover: none) {
+  [data-wall="everything"] > .sq-wall > .sq-wall-orders[data-rests] {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+.sq-wall-orders > .sq-segmented {
+  padding: 0;
+  border-radius: var(--sq-radius-capsule);
+  background: none;
+}
+.sq-wall-orders .sq-segment {
+  height: var(--sq-control-md);
+  padding: 0 14px;
+  border-radius: var(--sq-radius-capsule);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  color: var(--sq-text-on-glass);
+}
+/* The order is being worked out: only a library that is seen so for the first time takes a while. */
+.sq-wall-orders[data-waits] .sq-segment[data-pressed] {
+  animation: sq-wall-waits 1.1s ease-in-out infinite alternate;
+}
+@keyframes sq-wall-waits {
+  to {
+    color: var(--sq-text-tertiary);
+  }
 }
 
 /* ---- Keep as Picture */

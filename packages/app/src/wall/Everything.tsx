@@ -1,11 +1,12 @@
-// See Everything: every thing of the view in the window at once, by color. The page has it beside the
-// grid from the start, for a pinch begins there; it draws nothing until it is opened.
+// See Everything: every thing of the view in the window at once, by color, by likeness or by time. The
+// page has it beside the grid from the start, for a pinch begins there; it draws nothing until it is
+// opened.
 import type { Item, ItemID } from "@squurl/api/types";
 import { onScreenPixels, screenPixels } from "@squurl/canvas/density";
 import type { CoreClient } from "@squurl/core-client";
 import { type ItemQuery, type LibraryStore, tileOf, type ViewQuery } from "@squurl/data";
 import { onColors } from "@squurl/tokens";
-import { modalOpen } from "@squurl/ui";
+import { Glass, modalOpen, SegmentedControl } from "@squurl/ui";
 import {
   type ReactElement,
   type RefObject,
@@ -13,6 +14,7 @@ import {
   useEffectEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -25,11 +27,18 @@ import { PAD, PAD_TOP } from "../shell/gridRoom.ts";
 import { isTextField } from "../shell/keys.ts";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
-import { CARD_SIZES, type CardSize } from "../shell/views.ts";
+import {
+  CARD_SIZES,
+  type CardSize,
+  WALL_ORDER_LABELS,
+  WALL_ORDERS,
+  type WallOrder,
+} from "../shell/views.ts";
 import type { WallHandle } from "./KeepAsPicture.tsx";
 import type { WallMove } from "./layout.ts";
 import { cellsFrom } from "./pictures.ts";
-import { type Pointed, WallSession } from "./session.ts";
+import { type Pointed, TIMES_HIGH, type Times, WallSession } from "./session.ts";
+import { timeNames } from "./times.ts";
 import { STEP } from "./zoom.ts";
 
 export interface EverythingProps {
@@ -37,8 +46,11 @@ export interface EverythingProps {
   store: LibraryStore | null;
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   area: RefObject<HTMLElement | null>;
-  /** Everything of the view by color, without what is searched for in it; null where there is none. */
-  whole: ViewQuery | null;
+  /** Everything of the view in an order, without what is searched for in it; null where there is none. */
+  whole: ((order: WallOrder) => ViewQuery) | null;
+  /** The order it stands in, or is on its way to. */
+  order: WallOrder;
+  onOrder(order: WallOrder): void;
   /** What the grid shows, whether all of it is here, and whether that is what a search found. */
   items: ItemQuery | null;
   ready: boolean;
@@ -55,8 +67,8 @@ export interface EverythingProps {
   /** More things than this are not drawn. */
   most: number;
   onOpen(open: boolean): void;
-  /** The grid keeps the order by color for as long as this view is looked at, or no longer. */
-  onVisit(on: boolean): void;
+  /** The grid keeps this order for as long as the view is looked at; null for its own again. */
+  onVisit(order: WallOrder | null): void;
   /** A pinch goes through the card sizes on its way here. */
   size: CardSize;
   onSize(size: CardSize): void;
@@ -79,6 +91,12 @@ const NEAR = 196;
 /** The least width under which a name can be read, and the height of its line under the picture. */
 const NAMED = 132;
 const FOOT = 28;
+/** The switch steps back once the pointer has been still for so long. */
+const RESTS_MS = 2400;
+/** An order that is ready sooner than this is not waited for: nothing says so. */
+const WAITS_MS = 200;
+
+const ORDER_OPTIONS = WALL_ORDERS.map((value) => ({ value, label: WALL_ORDER_LABELS[value] }));
 
 type Gesture = Event & { scale?: number; clientX?: number; clientY?: number };
 
@@ -88,6 +106,9 @@ export function Everything(p: EverythingProps): ReactElement {
   const session = useRef<WallSession | null>(null);
   const [on, setOn] = useState<Pointed | null>(null);
   const [count, setCount] = useState(0);
+  const [times, setTimes] = useState<Times | null>(null);
+  /** An order that takes a while to be made ready. */
+  const [waits, setWaits] = useState(false);
   // A canvas whose drawing has gone cannot be drawn on again: each opening has its own.
   const [turn, setTurn] = useState(0);
   const latest = useRef(p);
@@ -123,6 +144,7 @@ export function Everything(p: EverythingProps): ReactElement {
         });
   };
 
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
   const begin = (): WallSession | null => {
     if (session.current) return session.current;
     const { area, client, whole, offered, most } = latest.current;
@@ -138,7 +160,8 @@ export function Everything(p: EverythingProps): ReactElement {
     };
     session.current = new WallSession({
       client,
-      whole,
+      whole: (order) => latest.current.whole?.(order) ?? whole(order),
+      order: latest.current.order,
       most,
       found,
       items: () => latest.current.items,
@@ -165,7 +188,17 @@ export function Everything(p: EverythingProps): ReactElement {
         };
       },
       reducedMotion: stillMotion,
-      visit: (on) => latest.current.onVisit(on),
+      visit: (order) => latest.current.onVisit(order),
+      turns: (to, stands) => {
+        clearTimeout(waiting.current);
+        if (to) waiting.current = setTimeout(() => setWaits(true), WAITS_MS);
+        else {
+          setWaits(false);
+          // One that could not be had is not said to stand there.
+          if (stands !== latest.current.order) latest.current.onOrder(stands);
+        }
+      },
+      times: setTimes,
       turned: (open) => latest.current.onOpen(open),
       stands: () => {
         // Not out of the search field, where one may be typing.
@@ -177,6 +210,9 @@ export function Everything(p: EverythingProps): ReactElement {
       gone: () => {
         session.current = null;
         setCount(0);
+        setTimes(null);
+        clearTimeout(waiting.current);
+        setWaits(false);
         latest.current.onPictured(false);
         setTurn((n) => n + 1);
       },
@@ -222,9 +258,40 @@ export function Everything(p: EverythingProps): ReactElement {
   useEffect(() => turned(p.open), [p.open, p.offered]);
   // Where it is not offered any more (another view, nothing left), or the library is another (the
   // samples), it goes at once, also while it only waits.
-  const view = JSON.stringify(p.offered && p.whole);
+  const view = JSON.stringify(p.offered && p.whole?.("color"));
   // biome-ignore lint/correctness/useExhaustiveDependencies: ended when one of these is another.
   useLayoutEffect(() => () => session.current?.end(), [view, p.client, p.store]);
+
+  // Another order was chosen: here, in the palette, or before this was opened.
+  useEffect(() => void session.current?.turnTo(p.order), [p.order]);
+  const byHand = useRef(false);
+  const choose = (order: string) => {
+    p.onOrder(order as WallOrder);
+    // The arrows go on from picture to picture after a press; who chose with the keys stays there.
+    if (byHand.current) list.current?.focus({ preventScroll: true });
+  };
+
+  // The switch is there while a hand moves, and steps back from the pictures once it is still.
+  const switches = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = p.area.current;
+    if (!el || !p.open) return;
+    let still: ReturnType<typeof setTimeout> | undefined;
+    const stir = () => {
+      clearTimeout(still);
+      delete switches.current?.dataset.rests;
+      still = setTimeout(() => {
+        if (switches.current) switches.current.dataset.rests = "";
+      }, RESTS_MS);
+    };
+    stir();
+    const names = ["pointermove", "pointerdown", "keydown"] as const;
+    for (const name of names) el.addEventListener(name, stir);
+    return () => {
+      clearTimeout(still);
+      for (const name of names) el.removeEventListener(name, stir);
+    };
+  }, [p.area, p.open]);
 
   // Its room, its pixels or its colors are others.
   const resized = useEffectEvent(() => {
@@ -360,7 +427,7 @@ export function Everything(p: EverythingProps): ReactElement {
         ref={list}
         className="sq-wall-list"
         role="listbox"
-        aria-label="Everything, by color"
+        aria-label={`Everything, by ${WALL_ORDER_LABELS[p.order].toLowerCase()}`}
         aria-description="Arrow keys go from picture to picture. Return shows one in the grid."
         aria-activedescendant={on ? mark : undefined}
         tabIndex={0}
@@ -393,7 +460,66 @@ export function Everything(p: EverythingProps): ReactElement {
           />
         ) : null}
         {on ? <Near key={on.id} at={on} name={label(on)} mediaOf={p.mediaOf} /> : null}
+        {times ? <TimeNames at={times} /> : null}
       </div>
+      <Glass
+        ref={switches}
+        className="sq-wall-orders"
+        data-waits={waits ? "" : undefined}
+        aria-busy={waits || undefined}
+        onPointerDown={() => {
+          byHand.current = true;
+        }}
+        onKeyDown={() => {
+          byHand.current = false;
+        }}
+      >
+        <SegmentedControl
+          label="Order"
+          options={ORDER_OPTIONS}
+          value={p.order}
+          onValueChange={choose}
+        />
+      </Glass>
+    </div>
+  );
+}
+
+/** When what stands in the columns was saved, over them: the years, and the months that have room. */
+function TimeNames({ at }: { at: Times }): ReactElement {
+  const names = useMemo(() => {
+    const probe = document.createElement("span");
+    probe.className = "sq-wall-time";
+    probe.style.visibility = "hidden";
+    (document.querySelector(".sq-wall-list") ?? document.body).append(probe);
+    const known = new Map<string, number>();
+    const wide = (words: string, first: boolean) => {
+      const key = `${first}${words}`;
+      let width = known.get(key);
+      if (width === undefined) {
+        probe.textContent = words;
+        probe.toggleAttribute("data-first", first);
+        width = probe.getBoundingClientRect().width;
+        known.set(key, width);
+      }
+      return width;
+    };
+    const out = timeNames(at.wall, at, wide);
+    probe.remove();
+    return out;
+  }, [at]);
+  return (
+    <div className="sq-wall-times" style={{ height: TIMES_HIGH }}>
+      {names.map(({ words, x, first }) => (
+        <span
+          key={`${words} ${x}`}
+          className="sq-wall-time"
+          data-first={first ? "" : undefined}
+          style={{ left: x }}
+        >
+          {words}
+        </span>
+      ))}
     </div>
   );
 }

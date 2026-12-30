@@ -1,7 +1,8 @@
-// The wall: every row of a query in one box, nothing left over and nothing to scroll. Columns run from
-// one color to the next, and down each its things go from light to dark. A column is as wide as its
-// things need to end at the foot of the box, so all of them keep their shapes but for one small cut
-// that is the same for every thing.
+// The wall: every row of a query in one box, nothing left over and nothing to scroll. Where a thing
+// belongs from left to right and from top to bottom is its order's to say (families.ts, orders.ts): by
+// color, columns run from one color to the next, and down each its things go from light to dark. A
+// column is as wide as its things need to end at the foot of the box, so all of them keep their shapes
+// but for one small cut that is the same for every thing.
 //
 // Pure, as the grid's layout is: drawing, the pointer, the keys and the way in and out read this model.
 import type { Rect } from "../grid/layout.ts";
@@ -13,8 +14,15 @@ export interface WallThings {
   readonly aspect: Float32Array;
   /** Where it belongs from left to right; equal ones keep the rows' order. */
   readonly across: Float32Array;
-  /** How light it is, from 0 to 1: the lightest at the top. */
+  /** How high it belongs, from 0 to 1: by how light it is, or by its place. */
   readonly light: Float32Array;
+  /** So many steps from left to right stand side by side; `STEPS` where it says nothing. */
+  readonly steps?: number;
+  /**
+   * How many things, from left to right, stand before each place where a new column has to begin with
+   * some room before it, and `count` at the end.
+   */
+  readonly parts?: readonly number[];
 }
 
 export interface Box {
@@ -27,6 +35,8 @@ export interface Wall {
   readonly box: Box;
   /** Between two things, in points. */
   readonly gap: number;
+  /** The first column of each of the parts; one that is too small for a column has that of the next. */
+  readonly partAt: readonly number[];
   /** x, y, w, h of each row in the box. */
   readonly rects: Float32Array;
   /** The rows of each column from the top. */
@@ -121,7 +131,7 @@ function fill(t: WallThings, order: Int32Array, tall: Float32Array, count: numbe
   const columns: number[][] = [];
   let from = 0;
   let done = 0;
-  for (const end of groupsOf(t, order, tall, whole / Math.min(count, STEPS))) {
+  for (const end of groupsOf(t, order, tall, whole / Math.min(count, t.steps ?? STEPS))) {
     // A group fills whole columns, or they would be of different widths: the few that are over go in
     // with their neighbors.
     const until = Math.round(((upTo[end] as number) / whole) * count);
@@ -145,6 +155,44 @@ function fill(t: WallThings, order: Int32Array, tall: Float32Array, count: numbe
   return columns.filter((c) => c.length > 0);
 }
 
+/**
+ * The columns of things that come in parts: each part has its own, all of about the same height, and in
+ * each its things go down from the lightest. A part under half a column goes in with the next.
+ */
+function fillParts(
+  t: WallThings,
+  parts: readonly number[],
+  order: Int32Array,
+  tall: Float32Array,
+  count: number,
+): { columns: number[][]; partAt: number[] } {
+  const upTo = new Float64Array(t.count + 1);
+  for (let k = 0; k < t.count; k++)
+    upTo[k + 1] = (upTo[k] as number) + (tall[order[k] as number] as number);
+  const whole = upTo[t.count] as number;
+  const columns: number[][] = [];
+  const partAt: number[] = [];
+  let from = 0;
+  for (const [i, end] of parts.entries()) {
+    partAt.push(columns.length);
+    const until =
+      i === parts.length - 1 ? count : Math.round(((upTo[end] as number) / whole) * count);
+    const many = Math.min(end - from, until - columns.length);
+    if (many <= 0) continue;
+    const begins = upTo[from] as number;
+    const each = ((upTo[end] as number) - begins) / many;
+    for (let c = 1; c <= many; c++) {
+      let to = c === many ? end : from + 1;
+      while (to < end && ((upTo[to] as number) + (upTo[to + 1] as number)) / 2 < begins + c * each)
+        to++;
+      const rows = sorted(order.subarray(from, to), (row) => 1 - (t.light[row] as number));
+      if (rows.length > 0) columns.push(Array.from(rows));
+      from = to;
+    }
+  }
+  return { columns, partAt: partAt.map((c) => Math.min(c, columns.length - 1)) };
+}
+
 /** How wide every column would be with its things in their own shapes, and all of them together. */
 function widths(columns: readonly number[][], tall: Float32Array, h: number, gap: number) {
   const each = columns.map((rows) => {
@@ -155,7 +203,11 @@ function widths(columns: readonly number[][], tall: Float32Array, h: number, gap
   return { each, all: each.reduce((a, b) => a + b, 0) };
 }
 
-export function layWall(t: WallThings, box: Box): Wall {
+/** The room before a part, in gaps, and the least in points: a year is seen to begin. */
+const PART_GAP = { gaps: 1, least: 3 };
+
+/** Lays things out in a box; `top` is kept free above them for what is written there. */
+export function layWall(t: WallThings, box: Box, top = 0): Wall {
   const tall = new Float32Array(t.count);
   let whole = 0;
   for (let i = 0; i < t.count; i++) {
@@ -169,39 +221,52 @@ export function layWall(t: WallThings, box: Box): Wall {
   if (t.count === 0) {
     const none = new Float32Array(0);
     const at = { rects, columnOf, placeIn, columnX: none, columnW: none };
-    return { count: 0, box, gap: 0, columns: [], stretch: 1, ...at };
+    return { count: 0, box, gap: 0, partAt: [], columns: [], stretch: 1, ...at };
   }
   const order = acrossOrder(t);
-  const best = Math.sqrt((box.w * whole) / box.h);
-  const gap = gapFor(Math.sqrt((box.w * box.h) / t.count));
+  const high = Math.max(1, box.h - top);
+  const best = Math.sqrt((box.w * whole) / high);
+  const gap = gapFor(Math.sqrt((box.w * high) / t.count));
+  const before = Math.max(PART_GAP.least, PART_GAP.gaps * gap);
 
   // With few things one column more or less changes every shape: the count that cuts least.
-  let chosen: { columns: number[][]; each: number[]; stretch: number } | null = null;
+  let chosen: {
+    columns: number[][];
+    partAt: number[];
+    each: number[];
+    /** What stands between the columns, all of it together. */
+    gaps: number;
+    stretch: number;
+  } | null = null;
   const near = best < 24 ? 2 : 0;
   for (let d = -near; d <= near; d++) {
     const count = Math.min(t.count, Math.max(1, Math.round(best) + d));
-    const columns = fill(t, order, tall, count);
-    const { each, all } = widths(columns, tall, box.h, gap);
-    const stretch = Math.max(1, box.w - (columns.length - 1) * gap) / all;
+    const { columns, partAt } = t.parts
+      ? fillParts(t, t.parts, order, tall, count)
+      : { columns: fill(t, order, tall, count), partAt: [] };
+    const { each, all } = widths(columns, tall, high, gap);
+    const gaps = (columns.length - 1) * gap + new Set(partAt.filter((c) => c > 0)).size * before;
+    const stretch = Math.max(1, box.w - gaps) / all;
     if (!chosen || Math.abs(Math.log(stretch)) < Math.abs(Math.log(chosen.stretch)))
-      chosen = { columns, each, stretch };
+      chosen = { columns, partAt, each, gaps, stretch };
   }
-  const { columns, each } = chosen as NonNullable<typeof chosen>;
+  const { columns, partAt, each, gaps } = chosen as NonNullable<typeof chosen>;
   const stretch = Math.min(CUT, Math.max(1 / CUT, chosen?.stretch ?? 1));
 
   const columnX = new Float32Array(columns.length);
   const columnW = new Float32Array(columns.length);
+  const begins = new Set(partAt);
   // What it takes at that cut: too wide, all of it is made smaller; and it stands in the middle.
-  const gaps = (columns.length - 1) * gap;
   const wide = each.reduce((sum, w) => sum + w * stretch, 0);
   const small = Math.min(1, Math.max(1, box.w - gaps) / wide);
   let x = Math.max(0, (box.w - gaps - wide * small) / 2);
   columns.forEach((rows, c) => {
+    if (c > 0 && begins.has(c)) x += before;
     const own = (each[c] as number) * small;
     const w = own * stretch;
     columnX[c] = x;
     columnW[c] = w;
-    let y = ((1 - small) * (box.h - (rows.length - 1) * gap)) / 2;
+    let y = top + ((1 - small) * (high - (rows.length - 1) * gap)) / 2;
     rows.forEach((row, k) => {
       const h = own * (tall[row] as number);
       rects.set([x, y, w, h], row * 4);
@@ -215,6 +280,7 @@ export function layWall(t: WallThings, box: Box): Wall {
     count: t.count,
     box,
     gap,
+    partAt,
     rects,
     columns: columns.map((rows) => Int32Array.from(rows)),
     columnX,
@@ -230,6 +296,16 @@ export function cornerFor(side: number, most: number): number {
   return side < 32 ? 0 : Math.min(most, side * 0.05);
 }
 
+/** The parts of a few of the things: of those that come in parts, `across` is their number. */
+function partsAmong(t: WallThings, rows: readonly number[], parts: readonly number[]): number[] {
+  const places = rows.map((row) => t.across[row] as number).sort((a, b) => a - b);
+  let k = 0;
+  return parts.map((end) => {
+    while (k < places.length && (places[k] as number) < end) k++;
+    return k;
+  });
+}
+
 /**
  * Those of the things that are in the picture of a wall, laid out by themselves in about its room, with
  * a margin on all four sides that is as wide as the gap between them.
@@ -240,8 +316,15 @@ export function layPicture(
   room: Box,
 ): { box: Box; rects: Float32Array; side: number } {
   const of = (all: Float32Array) => Float32Array.from(rows, (row) => all[row] as number);
-  const things = { aspect: of(t.aspect), across: of(t.across), light: of(t.light) };
-  const { rects, gap } = layWall({ count: rows.length, ...things }, room);
+  const things = {
+    count: rows.length,
+    aspect: of(t.aspect),
+    across: of(t.across),
+    light: of(t.light),
+    ...(t.steps ? { steps: t.steps } : {}),
+    ...(t.parts ? { parts: partsAmong(t, rows, t.parts) } : {}),
+  };
+  const { rects, gap } = layWall(things, room);
   // A few do not fill the room, and the picture is as large as they are.
   let [left, top, right, foot] = [room.w, room.h, 0, 0];
   for (let at = 0; at < rects.length; at += 4) {

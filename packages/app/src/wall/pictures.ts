@@ -3,6 +3,7 @@ import type { Item, ItemID } from "@squurl/api/types";
 import { type HostServices, SMALL_MOST, SMALL_SIDE } from "../host.ts";
 import { type CellRow, layRow, type RowAsk } from "./cells.ts";
 import type { FromCells, ToCells } from "./cells.worker.ts";
+import { wordsOf } from "./words.ts";
 
 /** So many runs are made at once, each by a worker of its own. */
 const HANDS = 3;
@@ -13,6 +14,8 @@ export interface CellAsk {
   grounds: readonly number[];
   /** Of the whole pictures, as width over height; 0 where it is not known. */
   shapes: readonly number[];
+  /** How high each stands on the wall, in points: words are set for that. */
+  heights: readonly number[];
   cell: number;
 }
 
@@ -33,6 +36,7 @@ function together(a: CellRow, b: CellRow): CellRow {
   return {
     picture: canvas.transferToImageBitmap(),
     there: a.there.map((is, i) => is || !!b.there[i]),
+    ...(b.worded ? { worded: b.worded } : {}),
   };
 }
 
@@ -88,7 +92,7 @@ export function cellsFrom(o: {
   let refused = false;
   return {
     async row(ask, signal) {
-      const { ids, shapes, cell } = ask;
+      const { ids, shapes, heights, cell } = ask;
       const none = ids.map(() => undefined);
       let known: CellRow | null = null;
       if (o.small && !refused && cell <= SMALL_SIDE && ids.length <= SMALL_MOST) {
@@ -107,8 +111,13 @@ export function cellsFrom(o: {
           const item = items.get(id);
           return item && o.urlOf(item, cell);
         });
-        if (known && urls.every((url) => !url)) return known;
-        const own = await lay({ ...ask, urls });
+        // What has no picture of its own says what it is.
+        const words = ids.map((id, i) => {
+          const item = urls[i] || shapes[i] ? undefined : items.get(id);
+          return item ? wordsOf(item) : null;
+        });
+        if (known && urls.every((url, i) => !url && !words[i])) return known;
+        const own = await lay({ ...ask, urls, words, heights });
         return known ? together(known, own) : own;
       } catch (error) {
         // What came together does not go with what could not be read by itself.
@@ -159,6 +168,7 @@ export async function bringPictures(o: {
   groundAt(thing: number): number;
   /** The shape of its whole picture, 0 where it is not known. */
   shapeAt(thing: number): number;
+  heightAt(thing: number): number;
   make: CellMaker["row"];
   bring(run: readonly number[], row: CellRow): void;
   /** Resolves when there is time for another: not while something flies. */
@@ -177,6 +187,7 @@ export async function bringPictures(o: {
           aspects: run.map(o.aspectAt),
           grounds: run.map(o.groundAt),
           shapes: run.map(o.shapeAt),
+          heights: run.map(o.heightAt),
           cell: o.cell,
         };
         const row = await o.make(ask, o.signal);
