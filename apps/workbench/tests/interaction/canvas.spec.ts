@@ -968,3 +968,48 @@ test.describe("A shadow", () => {
     }
   });
 });
+
+test("another screen draws the board as sharp as it draws one opened there", async ({
+  browser,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium can be given another screen while it runs");
+  const size = { width: 1100, height: 720 };
+  /** What the board is drawn from: its pictures, by their size, and how large its canvases are. */
+  const drawn = (page: Page) =>
+    root(page).evaluate((board) => [
+      ...[...board.querySelectorAll("img")].map((i) => i.currentSrc),
+      ...[...board.querySelectorAll("canvas")].map((c) => `${c.width} by ${c.height}`),
+    ]);
+  for (const id of ["canvas-board--left-alone", "canvas-board--very-large"]) {
+    const [there, moved] = await Promise.all(
+      [2, 1].map((deviceScaleFactor) =>
+        browser.newPage({ viewport: size, deviceScaleFactor, reducedMotion: "reduce" }),
+      ),
+    );
+    if (!there || !moved) throw new Error("no pages");
+    for (const page of [there, moved]) {
+      // Its own size stays: another would have it drawn anew by itself.
+      await page.addInitScript(() => {
+        document.addEventListener("DOMContentLoaded", () => {
+          const style = document.createElement("style");
+          style.textContent = ".sq-board { width: 1000px !important }";
+          document.head.append(style);
+        });
+      });
+      await openStory(page, id);
+    }
+    const sharp = await drawn(there);
+    expect(await drawn(moved)).not.toEqual(sharp);
+    const screen = await moved.context().newCDPSession(moved);
+    // Chromium tells the page of the other screen only as the window's size changes with it.
+    await screen.send("Emulation.setDeviceMetricsOverride", {
+      width: size.width + 1,
+      height: size.height,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await expect.poll(() => drawn(moved), id).toEqual(sharp);
+    await Promise.all([there.close(), moved.close()]);
+  }
+});

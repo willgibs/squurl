@@ -1,7 +1,7 @@
 // See Everything: every thing of the view in the window at once, by color. The page has it beside the
 // grid from the start, for a pinch begins there; it draws nothing until it is opened.
 import type { Item, ItemID } from "@squurl/api/types";
-import { onPageZoom, screenPixels } from "@squurl/canvas/density";
+import { onScreenPixels, screenPixels } from "@squurl/canvas/density";
 import type { CoreClient } from "@squurl/core-client";
 import { type ItemQuery, type LibraryStore, tileOf, type ViewQuery } from "@squurl/data";
 import { modalOpen } from "@squurl/ui";
@@ -233,7 +233,7 @@ export function Everything(p: EverythingProps): ReactElement {
   useEffect(() => {
     const el = p.area.current;
     if (!el) return;
-    const ends = [onResize([el], () => resized()), onPageZoom(() => resized())];
+    const ends = [onResize([el], () => resized()), onScreenPixels(() => resized())];
     return () => {
       for (const end of ends) end();
     };

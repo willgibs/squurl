@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { onPageZoom, pageZoom, pointPixels, screenPixels, setPageZoom } from "./density.ts";
+import { onScreenPixels, pageZoom, pointPixels, screenPixels, setPageZoom } from "./density.ts";
 
 afterEach(() => {
   setPageZoom(1);
@@ -30,11 +30,42 @@ describe("the screen's pixels", () => {
 describe("another zoom", () => {
   it("is told once, and to nobody who has gone", () => {
     const told = vi.fn();
-    const end = onPageZoom(() => told(pageZoom()));
+    const end = onScreenPixels(() => told(pageZoom()));
     setPageZoom(1.25);
     setPageZoom(1.25);
     end();
     setPageZoom(1.5);
     expect(told.mock.calls).toEqual([[1.25]]);
+  });
+});
+
+describe("another screen", () => {
+  it("is told each time, and to nobody who has gone", () => {
+    const asked: { query: string; tell: Set<() => void> }[] = [];
+    const to = (ratio: number) => {
+      vi.stubGlobal("devicePixelRatio", ratio);
+      for (const { tell } of [...asked]) for (const t of [...tell]) t();
+    };
+    vi.stubGlobal("devicePixelRatio", 1);
+    vi.stubGlobal("matchMedia", (query: string) => {
+      const tell = new Set<() => void>();
+      asked.push({ query, tell });
+      return {
+        addEventListener: (_: string, t: () => void) => tell.add(t),
+        removeEventListener: (_: string, t: () => void) => tell.delete(t),
+      };
+    });
+    const told = vi.fn();
+    const end = onScreenPixels(() => told(screenPixels()));
+    to(2);
+    to(1);
+    end();
+    to(2);
+    expect(told.mock.calls).toEqual([[2], [1]]);
+    expect(asked.map((a) => a.query)).toEqual([
+      "(resolution: 1dppx)",
+      "(resolution: 2dppx)",
+      "(resolution: 1dppx)",
+    ]);
   });
 });

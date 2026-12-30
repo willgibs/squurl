@@ -14,12 +14,28 @@ export function setPageZoom(to: number): void {
 }
 
 /**
- * Tells of another zoom; returns what ends it. The page's own size need not change with it: a window
- * that grows with its text is as many of the page's pixels as before.
+ * Tells when what `screenPixels` answers may be another: at another zoom, and as the window comes to a
+ * screen with more or fewer pixels to a point. Returns what ends it. The page's own size need not change
+ * with either: a window that grows with its text is as many of the page's pixels as before.
  */
-export function onPageZoom(tell: () => void): () => void {
+export function onScreenPixels(tell: () => void): () => void {
+  let ratio: MediaQueryList | undefined;
+  const watch = () => {
+    ratio?.removeEventListener("change", other);
+    // True for this ratio alone, so each other one is asked for anew.
+    ratio = globalThis.matchMedia?.(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`);
+    ratio?.addEventListener("change", other);
+  };
+  const other = () => {
+    watch();
+    tell();
+  };
   told.add(tell);
-  return () => told.delete(tell);
+  watch();
+  return () => {
+    told.delete(tell);
+    ratio?.removeEventListener("change", other);
+  };
 }
 
 /**
