@@ -66,7 +66,7 @@ export const CHECK = "✓";
 export const SAVING = "…";
 export const PROBLEM = "!";
 
-/** The badge is ink with white text (design round 12; `--sq-ref-grey-900` in packages/tokens). */
+/** The badge is ink with white text (`--sq-ref-grey-900` in packages/tokens). */
 export const BADGE_COLOR = "#161616";
 export const BADGE_TEXT_COLOR = "#FFFFFF";
 

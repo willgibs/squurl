@@ -1,9 +1,9 @@
-// The Inspector's "Text in Picture" (round 12, board 2), the parts that need no DOM: the text as it
+// The Inspector's "Text in Picture", the parts that need no DOM: the text as it
 // is shown and copied, its word count, where it stops, and the line that names its languages.
 // The text is outside text (anyone can put words in a picture): it is only ever shown as text.
 import { cleanUntrustedText } from "@squurl/ui";
 
-/** The text stops after this many lines, with "Show All · n words" (round 12, board 2). */
+/** The text stops after this many lines, with "Show All · n words". */
 export const STOP_LINES = 5;
 
 /** Any line break a text may carry; each becomes "\n". */

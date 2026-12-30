@@ -14,10 +14,10 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { cx, Icon } from "./util.tsx";
 import { lastUsed, shortDate } from "./when.ts";
 
-// Settings → Agents, as boards Agents and R4-AgentSettings draw it, with round 8's choices: one app
-// paused from its menu with Resume on its row (R8-1 B), Remove on a revoked row (R8-2 A) and the
-// panel for a list that cannot be read (R8-5 A). "Copy Setup" for agent apps is built
-// (ConnectAppPanel.tsx). Left out for now: the MCP server status. Recent activity (R8-6 A)
+// Settings → Agents, each app with its access: one app
+// paused from its menu with Resume on its row, Remove on a revoked row and the
+// panel for a list that cannot be read. "Copy Setup" for agent apps is built
+// (ConnectAppPanel.tsx). Left out for now: the MCP server status. Recent activity
 // comes from the host (ActivityFeed.tsx). Every name an agent app chose is untrusted: cleaned,
 // capped and shown as text.
 //
@@ -47,13 +47,13 @@ export interface AgentAppView {
   presence: "idle" | "connected" | "working";
   /** When it last made a request (ISO), if ever. */
   lastUsedAt?: string | undefined;
-  /** Paused on its own (R8-1), apart from the pause of every agent. */
+  /** Paused on its own, apart from the pause of every agent. */
   paused?: boolean | undefined;
   /** When it was paired (ISO). */
   pairedAt?: string | undefined;
   /**
    * Another active app's name reads the same (the core's `nameShared`): the row adds its pairing
-   * date, the list says so, and the row's menu offers Rename… (board R13-2 A).
+   * date, the list says so, and the row's menu offers Rename….
    */
   nameShared?: boolean | undefined;
   /** A change sent and not answered yet: the row shows it as pending, not as done. */
@@ -89,7 +89,7 @@ export interface AgentsPageProps {
   errorMessage?: string | undefined;
   agentAccess: boolean;
   agentsPaused: boolean;
-  /** The core cannot read its list of paired apps: agents are off and nothing is listed (R8-5). */
+  /** The core cannot read its list of paired apps: agents are off and nothing is listed. */
   registryUnavailable?: boolean | undefined;
   /** Active apps, oldest first. */
   apps: readonly AgentAppView[];
@@ -109,13 +109,13 @@ export interface AgentsPageProps {
   onResumeAll: () => void;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
-  /** Starts a new, empty list of paired apps, once the person confirmed it (R8-5). */
+  /** Starts a new, empty list of paired apps, once the person confirmed it. */
   onResetRegistry?: () => void;
   /** Removes a revoked app from the list, once the person confirmed it. */
   onRemove?: (id: string) => void;
   /** Pauses (true) or resumes (false) one app on its own. */
   onPause?: (id: string, paused: boolean) => void;
-  /** Rename… (board R13-2 A): a name of the person's own, 1 to 120 characters, trimmed. */
+  /** Rename…: a name of the person's own, 1 to 120 characters, trimmed. */
   onRename?: ((id: string, name: string) => void) | undefined;
   /** Brings up the pairing panel for a waiting request. Settings never answers one itself. */
   onReview: (id: string) => void;
@@ -123,7 +123,7 @@ export interface AgentsPageProps {
   /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
   /**
-   * "Connect an App" (R8-3 B): the core's setup text for an app (`clients.setupText`) and the copy
+   * "Connect an App": the core's setup text for an app (`clients.setupText`) and the copy
    * to the clipboard. Without it there is no "Connect an App" button.
    */
   connect?:
@@ -144,7 +144,7 @@ export interface AgentsPageProps {
         connect?: { app: ConnectApp; copy?: "copied" | "refused" | undefined } | undefined;
       }
     | undefined;
-  /** "Recent activity" (R8-6 A), shown in the right-hand column while agents are on. */
+  /** "Recent activity", shown in the right-hand column while agents are on. */
   recentActivity?: ReactNode;
   /**
    * How many pictures have a description, of how many there are, and how all that agents wrote are
@@ -257,7 +257,7 @@ function MasterSwitch({
   onChange,
 }: {
   on: boolean;
-  /** R8-5: off and disabled while the list of paired apps cannot be read. */
+  /** Off and disabled while the list of paired apps cannot be read. */
   unavailable?: boolean;
   /** Sent and not confirmed: the switch stays on (agents can still connect) and says so. */
   turningOff: boolean;
@@ -343,16 +343,16 @@ function AgentsOff({
 function AgentsOn(props: AgentsPageProps): ReactElement {
   const { apps, revoked, requests, agentsPaused } = props;
   const resuming = props.changing?.agentsPaused === false;
-  // The revoked app whose Remove asks for confirmation (R8-2 A): there is no undo.
+  // The revoked app whose Remove asks for confirmation: there is no undo.
   const [removing, setRemoving] = useState<string | null>(props.initialOpen?.remove ?? null);
   const asked = revoked.find((a) => a.id === removing);
   // The Remove button that asked: Cancel returns focus there (WebKit does not focus a clicked button).
   const opener = useRef<HTMLElement | null>(null);
-  // Rename… (board R13-2 A): the app being renamed, and the menu button that asked.
+  // Rename…: the app being renamed, and the menu button that asked.
   const [renaming, setRenaming] = useState<string | null>(props.initialOpen?.rename ?? null);
   const renameOpener = useRef<HTMLElement | null>(null);
   const twins = sharedNames(apps);
-  // Connect an app (R8-3 B): the button that opened the panel gets focus back.
+  // Connect an app: the button that opened the panel gets focus back.
   const held = props.initialOpen?.connect;
   const [connecting, setConnecting] = useState(held !== undefined);
   const connectOpener = useRef<HTMLElement | null>(null);
@@ -673,7 +673,7 @@ function NeverRules(): ReactElement {
 }
 
 /**
- * R8-5 A: one panel in place of the lists when the core cannot read its list of paired apps. Try
+ * One panel in place of the lists when the core cannot read its list of paired apps. Try
  * again reads it again; Reset asks first (no undo; Cancel is the default button) and afterwards
  * the page is the ordinary "Agents are off" state.
  */
@@ -844,7 +844,7 @@ export function sharedNames(apps: readonly AgentAppView[]): { name: string; coun
   return [...groups.values()].filter((g) => g.count > 1);
 }
 
-/** "Two apps are named Claude Code. …", "3 apps are named …" (board R13-2 A); the name apart. */
+/** "Two apps are named Claude Code. …", "3 apps are named …"; the name apart. */
 export function twinsLine(count: number): [string, string] {
   return [
     `${count === 2 ? "Two" : count.toLocaleString("en-US")} apps are named `,
@@ -854,7 +854,7 @@ export function twinsLine(count: number): [string, string] {
 
 /**
  * Paired apps' panel: the rows and, while names are shared, one line under them for each name
- * (board R13-2 A). The rows keep one parent as the lines come and go, so focus stays in a row.
+ *. The rows keep one parent as the lines come and go, so focus stays in a row.
  */
 function PairedList({
   twins,
@@ -884,7 +884,7 @@ function PairedList({
 }
 
 /**
- * Rename… (board R13-2 A, w7): a name of the person's own, kept by Squurl; the app is not told.
+ * Rename…: a name of the person's own, kept by Squurl; the app is not told.
  * The field opens holding the current name; Rename is off while the field is empty after trimming.
  * The list shows the new name once the core confirms. Cancel gives focus back to the row's menu
  * button; renamed, there too (the row stays), or to the heading if the row went meanwhile.
@@ -981,10 +981,10 @@ function RenameDialog({
 const RENAME_MAX = 120;
 
 /**
- * A paired app's sub line. R4: "Organize · last used 9:42 PM"; while everything is paused,
- * "Paused". R8-1: an app paused on its own says what it gets back, and that Resume all leaves it
+ * A paired app's sub line: "Organize · last used 9:42 PM"; while everything is paused,
+ * "Paused". An app paused on its own says what it gets back, and that Resume all leaves it
  * paused (the core keeps the two pauses apart). A change on its way says what it will do; the state
- * shown stays the confirmed one (a rename on its way says nothing). Board R13-2 A: while another
+ * shown stays the confirmed one (a rename on its way says nothing). While another
  * app's name reads the same, when it was paired, and "used" for "last used".
  */
 export function appSubLine(
@@ -1078,7 +1078,7 @@ function AppRow({
         </span>
       </span>
       {own ? (
-        // R8-1 B: on a paused row Resume takes the access control's place. aria-disabled, not
+        // On a paused row Resume takes the access control's place. aria-disabled, not
         // disabled, while it is on its way, so keyboard focus stays on it.
         <Button
           variant="neutral"
@@ -1114,7 +1114,7 @@ function AppRow({
             </IconButton>
           }
         />
-        {/* R8-1 B draws "Revoke <app>…"; Revoke asks nothing, so no ellipsis. */}
+        {/* Revoke asks nothing, so no ellipsis. */}
         <MenuContent align="end" className="sq-agents-menu">
           {app.nameShared && onRename ? (
             <>
@@ -1170,7 +1170,7 @@ function AppRow({
 }
 
 /**
- * A revoked app (R4, R8-2 A): kept so a person sees what happened, with a neutral Remove. The
+ * A revoked app (R4): kept so a person sees what happened, with a neutral Remove. The
  * board's "Revoked <date>" is left out: the contract does not record when an app was revoked.
  */
 function RevokedRow({
@@ -1208,7 +1208,7 @@ function RevokedRow({
 }
 
 /**
- * R8-2 A: Remove asks first. Cancel is the default button (it takes focus, so Return cancels);
+ * Remove asks first. Cancel is the default button (it takes focus, so Return cancels);
  * Return removes only from the Remove button itself; Escape cancels.
  */
 function RemoveConfirmation({
@@ -1270,7 +1270,7 @@ function RemoveConfirmation({
   );
 }
 
-/** R8-1: the play glyph on Resume. */
+/** The play glyph on Resume. */
 function PlayGlyph(): ReactElement {
   return (
     <svg width="10" height="10" viewBox="0 0 10 10" focusable="false" aria-hidden="true">

@@ -16,7 +16,7 @@ export interface TagProps {
 }
 
 /**
- * A tag or chip (recipes §6, §8): 24 px, the control fill, caption type. Text colour comes from
+ * A tag or chip: 24 px, the control fill, caption type. Text colour comes from
  * where it sits (primary on panels, on-glass inside glass). Never Ember.
  */
 export function Tag({

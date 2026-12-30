@@ -1,4 +1,4 @@
-// The focused view, looking closer (round 10, boards R10-1 and R10-4): zoom, the corner
+// The focused view, looking closer: zoom, the corner
 // overview, next and previous, the controls at rest, and tall, wide and tiny items. Every picture
 // is drawn here in code (SVG, and one 32 px icon on a canvas); no image file is used.
 import { App, type HostServices } from "@squurl/app";
@@ -365,24 +365,24 @@ type Story = StoryObj<typeof FocusStory>;
 export const FocusedWithWindowControls: Story = {
   args: { item: "Harbor poster", show: "fit", windowControls: true },
 };
-/** At Fit, with the counter and the zoom capsule (R10-1 w1). */
+/** At Fit, with the counter and the zoom capsule. */
 export const AtFit: Story = { args: { item: "Harbor poster", show: "fit" } };
-/** Two seconds after the pointer stops: the item, the Inspector and the way out (R10-1 w3). */
+/** Two seconds after the pointer stops: the item, the Inspector and the way out. */
 export const AtRest: Story = {
   args: { item: "Harbor poster", show: "rest" },
   tags: ["snap-controls-receded"],
 };
-/** 100%, edge to edge under the Inspector and its glass, with the corner overview (R10-1 w4). */
+/** 100%, edge to edge under the Inspector and its glass, with the corner overview. */
 export const Zoomed: Story = { args: { item: "Harbor poster", show: "zoomed" } };
-/** In between: the readout and its menu (R10-1 w6). */
+/** In between: the readout and its menu. */
 export const InBetween: Story = { args: { item: "Harbor poster", show: "between" } };
-/** The pointer near the stage's left edge: the previous arrow (R10-1 w1 draws the next one). */
+/** The pointer near the stage's left edge: the previous arrow. */
 export const EdgeArrow: Story = { args: { item: "Harbor poster", show: "edge" } };
-/** A tall page opens at the width that fits, from its top (R10-4 w2). */
+/** A tall page opens at the width that fits, from its top. */
 export const Tall: Story = { args: { item: "Shop home, full page", show: "open" } };
-/** A 32 px icon at 800%, sharp pixels and a hairline (R10-4 w4). */
+/** A 32 px icon at 800%, sharp pixels and a hairline. */
 export const Tiny: Story = { args: { item: "Tree icon", show: "open" } };
-/** A wide panorama at Fit (R10-4 w3). */
+/** A wide panorama at Fit. */
 export const Wide: Story = { args: { item: "Valley panorama", show: "open" } };
 /** A busy, high-contrast picture at 100% under the Inspector's glass (the glass check). */
 export const BusyUnderGlass: Story = { args: { item: "Stripes and squares", show: "zoomed" } };

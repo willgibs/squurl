@@ -1,4 +1,4 @@
-// The grid's side of the picture-text caption (round 11, board 3, w8): the cards on screen are
+// The grid's side of the picture-text caption: the cards on screen are
 // asked about once the search's words are in, and a card found only by its picture's text
 // carries the caption at rest; one found by its description, whose words say what can be seen, under
 // the pointer. The grid never waits for it.

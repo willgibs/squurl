@@ -1,4 +1,4 @@
-// The line at the end of a "More Like This" grid (round 14, R14-1 A, w4): what is shown, and
+// The line at the end of a "More Like This" grid: what is shown, and
 // "Show 50 More" while the core may have more. It sits 32 px under the last cards, inside the
 // grid's own scroller, so it scrolls with them and adds its own room at the foot.
 import type { LikeEnd } from "@squurl/data";

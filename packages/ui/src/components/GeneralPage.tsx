@@ -35,7 +35,7 @@ export interface GeneralPageProps {
   backupLine: string;
   /** Other libraries that were left for another, and the way back to each. */
   earlier?: readonly EarlierLibraryView[] | undefined;
-  /** The Appearance row (round 16, R16-3): the choice and what a new one does. */
+  /** The Appearance row: the choice and what a new one does. */
   appearance: { value: AppearanceChoice; onChange: (value: AppearanceChoice) => void };
   /** The Text size row: the sizes offered, in percent; absent where the host has none. */
   textSize?:
@@ -43,7 +43,7 @@ export interface GeneralPageProps {
     | undefined;
   /** The shortcut for Squurl from any app; absent where the host has no such thing. */
   anyApp?: AnyAppRowProps | undefined;
-  /** The Updates group (round 16, A); absent, the group is left out. */
+  /** The Updates group; absent, the group is left out. */
   updates?: UpdatesGroupView | undefined;
 }
 
@@ -171,7 +171,7 @@ const MOVE_LINE = "To keep it on another disk, quit Squurl, move it in Finder an
 const AUTO_TITLE = "Check for updates automatically";
 const AUTO_DETAIL = "Once a day. It is the only time Squurl goes online by itself.";
 
-/** The switch row: Ember only on the switch (round 16). */
+/** The switch row: Ember only on the switch. */
 function AutomaticRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const id = useId();
   return (
@@ -309,9 +309,9 @@ export function PathText({ path }: { path: string }): ReactElement {
 }
 
 /**
- * Settings → General (round 16, R16-3): Appearance in a box with no heading, where the library
+ * Settings → General: Appearance in a box with no heading, where the library
  * lives and how large it is, how long Squurl keeps what is removed (the contract's days, so plain
- * lines, not menus), then Updates (the ready row first while an update waits, round 18).
+ * lines, not menus), then Updates (the ready row first while an update waits).
  */
 export function GeneralPage(props: GeneralPageProps): ReactElement {
   const id = useId();

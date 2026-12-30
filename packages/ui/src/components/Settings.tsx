@@ -36,7 +36,7 @@ export interface SettingsSurfaceProps {
   children: ReactNode;
 }
 
-/** The rail's pages in order (board R11-4): the board's icons, Agents with the agents' own. */
+/** The rail's pages in order: the board's icons, Agents with the agents' own. */
 const PAGES: readonly [SettingsPage, string, ReactNode][] = [
   ["general", "General", <Icon key="general" icon={Settings} />],
   ["capture", "Capture", <Icon key="capture" icon={Download} />],
@@ -48,14 +48,11 @@ const PAGES: readonly [SettingsPage, string, ReactNode][] = [
 ];
 
 /**
- * Settings (boards Agents and R4-AgentSettings): a modal dialog that fills the window, the ground
+ * Settings: a modal dialog that fills the window, the ground
  * with a glass section rail at the left and the page beside it. Not an alert dialog: a consent
  * prompt (the pairing panel) still appears above it. Escape and the close button close it.
  *
- * The rail lists General, Agents, Activity and About (R11-4, with Activity from R8-6 B); the
- * board's Browser page, between General and Agents, is not built yet.
- * UNDRAWN: the close button (the boards draw a separate window, closed by its own controls) and
- * the crossfade in and out.
+ * The rail lists `PAGES`.
  */
 export function SettingsSurface({
   open,

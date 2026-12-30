@@ -1,4 +1,4 @@
-// A save without a picture opens as what it is (lane KC2, R10-4), set as type on the ground: a
+// A save without a picture opens as what it is, set as type on the ground: a
 // note's words, a link's address, a file's type and name. Kept apart from the component so the rule
 // and the words are tested without a DOM. Every string from the record passes the shared cleaner.
 import type { Item } from "@squurl/api/types";
@@ -32,7 +32,7 @@ const pages = new WeakMap<Item, FocusPage | null>();
 
 /**
  * The page the focused view shows for `item`, or null where it shows the picture. `words` is
- * whether the save has no picture to show: its card is a words card (KC1's rule), or the focused
+ * whether the save has no picture to show: its card is a words card, or the focused
  * picture failed for good. A note is always a page; a GIF or a video never is, and of images only an
  * SVG that is not drawn.
  */

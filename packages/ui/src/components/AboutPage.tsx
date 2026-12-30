@@ -25,7 +25,7 @@ export interface AboutPageProps {
   version: string | null;
   /** Opens the site; absent, the row is a plain link that opens a new window. */
   onOpenSite?: (() => void) | undefined;
-  /** Opens the list of what changed in place (round 13, R13-3 A). */
+  /** Opens the list of what changed in place. */
   onWhatsNew: () => void;
   /** The "What’s New" row, where focus comes back from the list. */
   whatsNewRef?: Ref<HTMLButtonElement>;
@@ -99,7 +99,7 @@ function DetailsBox({
 /**
  * The version line breaks only between its two facts, each whole on its line. Unbroken it reads
  * "Version 1.0.0 (214) · Squurl is free and stays on this Mac"; broken, the separator shows on neither
- * line (FX4 decision 5): it is its own element, measured, and only clipped from sight while the
+ * line: it is its own element, measured, and only clipped from sight while the
  * facts sit on two lines, so a screen reader reads the same words. The facts are split at the last
  * " · " (the second is the host's own words; the version before it is isolated text from outside).
  */
@@ -139,7 +139,7 @@ function VersionLine({ line }: { line: string }): ReactElement {
 }
 
 /**
- * Settings → About (board R11-4, w3; round 13, R13-3 A): the app's mark, name and version, What's
+ * Settings → About: the app's mark, name and version, What's
  * new, Credits (the open-source licenses, the site) and Details (Copy details).
  */
 export function AboutPage(props: AboutPageProps): ReactElement {

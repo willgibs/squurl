@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// A save whose file went missing (lane MF1). The stories' stand-in (src/shell/MissingFile.stories
+// A save whose file went missing. The stories' stand-in (src/shell/MissingFile.stories
 // .tsx) answers `items.media` for originals with chosen saves in `missing`; the host is the fake
 // one (src/shell/fakeHost.ts), which records each command and opens nothing.
 
@@ -32,7 +32,7 @@ test("a missing card is plain and says so in its words and its name; links and n
   await openStory(page, "app-missing-file--three-missing");
   const missing = page.locator(".sq-grid-card[data-missing]");
   await expect(missing).toHaveCount(3);
-  // Plain (lane CD1): no picture and no mark; its words say the file is missing.
+  // Plain: no picture and no mark; its words say the file is missing.
   await expect(missing.locator(".sq-grid-missing")).toHaveCount(0);
   await expect(missing.locator("img")).toHaveCount(0);
   for (const words of await missing.locator(".sq-grid-words").allTextContents()) {
@@ -303,7 +303,7 @@ test("a host command that refuses a save asks about its file again, and the card
   await expect
     .poll(async () => (await asked()).slice(before).some((a) => a.length === 1 && a[0] === id))
     .toBe(true);
-  // Asked about that save alone. Its card turns plain and the grid re-packs (lane CD1), so a save
+  // Asked about that save alone. Its card turns plain and the grid re-packs, so a save
   // that comes into view is asked about too, for the first time; none asked before is asked again.
   const all = await asked();
   const earlier = new Set(all.slice(0, before).flat());
@@ -312,7 +312,7 @@ test("a host command that refuses a save asks about its file again, and the card
   await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(4);
 });
 
-/** A missing card's chip or caption, and the boxes of every glyph of its words (lane CD1). */
+/** A missing card's chip or caption, and the boxes of every glyph of its words. */
 const plain = (page: Page) =>
   page
     .locator(".sq-grid-card[data-missing]:has(.sq-card-source)")
@@ -379,7 +379,7 @@ test("a card whose picture fails after its file was found there asks again and s
   page,
 }) => {
   await openStory(page, "app-missing-file--three-missing");
-  // A picture whose file was there when its card was first asked about (lane FC1).
+  // A picture whose file was there when its card was first asked about.
   const idx = await page
     .locator(".sq-grid-card:not([data-missing]):has(img[data-loaded])")
     .first()
@@ -403,7 +403,7 @@ test("a card whose picture fails after its file was found there asks again and s
   await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(4);
   // Asked about that save again, without being opened, and about no other save asked before. A
   // save first seen now is asked about once: the card turned plain and the grid re-packed, so
-  // another card may have come into view (lane CD1).
+  // another card may have come into view.
   const again = (await asks()).slice(before.length);
   expect(again).toContain(id);
   for (const other of again) if (other !== id) expect(before).not.toContain(other);

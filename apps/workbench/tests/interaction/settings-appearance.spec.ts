@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Settings → General → Appearance (round 16, R16-3) on the mock core with the recording host, in
+// Settings → General → Appearance on the mock core with the recording host, in
 // WebKit and Chromium. The host only records: the story's scheme is the workbench's.
 
 const STORY = "app-settings--general";

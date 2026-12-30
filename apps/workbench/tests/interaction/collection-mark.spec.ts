@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// A collection an agent app changed (round 12, board 1, option A, w7 to w9), on the mock core
+// A collection an agent app changed, on the mock core
 // (App/Agents at work › Live): the dot on its rail row and the line inside it, with Undo.
 
 const LIVE = "app-agents-at-work--live";

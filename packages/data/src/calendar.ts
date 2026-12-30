@@ -35,7 +35,7 @@ function orderOf(clock: SearchClock, o: Intl.DateTimeFormatOptions) {
 const spaces = (s: string) => s.replace(/^[\p{Zs}\t]+|[\p{Zs}\t]+$/gu, "");
 
 /**
- * A typed day (round 13): the form a field shows ("Mar 9, 2026"), the same without the year,
+ * A typed day: the form a field shows ("Mar 9, 2026"), the same without the year,
  * the locale's numeric form with or without the year ("3/9/2026", "3/9"; a two-digit year is
  * 20YY) and ISO "2026-03-09"; spaces at either end are ignored. Anything else is null.
  */

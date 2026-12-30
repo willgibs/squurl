@@ -1,5 +1,5 @@
 /*
- * §7 Command palette (board "Palette"). The overlay glass over the scrim, grown from the top
+ * Command palette. The overlay glass over the scrim, grown from the top
  * centre of the search capsule: scale from .98 and fade in --sq-dur-palette-in, out in
  * --sq-dur-palette-out; only transform and opacity animate, and Reduce Motion makes it a short
  * crossfade (the tokens set the scale to 1 and the durations to --sq-dur-reduced).
@@ -57,7 +57,7 @@
     border-radius: var(--sq-radius-float);
     color: var(--sq-text-primary);
     font: var(--sq-type-ui);
-    /* Round 15: its foot never nearer than 24 px to the window's; the list gives the height. */
+    /* Its foot never nearer than 24 px to the window's; the list gives the height. */
     max-height: calc(100vh - var(--sq-palette-top, var(--sq-toolbar-top)) - 24px);
     pointer-events: auto;
     transform-origin: 50% 0;

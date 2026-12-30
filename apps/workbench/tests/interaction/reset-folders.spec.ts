@@ -3,7 +3,7 @@ import { openStory } from "../helpers/story.ts";
 
 // Reset paired apps (Settings › Agents, in the panel for a list that cannot be read) takes every
 // watched folder's client and the iPhone's with the others: the page then stops watching each
-// one, so Capture shows its empty states at once (FX1, Fable's (a)). On the mock core, in WebKit
+// one, so Capture shows its empty states at once. On the mock core, in WebKit
 // and Chromium.
 
 const HOME = "/Users/you";

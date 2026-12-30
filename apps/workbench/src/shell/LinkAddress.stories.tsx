@@ -1,4 +1,4 @@
-// A link's own address (round 9, option A): where it is shown, its tooltip and the
+// A link's own address: where it is shown, its tooltip and the
 // item menu's link actions, each on a library of its own items (never the shared sample one,
 // whose grid baselines would all move).
 import type { AddInput } from "@squurl/api/types";

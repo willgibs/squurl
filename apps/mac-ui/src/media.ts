@@ -1,9 +1,8 @@
 // Where the Mac app's media lives, in one place. The interface only says what an image is for
 // (a card in the grid, the focused view); this maps that to the shell's media scheme.
 //
-// STAND-IN: the address shape is the shell's (`squurl-media://media/<id>/<variant>`, BRIDGE.md)
-// and the variant names are the ingest lane's `MediaVariant` today. The core lane owns both; when
-// they settle, this function is the only thing in the interface to change.
+// The address's shape is the shell's (`squurl-media://media/<id>/<variant>`, BRIDGE.md) and the
+// variants are the core's `MediaVariant`; nothing else in the interface knows either.
 
 import type { AgentAppSetup, BrowserId, Item, ItemID } from "@squurl/api/types";
 import type { MediaUse, PageAsk } from "@squurl/app";

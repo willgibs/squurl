@@ -35,7 +35,7 @@ function Changes({ list }: { list: readonly string[] }): ReactElement {
   );
 }
 
-/** An earlier version: its row unfolds in place to its notes (round 13's pattern). */
+/** An earlier version: its row unfolds in place to its notes. */
 function Earlier({ notes }: { notes: ReleaseNotesView }): ReactElement {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -64,7 +64,7 @@ function Earlier({ notes }: { notes: ReleaseNotesView }): ReactElement {
 }
 
 /**
- * Settings → About → What's new (round 13, R13-3 A, w2; round 19): the notes that come with the
+ * Settings → About → What's new: the notes that come with the
  * app, newest first, in place inside About with "‹ About" to go back (Escape too). Nothing here
  * goes online; "All Versions" opens the site's page in the browser.
  */

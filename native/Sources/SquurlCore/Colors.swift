@@ -3,7 +3,7 @@ import SquurlIngest
 import SquurlModels
 import SquurlStore
 
-/// Pictures of a color (contract 0.22.0; packages/api/README.md, "Pictures of a color"): the
+/// Pictures of a color (packages/api/README.md, "Pictures of a color"): the
 /// CIEDE2000 distance between two colors' CIELAB, both worked out from the hex by the extractor's
 /// own conversion, and the fixed OKLab bins of `library.colors`. The mock core takes the same
 /// steps (packages/core-mock/src/color.ts), so both cores give one answer.

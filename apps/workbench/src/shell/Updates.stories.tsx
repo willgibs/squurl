@@ -1,4 +1,4 @@
-// Squurl's own updates in the window (round 18, R18-3 B): the note at the rail's foot when an
+// Squurl's own updates in the window: the note at the rail's foot when an
 // update is ready or was not installed, stacked under the reading note, and the toast once after
 // an update. The host is the fake one: its state is the story's, and nothing restarts.
 import { App, type UpdateState } from "@squurl/app";
@@ -48,19 +48,19 @@ export default {
 } satisfies Meta<typeof UpdatesStory>;
 type Story = StoryObj<typeof UpdatesStory>;
 
-/** R18-3 B, w2: the note above Hidden and Trash. */
+/** The note above Hidden and Trash. */
 export const Note: Story = { args: {} };
-/** R18-3 B, w6: the update could not be installed. */
+/** The update could not be installed. */
 export const NoteNotInstalled: Story = {
   args: { update: { phase: "failed", error: "other", current: "1.0.2" } },
 };
-/** R18-3 B: stacked under the reading note when both show. */
+/** Stacked under the reading note when both show. */
 export const NoteAndReading: Story = { args: { pending: 1240 } };
 /** A hostile version from the feed: a direction override, a control character, 40 characters. */
 export const NoteHostileVersion: Story = {
   args: { update: { available: `\u202E1.1\u0007${"9".repeat(34)}\u202C` } },
 };
-/** R18-3, What's new B (w8): once after an update, the toast with What's new. */
+/** Once after an update, the toast with What's new. */
 export const Updated: Story = {
   args: { update: { phase: "idle", available: null, current: "1.1", updatedFrom: "1.0" } },
 };

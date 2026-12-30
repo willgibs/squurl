@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// A link's own address (round 9, option A) in WebKit and Chromium: on the stage where the link has
+// A link's own address in WebKit and Chromium: on the stage where the link has
 // no picture, the page it was found on in the Inspector, their tooltips, and the item menu's link
 // actions. Opening and copying are recorded in the page (a click on a new-window link, a clipboard
 // write), not performed.
@@ -138,7 +138,7 @@ test("no link actions for several items, an image, or a link without its own add
   for (const name of linkItems) await expect(item(page, name)).toHaveCount(0);
   for (const story of ["app-link-address--image-source", "app-link-address--legacy"]) {
     await openStory(page, story);
-    // A small picture opens zoomed in: Escape returns it to Fit, then closes (round 10).
+    // A small picture opens zoomed in: Escape returns it to Fit, then closes.
     while ((await page.locator(".sq-morph[data-open]").count()) > 0)
       await page.keyboard.press("Escape");
     await page.getByRole("option").first().click({ button: "right" });
@@ -221,7 +221,7 @@ test("the address's tooltip is 320 wide; the found-on line's sits below the whol
   const link = await stage(page).getByRole("link").boundingBox();
   expect((t?.y ?? 0) + (t?.height ?? 999)).toBeLessThanOrEqual(link?.y ?? 0);
   expect(t?.width).toBeCloseTo(320, 0);
-  // 14 px below the source, as round 9 draws it.
+  // 14 px below the source.
   await section.getByRole("link", { name: "forum.example.net" }).focus();
   const open = page.locator(".sq-tooltip[data-open]");
   await expect(open).toContainText("Swiss posters, a thread");

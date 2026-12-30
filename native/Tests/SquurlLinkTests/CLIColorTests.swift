@@ -7,7 +7,7 @@ import Testing
 @testable import squurl
 
 /// `--color` on `search` and `similar` (sent as `filter.color`) and `squurl colors`
-/// (`library.colors`), lane CN3.
+/// (`library.colors`).
 @Suite struct CLIColorTests {
     @Test(arguments: [["1f6feb"], ["#1f6feb"], ["1F6FEB"], ["#1F6fEb"]])
     func sixHexDigitsAreTheColor(_ value: [String]) throws {

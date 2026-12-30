@@ -1,4 +1,4 @@
-// Settings → Tags (round 16, R16-2): the order, the finding and the rename rules, kept apart from
+// Settings → Tags: the order, the finding and the rename rules, kept apart from
 // the page so they are tested without a DOM. Every act on a tag is a command of the contract
 // (`tags.rename`, `tags.delete`, `history.undo`); the list is the library store's.
 import type { Tag } from "@squurl/api/types";

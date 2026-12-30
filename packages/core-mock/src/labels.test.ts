@@ -1,4 +1,4 @@
-// Labels (contract 0.19.0): what a picture shows, derived like the palette, read by search like
+// Labels: what a picture shows, derived like the palette, read by search like
 // the picture's text, and never tags.
 import type { Event, ItemID } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";

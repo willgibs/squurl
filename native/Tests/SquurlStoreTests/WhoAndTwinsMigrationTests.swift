@@ -4,7 +4,7 @@ import Testing
 
 @testable import SquurlStore
 
-/// v13_who_and_twins on a library made before it (contract 0.16.0).
+/// v13_who_and_twins on a library made before it.
 @Suite struct WhoAndTwinsMigrationTests {
     @Test("an item trashed before this version has no trashedBy")
     func olderTrashKeepsNoTrasher() throws {

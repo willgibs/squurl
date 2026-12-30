@@ -14,7 +14,7 @@ import type { Context, MockLibrary } from "./library.ts";
 import type { MockService } from "./service.ts";
 import { MockError } from "./store.ts";
 
-/** The most folders of kind `folder` the list holds (decision 4); the iPhone's entry is beside them. */
+/** The most folders of kind `folder` the list holds; the iPhone's entry is beside them. */
 const MAX_WATCHED_FOLDERS = 16;
 
 /** The mock's home folder: `${home}` in a scenario played on the mock. */
@@ -46,7 +46,7 @@ export const MOCK_WATCH_PLACES = {
 /** A fixture row: a watched folder without its client, which `MockFolders.set` makes. */
 export type WatchedFolderFixture = Omit<WatchedFolder, "clientId">;
 
-/** Round 16's three folders, home-relative paths written with ~ (`MockFolders.set` adds the home). */
+/** Three folders, home-relative paths written with ~ (`MockFolders.set` adds the home). */
 export const MOCK_WATCHED_FOLDERS: readonly WatchedFolderFixture[] = [
   {
     id: "wf_01JEZ0000000000000000000S1" as WatchedFolderID,
@@ -86,7 +86,7 @@ export const MOCK_WATCHED_FOLDERS: readonly WatchedFolderFixture[] = [
   },
 ];
 
-/** The iPhone's entry once set up, as round 16 draws it after saves arrived. */
+/** The iPhone's entry once set up and saves have arrived. */
 export const MOCK_PHONE_FOLDER: WatchedFolderFixture = {
   id: "wf_01JEZ0000000000000000000P4" as WatchedFolderID,
   path: `~/${MOCK_PHONE_FOLDER_PATH}`,
@@ -234,7 +234,7 @@ export class MockFolders {
     return this.entries.filter((f) => f.kind === "folder");
   }
 
-  /** decision 4's checks of a place, in order; `except` is the folder being moved. */
+  /** The checks of a place, in order; `except` is the folder being moved. */
   private check(path: string, except?: WatchedFolderID): void {
     const known = MOCK_WATCH_PLACES.folders.map((p) => (p ? `${this.home}/${p}` : this.home));
     if (path !== "/" && !known.includes(path)) refuse("INVALID", "not_a_folder");

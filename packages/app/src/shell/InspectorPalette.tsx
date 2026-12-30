@@ -20,7 +20,7 @@ import type { FocusStageHandle } from "./FocusStage.tsx";
 import { isMenuKey } from "./keys.ts";
 import { paletteValue, stripShares } from "./paletteValue.ts";
 
-/** How long "Copied #…" shows (board 3). */
+/** How long "Copied #…" shows. */
 const COPIED_MS = 1500;
 const PICK_HINT = "Hold ⌥ over the picture to pick any color.";
 /** From the strip's foot to that of the value under it. */

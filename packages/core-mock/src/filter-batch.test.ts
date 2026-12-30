@@ -1,4 +1,4 @@
-// `batchId` in `ItemFilter` (contract 0.17.0): only the items a batch's changes added or changed,
+// `batchId` in `ItemFilter`: only the items a batch's changes added or changed,
 // found from each activity's journal. The Swift core holds the same test names
 // (native/Tests/SquurlCoreTests/FilterBatchCoreTests.swift).
 import { expect, test } from "vitest";

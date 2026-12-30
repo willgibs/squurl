@@ -8,7 +8,7 @@ export interface SwatchProps {
   className?: string;
 }
 
-/** A colour from an item's palette (recipes §6): a 40 px block and its hex in tabular figures. */
+/** A colour from an item's palette: a 40 px block and its hex in tabular figures. */
 export function Swatch({ color, label, className }: SwatchProps): ReactElement {
   return (
     <figure className={cx("sq-swatch", className)}>
@@ -29,7 +29,7 @@ export interface SwatchButtonProps
   "data-preview"?: string | undefined;
 }
 
-/** A colour to search by (recipes §8). Chosen is a selection, so its ring is Ember. */
+/** A colour to search by. Chosen is a selection, so its ring is Ember. */
 export function SwatchButton({
   color,
   name,

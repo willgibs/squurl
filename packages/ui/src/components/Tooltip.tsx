@@ -15,7 +15,7 @@ import { popupPart, usePopups } from "../popupPart.tsx";
 
 /**
  * Wrap the app once. Without it every tooltip waits the full delay; inside it, moving from one
- * tooltip to the next opens the next at once (recipes §14).
+ * tooltip to the next opens the next at once.
  */
 export function TooltipProvider({
   children,
@@ -36,7 +36,7 @@ export interface TooltipProps {
   side?: "top" | "bottom" | "left" | "right";
   /**
    * What it is placed beside, if not the trigger: an Inspector address sits below its whole
-   * section, so it never covers the lines under the address (round 9).
+   * section, so it never covers the lines under the address.
    */
   anchor?: ComponentProps<typeof BaseTooltip.Positioner>["anchor"];
   /** Hover before it opens (`--sq-dur-tooltip-delay`); focus opens it at once. */
@@ -82,7 +82,7 @@ function useEarlyHint(delay: number) {
 }
 
 /**
- * A short label for a control (recipes §14: the overlay surface at caption size). Shown on
+ * A short label for a control (the overlay surface at caption size). Shown on
  * hover and on keyboard focus, hidden with Escape. It describes; it never holds the only name of
  * a control, so icon buttons still carry their own `label`.
  */

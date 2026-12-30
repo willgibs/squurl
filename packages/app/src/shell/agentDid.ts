@@ -6,7 +6,7 @@ import { undoRefusal } from "@squurl/data";
 import { changeWords, cleanUntrustedText } from "@squurl/ui";
 import { agentName, plural } from "./messages.ts";
 
-/** How long ago, as "Recent activity" says it (w6): "now", then whole minutes. */
+/** How long ago, as "Recent activity" says it: "now", then whole minutes. */
 export function agentAgo(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000);
   return min < 1 ? "now" : `${min.toLocaleString("en-US")} min ago`;
@@ -22,17 +22,17 @@ export function addedAgo(ms: number): string {
   return hours === 1 ? "1 hour ago" : `${hours.toLocaleString("en-US")} hours ago`;
 }
 
-/** The line inside a collection an app added to (w9). */
+/** The line inside a collection an app added to. */
 export const collectionAdded = (name: string, items: number, ago: string): string =>
   `${agentName(name)} added ${plural(items, "item")} here ${ago}.`;
 
-/** The same line while the "From" chip shows this session (round 14, w11): what it holds. */
+/** The same line while the "From" chip shows this session: what it holds. */
 export const collectionAddedThese = (name: string, items: number, ago: string): string =>
   items === 1
     ? `${agentName(name)} added this item ${ago}.`
     : `${agentName(name)} added these ${items} items ${ago}.`;
 
-/** The popover's foot (w6): shown because the contract keeps activity this long. */
+/** The popover's foot: shown because the contract keeps activity this long. */
 export const ACTIVITY_KEPT = `Kept on this Mac for ${ACTIVITY_KEEP_DAYS} days`;
 
 type Said = {

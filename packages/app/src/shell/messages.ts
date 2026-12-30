@@ -59,8 +59,8 @@ export function refusalText(error: unknown): string {
 const ADDRESS_MAX = 4096;
 
 /**
- * The one http or https address with a host that some pasted text is, trimmed (round 17, R17-2
- * b); null for anything else (two words, another scheme, more than 4,096 characters).
+ * The one http or https address with a host that some pasted text is, trimmed;
+ * null for anything else (two words, another scheme, more than 4,096 characters).
  */
 export function addressIn(text: string | undefined): string | null {
   const t = (text ?? "").trim();
@@ -94,21 +94,21 @@ export const onlyFirst = (command: string, selected: number): string | null =>
     ? `${command} used the first ${AT_ONCE} of ${selected.toLocaleString("en-US")} selected items`
     : null;
 
-// ------------------------------------------------------------------ Trash (board R11-1, A)
+// ------------------------------------------------------------------ Trash
 
-/** The line under the toolbar in the Trash (w1). The number is the contract's, never typed. */
+/** The line under the toolbar in the Trash. The number is the contract's, never typed. */
 export const TRASH_LINE = `Items in the Trash are deleted after ${TRASH_DAYS} days.`;
 /** The same where boards wait there too. */
 export const TRASH_BOARDS_LINE = `Items and boards in the Trash are deleted after ${TRASH_DAYS} days.`;
 /** For a library that takes longer to open than one waits without a word. */
 export const OPENING_TEXT = "Opening the library. A very large one takes a moment.";
-/** The empty Trash's line (w7). */
+/** The empty Trash's line. */
 export const TRASH_EMPTY_TEXT = `Items you move to the Trash wait here for ${TRASH_DAYS} days.`;
 
 const DAY_MS = 86_400_000;
 
 /**
- * A trashed item's hover caption (w1): the whole 24-hour periods left before the core deletes it,
+ * A trashed item's hover caption: the whole 24-hour periods left before the core deletes it,
  * rounded up, and within the last 24 hours (or past due) "Less than a day left". Null when the
  * item carries no usable `trashedAt`.
  */
@@ -122,7 +122,7 @@ export function daysLeft(trashedAt: string | undefined, now: number): string | n
 }
 
 /**
- * Board R13-2 w1: the first line of a trashed card's caption, when an agent or a command-line tool
+ * The first line of a trashed card's caption, when an agent or a command-line tool
  * moved it, by the name it had then. Null when the person, another kind of client or nobody known
  * moved it (items trashed before contract 0.16.0 carry no stamp): those show the days only.
  */
@@ -131,7 +131,7 @@ export function trashedByLine(by: ClientStamp | undefined): string | null {
   return `${agentName(by.clientName ?? "")} moved this`;
 }
 
-// ------------------------------------------------- an agent at work (round 12, board 1, option A)
+// ------------------------------------------------- an agent at work
 
 /** What an app's command is doing, said in the agent capsule ("Claude Desktop is tagging"). */
 export type AgentVerb =
@@ -209,30 +209,30 @@ export function appCalled(name: string): string {
   return `${TAKEN.has(read) ? "an app called " : ""}${agentName(name)}`;
 }
 
-/** One app's words in the agent capsule (w1) as its name and the rest, so that only the name is cut. */
+/** One app's words in the agent capsule as its name and the rest, so that only the name is cut. */
 export const agentIsVerb = (app: { name: string; command: string }): [string, string] => [
   agentName(app.name),
   ` is ${agentVerb(app.command)}`,
 ];
 
-/** The agent capsule's words (w1, w3). */
+/** The agent capsule's words. */
 export function agentsWorking(apps: readonly { name: string; command: string }[]): string {
   const one = apps[0];
   if (apps.length === 1 && one) return agentIsVerb(one).join("");
   return `${apps.length.toLocaleString("en-US")} apps are working`;
 }
 
-/** The agents button's tooltip while apps are connected and none is working (w4). */
+/** The agents button's tooltip while apps are connected and none is working. */
 export function agentsConnected(apps: readonly { name: string }[]): string {
   const one = apps[0];
   if (apps.length === 1 && one) return `${agentName(one.name)} is connected`;
   return `${apps.length.toLocaleString("en-US")} apps are connected`;
 }
 
-/** The agents button's tooltip while agents are paused (w5). */
+/** The agents button's tooltip while agents are paused. */
 export const AGENTS_PAUSED = "Agents are paused";
 
-/** A collection's dot in the rail (w7, w8): its name for a screen reader. */
+/** A collection's dot in the rail: its name for a screen reader. */
 export const collectionDot = (name: string, working: boolean): string =>
   working ? `${agentName(name)} is working here` : `Changed by ${agentName(name)}`;
 
@@ -243,7 +243,7 @@ export const SAVES_HERE = "New items go here";
 export const collectionChanged = (name: string, collection: string): string =>
   `${agentName(name)} changed ${FSI}${collection}${PDI}`;
 
-/** The "From" chip's tooltip (round 14, w11): "The 12 items Claude Desktop added at 2:20 PM". */
+/** The "From" chip's tooltip: "The 12 items Claude Desktop added at 2:20 PM". */
 export const batchChipTip = (
   name: string,
   items: number,
@@ -253,7 +253,7 @@ export const batchChipTip = (
 ): string =>
   `The ${items === 1 ? "item" : `${items} items`} ${agentName(name)} added at ${timeOfDay(at, timeZone, locale)}`;
 
-/** The reading note's first line (board R12-2, w9): the pictures to read since it appeared. */
+/** The reading note's first line: the pictures to read since it appeared. */
 export const readingTitle = (total: number): string =>
   `Reading ${total.toLocaleString("en-US")} pictures`;
 /** The reading note's second line: how many are read, and where. */
@@ -262,18 +262,18 @@ export const readingDone = (done: number): string =>
 /** Heard once when the reading note goes. */
 export const READ_ALL = "Squurl has read your pictures";
 
-// ------------------------------------------------------- a missing file (lane MF1)
+// ------------------------------------------------------- a missing file
 
 /** What a command that needs the file says of one save whose file is missing, and of several. */
 export const FILE_MISSING = "The file for this item is missing.";
-/** The line under a missing file's name on its card (lane CD1). */
+/** The line under a missing file's name on its card. */
 export const CARD_FILE_MISSING = "File missing";
 export const FILES_MISSING = "The files for these items are missing.";
 /** The sentence for `count` saves left out because their files are missing. */
 export function missingWords(count: number): string {
   return count === 1 ? FILE_MISSING : FILES_MISSING;
 }
-/** The focused view's panel: MF0 puts the file back when the same file is added again. */
+/** The focused view's panel: the core puts the file back when the same file is added again. */
 export const FILE_MISSING_PANEL = `${FILE_MISSING} Add the same file again to put it back.`;
 /** The toast when a missing file is there again: added again (in place of the duplicate's) or
  * put back outside Squurl while it runs, so it says nothing of who put it there; and several. */

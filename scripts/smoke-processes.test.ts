@@ -60,8 +60,8 @@ it("fails, naming it, when a copy the run started is still running, and stops it
   expect(await gone(Number(left))).toBe(true);
 });
 
-it("passes when every copy it started has ended, whatever another lane is running", async () => {
-  // Another lane's copy of the same app, from the same path: not this run's, so neither counted
+it("passes when every copy it started has ended, whatever another session is running", async () => {
+  // Another session's copy of the same app, from the same path: not this run's, so neither counted
   // nor stopped.
   const other = spawn(app, ["30"], { stdio: "ignore" });
   others.push(other);

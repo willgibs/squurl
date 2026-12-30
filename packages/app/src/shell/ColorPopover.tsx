@@ -1,4 +1,4 @@
-// The color popover (round 14, R14-1 A; recipes §8), under the search capsule in the place the
+// The color popover, under the search capsule in the place the
 // picker of dates takes: the library's own colors (`library.colors`, asked each time it opens),
 // the colors used lately, and the Mac's own sampler. No closeness control: how near is fixed.
 // The Color chip's color wears the accepted ring (72% inside its Ember ring) wherever it shows.

@@ -319,7 +319,7 @@ public enum MainMenu {
         [page("palette.open", "Command Palette…", "k", symbol: "command")],
     ]
 
-    /// Help's page items, after What's New: the sample library, tried and left (round 14).
+    /// Help's page items, after What's New: the sample library, tried and left.
     static let helpItems: [PageItem] = [
         page("library.sample", "Sample Library", symbol: "photo.on.rectangle")
     ]

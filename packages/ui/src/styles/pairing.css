@@ -1,7 +1,7 @@
 /*
- * §15 Pairing panel (option B, board R4-Pairing). Values the recipe introduces stay literal here:
- * width 460, top offset 150, header gap 14, tile 44 / radius 11, radio 18, footer line 18; and
- * from §15a (B2): 58 px indent, 10 px header-block gap, mono 12/16 path, #3A3A3C command-line
+ * Pairing panel. Values that only it has stay literal here:
+ * width 460, top offset 150, header gap 14, tile 44 / radius 11, radio 18, footer line 18,
+ * 58 px indent, 10 px header-block gap, mono 12/16 path, #3A3A3C command-line
  * tile, and the dark radio.
  * Not drawn, filled from existing tokens: row hover (--sq-fill-current), keyboard focus
  * (--sq-focus-ring), and the placement on small windows.
@@ -64,7 +64,7 @@
     outline: none;
   }
 
-  /* Header: the header row, then the file asking (§15a). */
+  /* Header: the header row, then the file asking. */
   .sq-pairing-header {
     display: flex;
     flex-direction: column;
@@ -110,7 +110,7 @@
     color: var(--sq-text-secondary);
   }
 
-  /* The file asking (§15a): lined up with the title (tile 44 + gap 14). */
+  /* The file asking: lined up with the title (tile 44 + gap 14). */
   .sq-pairing-origin {
     display: flex;
     flex-direction: column;
@@ -137,7 +137,7 @@
     font: var(--sq-type-caption);
     color: var(--sq-text-secondary);
   }
-  /* A paired app already has this name (board R8-4 A): ink, 12/16 medium, an info glyph. */
+  /* A paired app already has this name: ink, 12/16 medium, an info glyph. */
   .sq-pairing-in-use {
     display: flex;
     gap: 6px;
@@ -238,7 +238,7 @@
     padding: 0 18px;
   }
 
-  /* The unselected radio in dark, as §15a draws it. */
+  /* The unselected radio in dark. */
   [data-scheme="dark"] .sq-pairing {
     --sq-pairing-radio-fill: #2c2c2e;
     --sq-pairing-radio-edge: rgba(255, 255, 255, 0.28);

@@ -6,7 +6,7 @@ import { createToastManager, ToastProvider } from "../components/Toast.tsx";
 
 // The Agents page's own states that the mock cannot hold still: changes sent and not yet confirmed
 // by the core, a refusal that stays until dismissed, a waiting request with its one action (it
-// brings up the pairing panel), and round 8's rows with a menu or a confirmation held open.
+// brings up the pairing panel), and rows with a menu or a confirmation held open.
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -97,7 +97,7 @@ export const TurningOn: Story = {
   args: { agentAccess: false, apps: [], requests: [], changing: { agentAccess: true } },
 };
 
-/** Round 8's three paired apps (boards R8-1): Cursor paused on its own. */
+/** Three paired apps: Cursor paused on its own. */
 const round8: AgentAppView[] = [
   {
     id: "c1",
@@ -129,10 +129,10 @@ const round8: AgentAppView[] = [
   },
 ];
 
-/** R8-1 B: an app paused on its own; Resume takes its access control's place. */
+/** An app paused on its own; Resume takes its access control's place. */
 export const PausedApp: Story = { args: { apps: round8, requests: [] } };
 
-/** R8-1 B: the row's menu, open on squurl: "Pause squurl", then "Revoke squurl". */
+/** The row's menu, open on squurl: "Pause squurl", then "Revoke squurl". */
 export const RowMenu: Story = {
   args: { apps: round8, requests: [], initialOpen: { menu: "c3" } },
 };
@@ -146,7 +146,7 @@ export const WithoutBoards: Story = {
   },
 };
 
-/** R8-1 B with "All agents are paused": Resume all lifts only the global pause. */
+/** One app paused under "All agents are paused": Resume all lifts only the global pause. */
 export const PausedUnderPauseAll: Story = {
   args: {
     agentsPaused: true,
@@ -155,22 +155,22 @@ export const PausedUnderPauseAll: Story = {
   },
 };
 
-/** Round 8's stand-ins for revoked apps (boards R8-2). */
+/** Stand-ins for revoked apps. */
 const revoked: AgentAppView[] = [
   { id: "k", name: "Kestrel", kind: "agent", level: "read", state: "revoked", presence: "idle" },
   { id: "j", name: "Juniper", kind: "agent", level: "add", state: "revoked", presence: "idle" },
 ];
 const paired = round8.map(({ paused: _, ...a }) => a);
 
-/** R8-2 A: each revoked app has a neutral Remove. */
+/** Each revoked app has a neutral Remove. */
 export const RevokedList: Story = { args: { apps: paired, revoked, requests: [] } };
 
-/** R8-2 A: Remove asks first; Cancel is the default button. */
+/** Remove asks first; Cancel is the default button. */
 export const RemoveConfirmation: Story = {
   args: { apps: paired, revoked, requests: [], initialOpen: { remove: "k" } },
 };
 
-/** R8-2 A afterwards: the row has gone and a toast says so (Settings adds it once the core agrees). */
+/** After Remove: the row has gone and a toast says so (Settings adds it once the core agrees). */
 export const Removed: Story = {
   args: { apps: paired, revoked: revoked.slice(1), requests: [] },
   render: (args) => <WithToast title="Removed Kestrel" {...args} />,
@@ -189,12 +189,12 @@ function WithToast({ title, ...args }: Partial<AgentsPageProps> & { title: strin
   );
 }
 
-/** R8-5 A: the core cannot read its list of paired apps. One panel; the switch off and disabled. */
+/** The core cannot read its list of paired apps. One panel; the switch off and disabled. */
 export const UnreadableList: Story = {
   args: { agentAccess: false, registryUnavailable: true, apps: [], requests: [] },
 };
 
-/** R8-5 A: Reset asks first; Cancel is the default button. */
+/** Reset asks first; Cancel is the default button. */
 export const ResetConfirmation: Story = {
   args: {
     agentAccess: false,
@@ -220,7 +220,7 @@ const hostileRevoked: AgentAppView[] = [
   { ...revoked[1], id: "h4", name: '<img src=x onerror="window.__pwned=1">' } as AgentAppView,
 ];
 
-/** Hostile and long names in round 8's places: a paused row, the row menu, revoked rows. */
+/** Hostile and long names in every place: a paused row, the row menu, revoked rows. */
 export const HostileNamesMenu: Story = {
   args: { apps: hostile, revoked: hostileRevoked, requests: [], initialOpen: { menu: "h1" } },
 };

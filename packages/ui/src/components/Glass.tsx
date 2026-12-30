@@ -14,7 +14,7 @@ export interface GlassProps extends HTMLAttributes<HTMLElement> {
   ref?: Ref<HTMLElement>;
 }
 
-/** The one glass material (recipes §1). It floats over content and never animates. */
+/** The one glass material. It floats over content and never animates. */
 export function Glass({
   material = "glass",
   shape = "capsule",

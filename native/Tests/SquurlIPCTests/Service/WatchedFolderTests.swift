@@ -256,7 +256,7 @@ private func make(_ url: URL, _ path: String) throws -> String {
         #expect(told.places.withLock { $0 }.isEmpty, "what the watcher remembers is kept")
     }
 
-    // FX1: after Reset paired apps the Settings page removes every listed entry itself, so
+    // After Reset paired apps the Settings page removes every listed entry itself, so
     // `inbox.removeFolder` takes the iPhone's entry, and a reset does not make it refuse.
     @Test func removeFolderTakesEveryEntryRightAfterAReset() async throws {
         let (f, home) = try fixture()

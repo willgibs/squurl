@@ -154,8 +154,7 @@ import UniformTypeIdentifiers
     }
 
     /// Thirty pictures added at once, all read, never two Vision requests at a time. Slow, so
-    /// it runs when SQUURL_ANALYSIS_STRESS is set (the lane ran it five times in fresh
-    /// processes); it prints the seconds per picture.
+    /// it runs when SQUURL_ANALYSIS_STRESS is set; it prints the seconds per picture.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SQUURL_ANALYSIS_STRESS"] != nil))
     func thirtyPicturesAtOnce() async throws {
         let h = try Harness(analysis: Self.vision())

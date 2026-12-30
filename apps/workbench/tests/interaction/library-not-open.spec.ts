@@ -2,7 +2,7 @@ import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// A library that did not open (lane LO2): its title, its sentence and its actions; "Try Again"
+// A library that did not open: its title, its sentence and its actions; "Try Again"
 // asks the host to start the app again, once; the window around the screen does not pretend.
 
 test.describe.configure({ timeout: 180_000 });

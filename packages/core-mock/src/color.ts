@@ -1,4 +1,4 @@
-// Pictures of a color (contract 0.22.0; packages/api/README.md, "Pictures of a color"): the
+// Pictures of a color (packages/api/README.md, "Pictures of a color"): the
 // CIEDE2000 distance between two colors' CIELAB, worked out from the hex as the Swift extractor
 // converts (native/Sources/SquurlIngest/Palette.swift), and the fixed OKLab bins of
 // `library.colors`. Both cores give one answer from the same steps.

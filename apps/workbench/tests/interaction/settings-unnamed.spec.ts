@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// FX4 decision 4: a name nothing is left of after cleaning reads "Unnamed browser" or "Unnamed
+// A name nothing is left of after cleaning reads "Unnamed browser" or "Unnamed
 // folder" everywhere the row shows its name (the title and its tooltip, the switch's label, the
 // never-connected line, the row menu's label). The browser's tile keeps "?".
 

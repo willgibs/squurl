@@ -1,5 +1,5 @@
 // The toolbar's agents button while agent apps are connected, working or paused, or none is, and the
-// popover a click on it opens (round 12, board 1, option A), on the in-browser mock core. A still clock keeps a
+// popover a click on it opens, on the in-browser mock core. A still clock keeps a
 // working app working and each row its age, so the pictures hold; the Live story uses the real
 // clock for the interaction tests.
 import type { AgentAppSetup, ItemID } from "@squurl/api/types";
@@ -235,11 +235,11 @@ const tagging = tagsBy("Claude Desktop");
 /** As long as a name the Agents page shows whole: 40 characters. */
 const LONG = "Moodboard Research Assistant for Studios";
 
-/** w4: an app is connected and nothing is happening: an ink dot on the agents button. */
+/** An app is connected and nothing is happening: an ink dot on the agents button. */
 export const Connected: Story = { args: { connected: ["Claude Desktop"] } };
-/** w1: one app at work: the agent capsule, and the search capsule gives up width. */
+/** One app at work: the agent capsule, and the search capsule gives up width. */
 export const Working: Story = { args: { connected: ["Claude Desktop"], drive: tagging } };
-/** w3: two apps at work: their letter tiles stack and the words count them. */
+/** Two apps at work: their letter tiles stack and the words count them. */
 export const TwoWorking: Story = {
   args: {
     connected: ["Claude Desktop", "Cursor"],
@@ -251,15 +251,15 @@ export const TwoWorking: Story = {
 };
 /** A narrower window: the search at its least (200 px) and the app's name cut. */
 export const WorkingNarrow: Story = { ...Working, tags: ["snap-width-1021"] };
-/** 40 px narrower than the least window the capsule shows in: the agents button with its dot (w4). */
+/** 40 px narrower than the least window the capsule shows in: the agents button with its dot. */
 export const WorkingFolded: Story = { ...Working, tags: ["snap-width-951"] };
 /** A 40-character name: the capsule stops at 280 px and the name gives. */
 export const LongName: Story = { args: { connected: [LONG], drive: tagsBy(LONG) } };
-/** w5: agents are paused: the pause mark. */
+/** Agents are paused: the pause mark. */
 export const Paused: Story = { args: { connected: ["Claude Desktop"], paused: true } };
 
 /**
- * w6: five things done, the newest first; the first row hovered shows Undo, Cursor's search none.
+ * Five things done, the newest first; the first row hovered shows Undo, Cursor's search none.
  */
 const fiveThings = async ({ app, own, at, items }: Drive) => {
   const claude = app("Claude Desktop");
@@ -285,7 +285,7 @@ const fiveThings = async ({ app, own, at, items }: Drive) => {
 export const Popover: Story = {
   args: { connected: ["Claude Desktop", "Cursor"], drive: fiveThings, open: "hover", icons: true },
 };
-/** Round 15: twelve apps at the smallest window; the apps and "Recent activity" scroll between the head
+/** Twelve apps at the smallest window; the apps and "Recent activity" scroll between the head
  * and the foot, which stay. */
 export const PopoverTwelveApps: Story = {
   tags: ["snap-width-720", "snap-height-500"],
@@ -397,7 +397,7 @@ const clicksOnLine = (label: string) => async () => {
 /** Every character a name must not use against the sentence: an override, controls, 112 letters. */
 const HOSTILE = `${String.fromCodePoint(0x202e)}Moodboard${String.fromCodePoint(0x0007, 0x200b)} ${"Research ".repeat(11)}`;
 
-/** w7: an app adds to Interiors and still works: the Ember dot on its row. */
+/** An app adds to Interiors and still works: the Ember dot on its row. */
 export const CollectionWorking: Story = {
   args: {
     connected: ["Claude Desktop"],
@@ -409,11 +409,11 @@ export const CollectionWorking: Story = {
     },
   },
 };
-/** w8: the app has stopped: the dot turns neutral and stays until Interiors is opened. */
+/** The app has stopped: the dot turns neutral and stays until Interiors is opened. */
 export const CollectionChanged: Story = {
   args: { connected: ["Claude Desktop"], drive: addsTo("Claude Desktop") },
 };
-/** w9: Interiors opened: no dot, and one line says what was added, with Undo. */
+/** Interiors opened: no dot, and one line says what was added, with Undo. */
 export const CollectionOpened: Story = {
   args: {
     connected: ["Claude Desktop"],
@@ -434,7 +434,7 @@ export const CollectionCreated: Story = {
 export const CollectionHostileName: Story = {
   args: { connected: [HOSTILE], drive: addsTo(HOSTILE, opens("Interiors")) },
 };
-/** Round 14, w11: "Show Only These" is clicked: the chip joins the scope chip, the line changes. */
+/** "Show Only These" is clicked: the chip joins the scope chip, the line changes. */
 export const CollectionShowOnly: Story = {
   args: {
     connected: ["Claude Desktop"],

@@ -1,4 +1,4 @@
-// Why a search's results matched (round 11, board 3, w8): `items.matches` for the cards on screen.
+// Why a search's results matched: `items.matches` for the cards on screen.
 // A card whose match came only from the text read in its picture, from a PDF's own pages or from what
 // somebody said of a part of its picture (a detail) carries a caption quoting it, and so does one
 // found by its description, under the pointer. A new title or tag can be a better reason, or an old

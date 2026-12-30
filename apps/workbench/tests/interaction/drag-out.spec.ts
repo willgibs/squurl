@@ -1,7 +1,7 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Dragging saves out of the window (lane DO1): 24 px past an edge the page's drag is handed to the
+// Dragging saves out of the window: 24 px past an edge the page's drag is handed to the
 // host, which the Mac app turns into a system drag. Here the host is a stand-in that records the
 // call and answers when the test says. Every pointer event is dispatched by the test (never the
 // real mouse outside the viewport), with no buttons, since a page under a system drag sees none.
@@ -402,7 +402,7 @@ test.describe("with a host that drags out", () => {
     await expect(held(page)).toHaveCount(0);
     // The drag could not begin: the window takes drops again, and the next drag works.
     await page.evaluate(() => window.__dragOut?.fail?.(new Error("badRequest")));
-    // The read that failed is said, once (FX1, A).
+    // The read that failed is said, once.
     await expect(page.getByText("Could not drag: refused")).toHaveCount(1);
     await dropFile(page, true);
     await expect.poll(async () => (await writes(page)).length).toBeGreaterThan(0);

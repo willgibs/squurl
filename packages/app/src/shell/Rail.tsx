@@ -68,7 +68,7 @@ const ICONS: Record<FixedView, LucideIcon> = {
 };
 
 export interface RailProps {
-  /** Hides the rail (round 15, R15-1): its toggle sits at the right of the rail's top row. */
+  /** Hides the rail: its toggle sits at the right of the rail's top row. */
   onHide?(byKey: boolean): void;
   /** It lies over the page, or slides away from there. */
   over: Over;
@@ -87,9 +87,9 @@ export interface RailProps {
   reading?: ReadingProgress | null;
   /** The note that stays until it was read (StayingNote.tsx), the same element while it is the same. */
   staying?: ReactNode;
-  /** The sample library opened at run time (round 14, R14-2 w7): its note and Leave. */
+  /** The sample library opened at run time: its note and Leave. */
   onLeaveSamples?: (() => void) | undefined;
-  /** Collections an agent app changed (round 12, board 1, w7 and w8): a dot on their rows. */
+  /** Collections an agent app changed: a dot on their rows. */
   marks?: ReadonlyMap<CollectionID, CollectionMark>;
   /** While a save is being sorted: the collections and the Trash are where it goes. */
   sort?: RailSort | null;
@@ -140,7 +140,7 @@ export function railSearches(
   return searches.filter((s, i) => i < SEARCHES_MOST || s.id === open);
 }
 
-/** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
+/** What a drop on a rail row does: add to a collection, hide, or move to Trash. */
 export type RailDrop =
   | Extract<BarAction, { kind: "collection" | "hide" | "trash" }>
   | { kind: "board"; id: BoardID; name: string }
@@ -178,7 +178,7 @@ export function railDrop(
   return c ? { kind: "collection", id: c.id, name: displayName(c) } : null;
 }
 
-/** The words by the pointer (board R11-5, w4 and w8): what the drop will do. */
+/** The words by the pointer: what the drop will do. */
 export function dropLabel(
   drop: RailDrop,
   count: number,
@@ -320,7 +320,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
         {props.onHide ? <RailToggle hidden={false} onToggle={props.onHide} /> : null}
       </RailHeader>
       <RailNav label="Library views">
-        {/* Board R11-2: the list scrolls when collections are many; the two bins stay at the foot. */}
+        {/* The list scrolls when collections are many; the two bins stay at the foot. */}
         <div className="sq-shell-rail-list" data-drop-scroll="" ref={listRef}>
           <div className="sq-shell-rail-views">
             {FIXED_VIEWS.map(row)}

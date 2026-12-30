@@ -73,7 +73,7 @@
     600 17px / 22px var(--sq-font-ui); /* DERIVED: the title on the focused view's label */
   --sq-type-display: 600 28px / 32px var(--sq-font-ui); /* first run only */
   --sq-type-display-tracking: -0.4px;
-  --sq-type-key: 500 11px / 16px var(--sq-font-ui); /* key caps (recipes §2) */
+  --sq-type-key: 500 11px / 16px var(--sq-font-ui); /* key caps */
   --sq-type-small-button: 500 12px / 16px var(--sq-font-ui); /* neutral buttons, segments */
   --sq-weight-regular: 400;
   --sq-weight-medium: 500;
@@ -106,7 +106,7 @@
   --sq-palette-width: 640px;
   --sq-inspector-width: 368px;
   --sq-label-width: 264px; /* DERIVED: the Inspector as a label beside the picture */
-  --sq-dialog-width: 420px; /* dialog (recipes §14) */
+  --sq-dialog-width: 420px; /* dialog */
 
   /* Stacking, bottom to top (structural, not visual). The shell is `position: fixed`, its own
      stacking context under every portal: the grid, the focused view, a drop and the command
@@ -127,7 +127,7 @@
   --sq-radius-row: 8px; /* rows, swatches, thumbnails, segments */
   --sq-radius-card: 10px; /* saved items */
   --sq-radius-cover: 12px; /* collection covers, frames on boards */
-  --sq-radius-group: 14px; /* settings groups, selection ring outer, menus (recipes §14) */
+  --sq-radius-group: 14px; /* settings groups, selection ring outer, menus */
   --sq-radius-window: 16px; /* window, sidebar rail */
   --sq-radius-float: 20px; /* inspector, palette, popover */
   --sq-radius-capsule: 9999px;
@@ -163,7 +163,7 @@
   --sq-toast-timeout: 5000ms; /* a toast leaves on its own; paused while hovered */
   --sq-lift-hover: -2px;
   --sq-rise-bar: 12px;
-  --sq-shift-panel: 16px; /* inspector and sheet slide in from the right (recipes §6) */
+  --sq-shift-panel: 16px; /* inspector and sheet slide in from the right */
   --sq-rise-line: 6px; /* DERIVED: a line of the focused view's label as it is set */
   --sq-scale-palette-from: 0.98;
   --sq-scale-tick-from: 0.8;

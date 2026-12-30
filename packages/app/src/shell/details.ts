@@ -64,7 +64,7 @@ export function byteWords(bytes: number): string {
   return `${unit === 0 ? Math.round(n) : decimal.format(n)} ${units[unit]}`;
 }
 
-/** The kinds whose width and height are their own pixels (lane IN1). A link's and a post's are
+/** The kinds whose width and height are their own pixels. A link's and a post's are
  * their preview's, a file's are its preview's (a PDF's first page, in points), and a note has
  * none. */
 const PIXELS: ReadonlySet<Item["kind"]> = new Set(["image", "gif", "video"]);

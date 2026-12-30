@@ -94,7 +94,7 @@ it("after a loss, core.reconnected makes each store read again, without a loadin
   page.showAfterALoss();
   for (let i = 0; i < 5; i++) await tick();
   expect(library.getSnapshot().collections.length).toBe(before + 1);
-  // Decision 4: a pairing request still waiting shows its panel when the window is seen again.
+  // A pairing request still waiting shows its panel when the window is seen again.
   expect(pairing.getSnapshot().current?.name).toBe("Asked meanwhile");
   // Every read a store made when it loaded is made again; nothing showed a loading state.
   expect([...startedWith].filter((c) => !page.sent.includes(c))).toEqual([]);

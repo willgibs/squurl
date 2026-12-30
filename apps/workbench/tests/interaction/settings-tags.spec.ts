@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { leftForTheMac } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// Settings → Tags (round 16, R16-2 A): every tag with its count, find, order, rename in the row and
+// Settings → Tags: every tag with its count, find, order, rename in the row and
 // delete with Undo from the toast, in the whole app on the mock core, in WebKit and Chromium; and
 // "Manage Tags…" from the Inspector's and the search's lists of tags.
 

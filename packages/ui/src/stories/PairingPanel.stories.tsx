@@ -3,7 +3,7 @@ import { type ReactElement, useState } from "react";
 import { type PairingLevel, PairingPanel } from "../components/PairingPanel.tsx";
 import { ArtGrid } from "./art.tsx";
 
-// Recipes §15, board R4-Pairing option B. The panel over a library-like grid, as drawn; every
+// The panel over a library-like grid, as drawn; every
 // state is static (open, no answer handlers) so the matrix catches any drift.
 
 interface Args {
@@ -88,7 +88,7 @@ export const HostileName: Story = {
 export const CommandLine: Story = {
   args: { name: "squurl", kind: "cli", path: "/usr/local/bin/squurl" },
 };
-/** §15a: a long path is cut in the middle; its last part always shows whole. */
+/** A long path is cut in the middle; its last part always shows whole. */
 export const LongPath: Story = {
   args: {
     path: "/Users/you/Projects/squurl/native/.build/xcode/Build/Products/Release/Claude.app/Contents/MacOS/Claude",
@@ -103,7 +103,7 @@ export const HostilePath: Story = {
   },
 };
 
-/** Board R8-4 A: a paired app already has this name; one ink line under the caption. */
+/** A paired app already has this name; one ink line under the caption. */
 export const NameInUse: Story = { args: { nameInUse: true } };
 
 export const NameInUseLong: Story = {

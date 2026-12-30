@@ -1,4 +1,4 @@
-// Picture analysis (contract 0.7.0) as a client meets it: derived data outside the change feed,
+// Picture analysis as a client meets it: derived data outside the change feed,
 // items.imageText for an agent, the event's cap, and the bounds of the mock's PNG text reader.
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import type { Event, ItemID } from "@squurl/api/types";

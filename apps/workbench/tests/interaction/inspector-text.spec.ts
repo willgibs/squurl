@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
-// "Text in Picture" (round 12, board 2) in WebKit and Chromium: Copy puts all of the text on the
+// "Text in Picture" in WebKit and Chromium: Copy puts all of the text on the
 // clipboard, once on a double click and once for a held Return; Show all and Show less work by
 // keyboard; the section arrives with analysis.ready; the line said once, closed, stays closed on
 // another item and is stored; an agent's tag carries the agents' icon. The page's clipboard is a

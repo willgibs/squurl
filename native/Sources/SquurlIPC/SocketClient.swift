@@ -11,7 +11,7 @@ public enum SocketClientError: Error, Sendable, Hashable, CustomStringConvertibl
     case untrustedServer
     /// The app refused the handshake; show `message` as is.
     case refused(SocketRefusal)
-    /// The app does not know this client. Pairing (phase 2) continues from here.
+    /// The app does not know this client. Pairing continues from here.
     case unpaired(canRequest: Bool)
     /// No handshake answer in the time allowed.
     case handshakeTimeout

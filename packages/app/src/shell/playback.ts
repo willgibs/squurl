@@ -1,4 +1,4 @@
-// The focused view's playback rules for a video or an animated picture (round 10, board R10-2),
+// The focused view's playback rules for a video or an animated picture,
 // kept pure so they are tested without a media element.
 
 /** Shift-← and Shift-→ (and ↑ and ↓ on the track) move this many seconds. */

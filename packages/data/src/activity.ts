@@ -9,7 +9,7 @@
 // Folders that were brought in are in, also those the person brought in with the app: their undo has
 // no other place once the line at the window's foot has gone.
 // The person's undo of an agent's change is not a row of its own: it is the "undone by you" state
-// of what it undid. Reads are in `history.list` (contract 0.14.0): a read is a row of its session
+// of what it undid. Reads are in `history.list`: a read is a row of its session
 // (`read` set) that is never sent to undo; the core skips reads when it undoes a batch.
 //
 // The core records a move, and the undo of a large one, in parts of a hundred files (packages/api
@@ -100,7 +100,7 @@ export interface ActivityChange {
   /** When it was undone, with the stamp of who did (both absent before contract 0.16.0). */
   undoneAt?: string;
   /**
-   * This change is an app's own undo (board R13-2 A): what it reversed, as recorded with the undo.
+   * This change is an app's own undo: what it reversed, as recorded with the undo.
    * Both parts are absent on records written before contract 0.16.0.
    */
   undid?: { command?: string; summary?: string };
@@ -139,7 +139,7 @@ export interface ActivitySession {
   startedAt: string;
   /**
    * When its app was paired, while another active app's name reads the same (`nameShared`): the
-   * header adds the date so the two can be told apart (board R13-2 A).
+   * header adds the date so the two can be told apart.
    */
   pairedAt?: string;
 }
@@ -749,7 +749,7 @@ function wholeOf(
 }
 
 /**
- * Who undid a change and when (board R13-2 A). The stamp decides: the person's own window ("you")
+ * Who undid a change and when. The stamp decides: the person's own window ("you")
  * or any other client, by the name it had then, each with its time. Without one (records written
  * before contract 0.16.0) the built words and no time: an agent or a tool found in the page read
  * so far undid it itself, else the person.

@@ -72,7 +72,7 @@ interface Editing {
 const TWO_ACROSS = inRows(2);
 
 /**
- * Settings → Tags (round 16, R16-2 A): every tag with how many saves carry it, found by the field
+ * Settings → Tags: every tag with how many saves carry it, found by the field
  * and ordered Most used or by Name. The pencil (or a double click on the name) renames in the row;
  * the trash can deletes at once, its tip saying how many saves lose the tag. The list scrolls
  * inside the page while the bar stays. ⌘F focuses the field.

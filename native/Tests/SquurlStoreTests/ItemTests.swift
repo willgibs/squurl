@@ -98,7 +98,7 @@ import Testing
         ).itemID
         let third = try await store.addItem(fromFile: try dir.png("three.png", seed: 3)).itemID
         try await store.updateItem(third, ItemDetailsPatch(note: .set("Café signage in Lisbon")))
-        // OCR text arrives through a later lane; write it the way that lane will.
+        // The text read in a picture, written as the analysis writes it.
         _ = try await store.recordedWrite("test.text", nil) { tx in
             try tx.insert(
                 "item_text",

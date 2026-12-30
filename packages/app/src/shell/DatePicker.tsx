@@ -1,4 +1,4 @@
-// Round 13, board 1 (A): "Choose Dates…" turns the `added:` list into this picker in place: two
+// "Choose Dates…" turns the `added:` list into this picker in place: two
 // typed fields beside one month. The days, their words and their reading come from
 // `@squurl/data` (conditions.ts); this file only shows them and takes the keys.
 import {

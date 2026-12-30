@@ -112,7 +112,7 @@ extension ShellPictures {
           for (let el = document.querySelector(".sq-grid"); el; el = el.parentElement) most = Math.max(most, el.scrollTop);
           return Math.round(most);
         };
-        // The grid keeps its place (lane GS1). `keeps` scrolls the grid down, makes a change and
+        // The grid keeps its place. `keeps` scrolls the grid down, makes a change and
         // says how far the card first in view (the lowest index on screen) moved; "" if it stayed.
         const grid = () => window.__squurlShell?.grid?.controller;
         const yOf = (c, i) => (i >= 0 ? c.viewportRect(i)?.y ?? null : null);
@@ -353,7 +353,7 @@ extension ShellPictures {
           await P.until(() => total() >= restCount, 10000);
           // The first saves come in over the start; the grid scrolls once they have.
           await P.until(() => !document.querySelector(".sq-shell-start"));
-          // New saves arrive at the top (lane GS1). With the grid scrolled down, what is in view
+          // New saves arrive at the top. With the grid scrolled down, what is in view
           // stays where it was and they wait above; once back at its top, the next ones show.
           const kept = await P.keeps("new saves arriving", async () => {
             const dup = await P.rpc("items.add", { inputs: [{ kind: "file", path: s.duplicate }] });
@@ -834,7 +834,7 @@ extension ShellPictures {
     }
 
     /// Another card size, first from partway down the grid, where the card first in view stays
-    /// where it was, then from its top, where the grid stays and the picture is drawn (lane GS1).
+    /// where it was, then from its top, where the grid stays and the picture is drawn.
     /// Either move is noted.
     private static func cards(_ size: String) -> String {
         body(

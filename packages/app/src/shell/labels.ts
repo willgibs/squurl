@@ -62,7 +62,7 @@ const names = new WeakMap<Item, string>();
 const cache = new WeakMap<Item, string>();
 
 /**
- * The name an item goes by wherever words name it (lane IN1): its card, the Inspector's title, the
+ * The name an item goes by wherever words name it: its card, the Inspector's title, the
  * focused page, the palette, toasts and the announcer, one rule for all. Its title; else what its
  * kind is known by: a link its address, a file or a video its file name, a note its first line, a
  * picture the page it came from, then its file name; else the page it came from. A file name that

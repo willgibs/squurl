@@ -1,4 +1,4 @@
-// The card at the foot of the rail while the app runs from a temporary place (board R11-4, w4),
+// The card at the foot of the rail while the app runs from a temporary place,
 // alone, under a long list of collections, and above the note about reading pictures.
 import type { TransientPlace } from "@squurl/api/types";
 import { App, type HostServices } from "@squurl/app";
@@ -95,11 +95,11 @@ export default {
 } satisfies Meta<typeof PlaceStory>;
 type Story = StoryObj<typeof PlaceStory>;
 
-/** R11-4 w4: the card above Hidden and Trash. */
+/** The card above Hidden and Trash. */
 export const Card: Story = { args: {} };
 /** Thirty collections: the list scrolls to its end; the card, Hidden and Trash stay in view. */
 export const CardLongList: Story = { args: { longList: true } };
-/** NOT DRAWN together: the card above the note about reading pictures (R12-2, w9). */
+/** NOT DRAWN together: the card above the note about reading pictures. */
 export const CardAndReading: Story = { args: { pending: 1240 } };
 /** For the interaction tests: the app starts in a lasting place, so no card. */
 export const Lasting: Story = { args: { place: null }, tags: ["no-snap"] };

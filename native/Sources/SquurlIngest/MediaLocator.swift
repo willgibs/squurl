@@ -5,7 +5,7 @@ import SquurlStore
 /// Turns an item id and a variant name into a file, or nil when there is none (yet). Never
 /// returns a path outside the library package, whatever the database or the disk holds: an
 /// original must resolve below `originals/`, a derived file below `derived/`, symlinks
-/// resolved, and the URL returned is the resolved one. The shell lane wraps this in its
+/// resolved, and the URL returned is the resolved one. The shell wraps this in its
 /// `MediaResolver`.
 public struct MediaLocator: Sendable {
     private let store: LibraryStore

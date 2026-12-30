@@ -89,7 +89,7 @@
   filter: none;
 }
 
-/* A card without a picture (lane KC1): the save's own words over the placeholder fill. The layer
+/* A card without a picture: the save's own words over the placeholder fill. The layer
  * clips itself to the card's radius (a host may let the card overflow for its rings), never takes
  * the pointer, and is covered by a picture asked for again once that picture has loaded. Words
  * that replace a picture which failed fade in as a picture does; words known from the start show
@@ -182,9 +182,9 @@
   clip-path: inset(10px 0 -4px);
 }
 
-/* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
+/* A save whose file is missing: its thumbnail faded and gray over the
  * window, not over the placeholder color, and the missing glyph in a round glass mark at rest. */
-/* A missing file shown by its words (lane CD1) keeps the fill of every card without a picture. */
+/* A missing file shown by its words keeps the fill of every card without a picture. */
 .sq-grid-card[data-missing]:where(:not([data-words])) {
   background-color: transparent;
 }
@@ -406,7 +406,7 @@
 }
 
 /*
- * A card's hover caption (the Trash's days left, board R11-1 w1): the source chip above,
+ * A card's hover caption (the Trash's days left): the source chip above,
  * shown on hover or keyboard focus and never at rest. Its blur is off while it
  * is hidden (every backdrop-filter is a layer, and a grid holds hundreds of cards).
  */
@@ -425,7 +425,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Two lines (R13-2 w1): who moved it, after the agents' icon in the clock's column, over the days. */
+/* Two lines: who moved it, after the agents' icon in the clock's column, over the days. */
 .sq-grid-caption[data-lines="2"] {
   flex-direction: column;
   align-items: stretch;
@@ -458,9 +458,9 @@
   transition-delay: 0s;
 }
 
-/* The missing mark is never covered (FX4 decision 10): the chip at rest sits 6 px to its right,
+/* The missing mark is never covered: the chip at rest sits 6 px to its right,
  * and the hover caption, under the mark, starts its words 6 px after it (one line or two). A
- * words card has no mark (its words say it is missing: lane CD1), so its chips keep their place. */
+ * words card has no mark (its words say it is missing), so its chips keep their place. */
 .sq-grid-card[data-missing]:where(:not([data-words])) .sq-card-source:not(.sq-grid-caption) {
   left: 44px;
   max-width: calc(100% - 54px);

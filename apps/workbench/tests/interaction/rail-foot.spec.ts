@@ -1,7 +1,7 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The notes at the rail's foot (lane RS1): their order, the fade of the list over them, and the
+// The notes at the rail's foot: their order, the fade of the list over them, and the
 // reading note's one-line form at the window's smallest height.
 
 test.describe.configure({ timeout: 180_000 });

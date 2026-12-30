@@ -17,7 +17,7 @@ export interface ToolbarProps {
 }
 
 /**
- * The floating toolbar (recipes §2): three separate glass capsules over the grid, never a bar.
+ * The floating toolbar: three separate glass capsules over the grid, never a bar.
  * Position it with the host's layout (the boards put it at `top: 12px`, `left: grid-left + 12`,
  * `right: 28px`). The grid scrolls underneath.
  */

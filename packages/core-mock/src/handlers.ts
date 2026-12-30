@@ -618,7 +618,7 @@ function describe(
         url: input.url,
         sourceUrl: input.url,
         contentKey: `url:${input.url}`,
-        // No picture, so no natural size, as the real core answers (lane LS1): a short plain card.
+        // No picture, so no natural size, as the real core answers: a short plain card.
         width: 0,
         height: 0,
         ...pictureFacts(pictureBytes(input)),

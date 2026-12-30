@@ -1,4 +1,4 @@
-// The notes at the rail's foot (lane RS1): the update or the temporary place at the very foot,
+// The notes at the rail's foot: the update or the temporary place at the very foot,
 // the reading note above it, then Hidden and Trash, over a list of 40 collections with one long
 // name. At the window's default height and at its smallest (720 by 500).
 import type { TransientPlace } from "@squurl/api/types";

@@ -20,7 +20,7 @@ import Testing
         return id
     }
 
-    /// Everything one analysed, tagged, collected picture has, as BE2 stores it.
+    /// Everything one analysed, tagged, collected picture has.
     private func furnish(_ store: LibraryStore, _ id: ItemID) async throws {
         try await store.recordAnalysis(
             id,

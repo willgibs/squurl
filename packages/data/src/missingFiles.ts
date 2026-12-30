@@ -1,4 +1,4 @@
-// Which saves' files are missing from the library (lane MF1). The Core API 1.0.0 says so only
+// Which saves' files are missing from the library. The Core API 1.0.0 says so only
 // when asked: `items.media { ids, variant: "original" }` puts an id in `missing` when its original
 // is not on disk. `missing` also holds saves that have no original at all (a link, a note) and
 // unknown ids, so only saves kept as a file are asked about. The answers are kept for the session.
@@ -175,7 +175,7 @@ export class MissingFiles {
       void this.recheck(e.itemIds.filter((id) => this.answered.has(id) || this.asking.has(id)));
     } else if (e.event === "media.ready") {
       // The core names a save whose original left the library folder (no variant) or came back
-      // (`original`) while it runs, removed, moved or put back in Finder; MF0's put-back of a
+      // (`original`) while it runs, removed, moved or put back in Finder; putting back a
       // file added again says `original` too. Those ask again about every loaded file they
       // name; previews being made (thumbnails only) ask only about the missing. A truncated
       // event asks only about the missing: every file loaded would be too many.

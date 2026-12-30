@@ -1,7 +1,7 @@
-// The first launch (round 14, board R14-2, options A, A and A): the empty library's quiet start,
+// The first launch: the empty library's quiet start,
 // its three ways in, and the words of the sample library opened at run time.
 
-/** The words by the pointer while something is dragged over the empty library (w4). */
+/** The words by the pointer while something is dragged over the empty library. */
 export const START_DROP = "Add to your library";
 
 export const SAMPLE_TITLE = "Sample library";

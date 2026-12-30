@@ -1,5 +1,5 @@
-// The release manifest against the store's rules, the app's version and store/listing.md
-// (decisions 3 and 4 of lane CW1). check-build.ts runs the same check on every production build.
+// The release manifest against the store's rules, the app's version and store/listing.md.
+// check-build.ts runs the same check on every production build.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {

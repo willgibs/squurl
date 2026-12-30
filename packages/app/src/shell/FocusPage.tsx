@@ -1,4 +1,4 @@
-// What the focused view shows for a save with no picture (lane KC2, R10-4), set as type on the bare
+// What the focused view shows for a save with no picture, set as type on the bare
 // ground: a note's words, a link's address with Open Link, a file's type and name with the host's
 // verbs. Each says only what the Inspector's label beside it does not; `alone`, with the label
 // hidden, it says its title and facts too. The words come from focusPage.ts.
@@ -37,7 +37,7 @@ export interface PageNote {
 const LONG_NOTE = 600;
 
 /**
- * A note's own lines, large. Given `edit` they are a field (lane IN1): the words show once, here,
+ * A note's own lines, large. Given `edit` they are a field: the words show once, here,
  * where they are read, and are edited in place; the Inspector has no Note for a note.
  */
 export function NotePage(p: {

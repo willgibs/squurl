@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// A save without a picture opens as what it is (lane KC2). The stories' stand-in host
+// A save without a picture opens as what it is. The stories' stand-in host
 // (src/shell/FocusWithoutPictures.stories.tsx) gives no address for a note or a link and one that
 // fails to load for a file and a frameless video, as the real core does.
 
@@ -81,8 +81,8 @@ async function placeOf(page: Page, selector: string) {
 test("a note reads from the stage's top third; a link sits where a picture at Fit does", async ({
   page,
 }) => {
-  // Lane LF2: a note set as reading text starts in the top third, long or short, and scrolls on
-  // from there; a link's card keeps a picture's place at Fit (lane IN1).
+  // A note set as reading text starts in the top third, long or short, and scrolls on
+  // from there; a link's card keeps a picture's place at Fit.
   await openStory(page, story("note"));
   const note = await placeOf(page, ".sq-focus-page[data-kind='note']");
   const room = await page.locator(".sq-focus-page-scroll").boundingBox();

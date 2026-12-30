@@ -86,7 +86,7 @@ export function failureMessage(failed: AddReport["failed"]): string {
   return `${lead} (${counts.join(", ")})`;
 }
 
-/** A paste, drop or Add while the samples are open goes to the person's own library (w9). */
+/** A paste, drop or Add while the samples are open goes to the person's own library. */
 export function addedToYourLibrary(count: number, collection?: string): string {
   const what = `Added ${plural(count, "item")}`;
   return collection ? `${what} to ${collection} in your library` : `${what} to your library`;

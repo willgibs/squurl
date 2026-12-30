@@ -1,4 +1,4 @@
-/* §10 Buttons. No button is ever filled with Ember. */
+/* Buttons. No button is ever filled with Ember. */
 @layer components {
   .sq-button {
     display: inline-flex;
@@ -32,7 +32,7 @@
   .sq-button[data-size="sm"][data-has-icon] {
     padding-left: 9px; /* DERIVED: the md icon inset scaled to 28 px */
   }
-  /* A toolbar-height button (40 px capsule), the size of the glass button (§10). */
+  /* A toolbar-height button (40 px capsule), the size of the glass button. */
   .sq-button[data-size="lg"],
   .sq-button[data-variant="glass"] {
     height: var(--sq-control-lg);
@@ -74,7 +74,7 @@
     background: var(--sq-button-neutral-hover);
   }
 
-  /* Quiet: no fill at rest, the control fill on hover (selection bar actions, §5). */
+  /* Quiet: no fill at rest, the control fill on hover (selection bar actions). */
   .sq-button[data-variant="quiet"] {
     background: transparent;
     color: inherit;
@@ -123,7 +123,7 @@
     pointer-events: none;
   }
 
-  /* Icon button (§2): 32 px round, icon colour, the control fill on hover. */
+  /* Icon button: 32 px round, icon colour, the control fill on hover. */
   .sq-icon-button {
     display: inline-flex;
     flex: none;
@@ -162,7 +162,7 @@
     background: var(--sq-fill-control);
     transition-duration: var(--sq-dur-hover-in);
   }
-  /* On glass the hover fill darkens in both schemes (§2). */
+  /* On glass the hover fill darkens in both schemes. */
   .sq-glass .sq-icon-button:hover,
   .sq-glass .sq-icon-button[data-preview~="hover"],
   .sq-glass .sq-icon-button[data-popup-open] {

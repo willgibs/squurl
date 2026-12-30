@@ -253,7 +253,7 @@ export class GridController<Id, R> {
    */
   readonly imageLoaded = new Set<Id>();
   /**
-   * The address whose image failed to load, by id (lane KC1): the card shows its words instead.
+   * The address whose image failed to load, by id: the card shows its words instead.
    * Kept by address, so a new one (after `media.ready`) is asked for once more. Bounded as above.
    */
   readonly imageFailed = new Map<Id, string>();
@@ -777,7 +777,7 @@ export class GridController<Id, R> {
       }
     }
     // 2. Anchor: none at the top of the grid, so it stays at its top and new saves show there
-    // (lane GS1). Otherwise the focused card if on screen, else the first card in view that
+    //. Otherwise the focused card if on screen, else the first card in view that
     // stays: what the person is looking at does not move, and new saves wait above.
     const next = new Map<Id, number>();
     for (const [i, row] of rows.entries()) {
@@ -1248,7 +1248,7 @@ export class GridController<Id, R> {
   }
 
   /**
-   * Cards with no picture to keep (lane CD1): `height` px for an item without a natural size and
+   * Cards with no picture to keep: `height` px for an item without a natural size and
    * for each one `missing` names, or 0 for the ratio rule alone; `text` gives the height of a card
    * of text (`PlainRule`). Returns whether the rule changed; the caller lays out again
    * (`setColumns(n, true)`), so a change of size and count is one move.
@@ -1297,7 +1297,7 @@ export class GridController<Id, R> {
     }
     this.cancelFlights();
 
-    // 2. Anchor (lane GS1): none at the top of the grid, so it stays at its top. Otherwise the
+    // 2. Anchor: none at the top of the grid, so it stays at its top. Otherwise the
     // card first in view stays first in view, at the same place, as Photos keeps its place when
     // its grid zooms. Not the focused card: one left focused by an earlier step pulled a grid at
     // its top down to wherever that card went.

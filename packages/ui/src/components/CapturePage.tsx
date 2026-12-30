@@ -84,9 +84,9 @@ const once = (fn: () => void) => ({
 });
 
 /**
- * Settings → Capture (round 16, R16-1: B for the folders, A for the iPhone): the folders Squurl
+ * Settings → Capture: the folders Squurl
  * watches, each with its own "After adding", and saving from an iPhone through iCloud Drive.
- * NOT DRAWN, confirmed from the lane's pictures: the refused folder (the missing row's form with
+ * NOT DRAWN: the refused folder (the missing row's form with
  * its own sentence) and the dimmed "Add Folder…" with its tip.
  */
 export function CapturePage(props: CapturePageProps): ReactElement {

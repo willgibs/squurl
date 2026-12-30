@@ -27,7 +27,7 @@ export function shownVersion(version: string): string {
   return v ? `${FSI}${v}${PDI}` : "";
 }
 
-/** The card at the foot of the rail while the app runs from a temporary place (R11-4, w4). */
+/** The card at the foot of the rail while the app runs from a temporary place. */
 export const PLACE_TITLE = "Move Squurl to Applications";
 
 export const PLACE_TEXT = "It is running from a temporary place, so browsers cannot reach it.";

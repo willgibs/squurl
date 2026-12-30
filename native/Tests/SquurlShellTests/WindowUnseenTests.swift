@@ -183,7 +183,7 @@ private let notice = [BridgeEventQueue.missedEvent, "null"]
     }
 }
 
-/// Decision 5: the socket does not depend on the page. With the page's frames held back and its
+/// The socket does not depend on the page. With the page's frames held back and its
 /// queue past the bound, a client paired before is answered on every call, and the page, when
 /// frames come again, is told first that it missed some.
 @Suite(.serialized) struct ServedWhileUnseenTests {

@@ -436,7 +436,7 @@ extension LibraryStore {
                 """, arguments: [id.rawValue, path, turn]) ?? false
     }
 
-    /// The stored vector of an item and its method, for later lanes and tests.
+    /// The stored vector of an item and its method.
     public func storedVector(of id: ItemID) async throws -> (method: String, bytes: Data)? {
         try await pool.read { db in
             try Row.fetchOne(

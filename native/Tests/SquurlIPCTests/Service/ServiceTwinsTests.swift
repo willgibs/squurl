@@ -4,7 +4,7 @@ import Testing
 
 @testable import SquurlIPC
 
-/// `nameShared` on a listed client (contract 0.16.0): the `nameInUse` rule, active clients only.
+/// `nameShared` on a listed client: the `nameInUse` rule, active clients only.
 /// The mock holds the same test names (packages/core-mock/src/who-and-twins.test.ts).
 @Suite struct ServiceTwinsTests {
     func shared(_ f: Fixture) async -> [String: Bool] {

@@ -171,7 +171,7 @@ describe("AgentWatch", () => {
     await claude.client.call("items.query", {});
     await tick();
     const rows = watch.getSnapshot().rows;
-    // The search is recorded too (contract 0.14.0), in a batch of its own and with no undo.
+    // The search is recorded too, in a batch of its own and with no undo.
     expect(rows).toMatchObject([
       { command: "items.query", clientName: "Claude Desktop", read: true },
       { command: "collections.create", clientName: "Claude Desktop", read: false },

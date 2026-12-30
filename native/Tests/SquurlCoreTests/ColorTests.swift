@@ -8,8 +8,8 @@ import Testing
 @testable import SquurlCore
 @testable import SquurlStore
 
-/// Pictures of a color (contract 0.22.0) in the Swift core: the shared list both cores read,
-/// Sharma's pairs, and every case of CN1's point 8(d) with palettes written straight into a
+/// Pictures of a color in the Swift core: the shared list both cores read,
+/// Sharma's pairs, and every case with palettes written straight into a
 /// temporary library's `item_colors` beside a done analysis.
 @Suite struct ColorTests {
     /// The picked color of the cases: 0xBA6C73. Its pairs in color-pairs.json give 14.4 and 14.5.

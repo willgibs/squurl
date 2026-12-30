@@ -12,7 +12,7 @@ export interface NewCollectionDialogProps {
   onClose(): void;
 }
 
-/** Names a new collection for the selected items (the overlay dialog, recipes §14). */
+/** Names a new collection for the selected items (the overlay dialog). */
 export function NewCollectionDialog({
   count,
   onCreate,

@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { atRest, openStory } from "../helpers/story.ts";
 
-// The card's menu, complete (R17-3 A), and Move into, on the mock core with a recording stand-in
+// The card's menu, complete, and Move into, on the mock core with a recording stand-in
 // for the Mac app's host: nothing reaches the pasteboard, Finder, an app or a share picker.
 
 const PICTURE = "app-collections--item-menu-picture";

@@ -1,5 +1,5 @@
 // Who moved an item to the trash, who undid an activity and what an undo reversed, and names
-// that read the same (contract 0.16.0). The Swift cores hold the same test names
+// that read the same. The Swift cores hold the same test names
 // (WhoAndTwinsTests, ServiceTwinsTests).
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";

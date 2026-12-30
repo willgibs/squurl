@@ -1,11 +1,9 @@
 /*
- * Settings and its Agents page (boards Agents and R4-AgentSettings). The boards draw Settings as
- * its own 1200 x 732 window; here it fills the app's window as a modal dialog, with the same
- * insets: a 196 px glass rail 8 px from the edges and the page at 204 px, padded 36 / 40.
- * Values the boards introduce stay literal: page header gap 6 px, section heading 28 px high,
+ * Settings and its Agents page. It fills the app's window as a modal dialog: a 196 px glass rail 8 px from the edges and the page at 204 px, padded 36 / 40.
+ * Values that only it has stay literal: page header gap 6 px, section heading 28 px high,
  * rows 72 px (apps) and 44 px (rules), app tile 32 px / radius 8, panel padding 16 / 20, the off
- * panel 56 / 64 with 200 px points. The boards' two columns (500 : 384) gave way in round 21 (SG1)
- * to one centred column on every page: see `.sq-settings-main > *`.
+ * panel 56 / 64 with 200 px points. One centred column on
+ * every page: see `.sq-settings-main > *`.
  * UNDRAWN, filled from existing tokens: the crossfade in and out (--sq-dur-crossfade), the empty
  * Paired apps panel, the error panel, the "Connected" line, and the dark scheme throughout.
  * Also UNDRAWN: the pending wording ("Turning off…", "Changing to Add…", "Revoking…"), the
@@ -302,20 +300,20 @@
   .sq-agents-levels {
     flex-shrink: 0;
   }
-  /* R4: a paused or revoked app keeps its row, dimmed. */
+  /* A paused or revoked app keeps its row, dimmed. */
   .sq-agents-row[data-dimmed] .sq-agents-tile,
   .sq-agents-row[data-dimmed] .sq-agents-levels {
     opacity: 0.4;
   }
-  /* R8-1 B: Resume takes the access control's place on a row paused on its own. */
+  /* Resume takes the access control's place on a row paused on its own. */
   .sq-button.sq-agents-resume {
     flex-shrink: 0;
   }
-  /* R8-1: the row's menu is 212 px; a long name in an item ends in an ellipsis. */
+  /* The row's menu is 212 px; a long name in an item ends in an ellipsis. */
   .sq-menu.sq-agents-menu {
     width: 212px;
   }
-  /* R8-2 A: Remove on a revoked row; its confirmation ends in an ink line. */
+  /* Remove on a revoked row; its confirmation ends in an ink line. */
   .sq-button.sq-agents-remove {
     flex-shrink: 0;
   }
@@ -324,8 +322,8 @@
     overflow-wrap: anywhere;
   }
   /*
-   * Board R13-2 A: while names are shared, one line under the paired apps for each name, and
-   * Rename… (w7): its title on one line, cut as a row's name is, the field and its hint.
+   * While names are shared, one line under the paired apps for each name, and
+   * Rename…: its title on one line, cut as a row's name is, the field and its hint.
    */
   .sq-agents-twins {
     display: flex;
@@ -380,7 +378,7 @@
     font-weight: var(--sq-weight-medium);
     color: var(--sq-text-primary);
   }
-  /* R8-5 A: the list of paired apps cannot be read. One panel in place of the lists. */
+  /* The list of paired apps cannot be read. One panel in place of the lists. */
   .sq-agents-fault {
     display: flex;
     flex-direction: column;
@@ -444,7 +442,7 @@
     font: var(--sq-type-caption);
     color: var(--sq-text-primary);
   }
-  /* Ember: an agent that is working (§11). */
+  /* Ember: an agent that is working. */
   .sq-agents-dot {
     width: 6px;
     height: 6px;
@@ -504,7 +502,7 @@
     margin-top: var(--sq-space-2);
   }
 
-  /* "Paired apps" with its "Connect an app" button at the right (R8-3 B). */
+  /* "Paired apps" with its "Connect an app" button at the right. */
   .sq-agents-h2-row {
     display: flex;
     align-items: center;
@@ -519,7 +517,7 @@
     margin-top: 10px;
   }
 
-  /* Connect an app (R8-3 B): the built dialog, 620 px wide. */
+  /* Connect an app: the built dialog, 620 px wide. */
   .sq-dialog.sq-connect {
     width: 620px;
     padding: 24px;
@@ -610,7 +608,7 @@
   .sq-connect-copy {
     padding: 0 18px;
   }
-  /* General and About (board R11-4, w1 and w3): one column, as wide as every page; a group is the
+  /* General and About: one column, as wide as every page; a group is the
      Agents page's panel, its rows 44 px high with a title over a caption line. The board's values
      stay literal: the 64 px mark tile (radius 14) with a 16 px gap, and 20 px under the header. */
   .sq-settings-page {
@@ -766,7 +764,7 @@
     display: block;
     width: fit-content;
   }
-  /* Browser (board R11-4, w2 and w6): a row is the board's 60 px, built as an app's on the Agents
+  /* Browser: a row is the board's 60 px, built as an app's on the Agents
      page: the letter tile beside the name and the state line; the note leads the page while the app
      runs from a temporary place. */
   .sq-browser-row {
@@ -808,7 +806,7 @@
     font-weight: var(--sq-weight-semibold);
   }
 
-  /* Capture (round 16, R16-1, B and A): a folder's row is its 32 px tile, the name, the path in
+  /* Capture: a folder's row is its 32 px tile, the name, the path in
      code, its line and "After adding"; the iPhone's code is 132 px, #161616 on white in both
      schemes. Sizes from the board (r16.py). */
   .sq-capture-row {
@@ -851,7 +849,7 @@
     white-space: nowrap;
   }
   /* The dimmed "Add Folder…" (sixteen folders) still takes the pointer, so its tip shows on
-     hover; it looks the same hovered or not (decision 9). */
+     hover; it looks the same hovered or not. */
   .sq-capture .sq-button[aria-disabled="true"] {
     pointer-events: auto;
     cursor: default;
@@ -916,7 +914,7 @@
     margin: 0 0 12px;
   }
 
-  /* Tags (round 16, R16-2 A): the bar (the 260 px field, the count, the order) stays while the
+  /* Tags: the bar (the 260 px field, the count, the order) stays while the
      list scrolls inside the page; rows 40 px with the pencil and the trash can on hover or focus.
      Sizes from the board (b2.py). The trash can is neutral, never red. */
   .sq-settings-page.sq-tags {
@@ -1113,7 +1111,7 @@
    * gives it that width. Either fold only makes the page taller, so a scroll bar it brings narrows
    * the page further and the choice holds: nothing flips back and forth at a threshold.
    *
-   * 760 (round 21, SG1): the off panel's three points stand beside each other only at their full
+   * 760: the off panel's three points stand beside each other only at their full
    * 200 px (the page's whole 760 less the panel's 64 px sides and two 16 px gaps); in less they
    * would wrap each title and line at whatever word the width cut ("Each app / asks once"), so
    * they stand one under another, each whole on its lines. 516, measured in WebKit and Chromium on

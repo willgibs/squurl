@@ -1,4 +1,4 @@
-// Dragging saves onto drop targets (board R11-5), with pointer events: the grid owns the gesture
+// Dragging saves onto drop targets, with pointer events: the grid owns the gesture
 // (pointer capture, the 4 px threshold, Escape) and this follows it over the page. Targets mark
 // themselves with `data-drop`; the one under the pointer carries `data-drop-target`. A list that
 // marks itself with `data-drop-scroll` scrolls while the pointer rests within 24 px of its top or

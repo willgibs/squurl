@@ -1,6 +1,5 @@
 // What the popup shows, independent of the page: one View for each last save and connection.
-// The words are design round 12's (board R12-3, option A), with round 17's (board 1, option C):
-// two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
+// Two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
 import type { After, AmendProblem, Place, Places } from "./after-save.ts";
 import {
   type ChosenSave,
@@ -391,7 +390,7 @@ export function viewFor({
   const reachable = connection === "connected" || closed;
   if (tab === "other") return { ...base(status, "", [OWN_PAGE]), rows: "off" };
   // While Squurl is closed with nothing saved this session, the items waiting for it are counted.
-  // A save just queued keeps its own result, "Saved for later", with Open Squurl (decisions 5, 8).
+  // A save just queued keeps its own result, "Saved for later", with Open Squurl.
   if (closed && waiting > 0 && last === undefined) {
     return {
       ...base(status, waitingTitle(waiting), [

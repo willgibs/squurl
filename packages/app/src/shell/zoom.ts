@@ -1,4 +1,4 @@
-// The focused view's zoom model (round 10, boards R10-1 and R10-4). Pure functions, no DOM.
+// The focused view's zoom model. Pure functions, no DOM.
 // Sizes are CSS px. A scale of 1 shows one file pixel per point of the screen: "100%". That is one
 // CSS px, unless the page is drawn larger for larger text: `ownSize` turns a file's size into CSS px.
 import { pageZoom } from "@squurl/canvas/density";
@@ -57,14 +57,14 @@ export const MARGIN = 48;
 export const MARGIN_SIDE = 24;
 /**
  * The same at the top, where it clears the view's controls (12 + 40 + 12): a picture that fits is
- * centered in the stage unless that would put its top under them (lane CD1: a page was).
+ * centered in the stage unless that would put its top under them (a page was).
  */
 export const MARGIN_TOP = 64;
 export const MAX_ZOOM = 8;
 /** An item taller than this (height over width) opens at the width that fits, from its top. */
 export const TALL = 3;
 /** An item with no stated size (0 by 0, or broken) is taken as a square this large: at Fit it
- * fills the stage, as before round 10, rather than opening as a dot at 800%. */
+ * fills the stage rather than opening as a dot at 800%. */
 export const UNSIZED: Size = { w: 1024, h: 1024 };
 
 /**
@@ -207,7 +207,7 @@ export function viewRect(v: View, n: Size): Rect {
   return { x: v.x, y: v.y, w: m.w * v.k, h: m.h * v.k };
 }
 
-/** Where an item opens, on whole pixels (as the morph placed it before round 10). */
+/** Where an item opens, on whole pixels. */
 export function openingRect(n: Size, s: Stage): Rect {
   const r = viewRect(openingView(n, s), n);
   const w = Math.max(1, Math.round(r.w));

@@ -17,7 +17,7 @@ const UP_AND_DOWN = along("ArrowUp", "ArrowDown");
 const ROWS = ".sq-rail-row:not([data-naming]), .sq-rail-door";
 
 /**
- * The slim sidebar rail (recipes §3): a glass panel 8 px from the window edge. Its rows are one stop
+ * The slim sidebar rail: a glass panel 8 px from the window edge. Its rows are one stop
  * of Tab together, with the headings that lead somewhere: up and down go from one to the next.
  */
 export function SidebarRail({

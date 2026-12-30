@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Settings → Capture (round 16, R16-1): the folders Squurl watches and saving from an iPhone, in
+// Settings → Capture: the folders Squurl watches and saving from an iPhone, in
 // the whole app on the mock core, with the recording host standing in for the folder panel and
 // Finder (the real ones are hand checks), in WebKit and Chromium.
 
@@ -156,7 +156,7 @@ test("Locate… points a moved folder at the place the panel chose", async ({ pa
   );
   await answerPanel(page, `${HOME}/Watch/03`);
   await settings(page).getByRole("button", { name: "Locate…" }).click();
-  // The mock keeps a fixture's state; the service reads the place again (WF2).
+  // The mock keeps a fixture's state; the service reads the place again.
   await expect(rows(page).first()).toContainText("~/Watch/03");
   expect(await sent(page, "inbox.updateFolder")).toBe(1);
 });

@@ -1,4 +1,4 @@
-// The focused view's stage (round 10, boards R10-1 and R10-4): zoom and moving around a picture,
+// The focused view's stage: zoom and moving around a picture,
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
 import type { Item, ItemID } from "@squurl/api/types";
@@ -191,7 +191,7 @@ export interface FocusStageProps {
   onDismiss?: (() => void) | undefined;
   /** The address of what plays, for a video or an animated picture. */
   plays: string | undefined;
-  /** The save's file is missing (lane MF1): one panel over the stage says so, and there is no
+  /** The save's file is missing: one panel over the stage says so, and there is no
    * zoom (no full size to zoom into): the zoom capsule is not drawn. */
   missing?: { title: string; onTrash(): void } | undefined;
   /** The host's verbs for the save's file. */
@@ -200,7 +200,7 @@ export interface FocusStageProps {
   pages?: PagesSource | undefined;
   /** The words a search found it by, asked as it opens: it opens on their page. */
   foundOn?: ((id: ItemID) => FoundWords | undefined) | undefined;
-  /** The save has no picture (lane KC2): a note's words, a link's address or a file's name stand
+  /** The save has no picture: a note's words, a link's address or a file's name stand
    * in its place, and there is no zoom, as for a missing file. */
   page?: StagePage | undefined;
   /** The picture is dragged into another app; absent, it cannot be. */
@@ -221,7 +221,7 @@ export interface StagePage {
   onOpenLink(url: string): void;
   /** Get Picture; absent where nothing visits a page. */
   picture?: PagePicture | undefined;
-  /** A note's words, edited on its page (lane IN1); absent, the page only shows them. */
+  /** A note's words, edited on its page; absent, the page only shows them. */
   note?: PageNote | undefined;
 }
 
@@ -1477,7 +1477,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           />
         ) : null}
         {props.missing ? (
-          // FV1's panel (R10-5 w2), centered in the stage on the plain card's grey fill (lane LF2).
+          // The panel for a video that cannot be played, centered in the stage on the plain card's grey fill.
           <div
             className="sq-focus-failed sq-focus-card"
             data-missing=""

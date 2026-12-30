@@ -1,6 +1,6 @@
-// The guides, /iphone, /work, /agents and /privacy, in the home's chapter language (round 19,
-// board 3, option A): a page head, then sections, each a heading and prose with an optional
-// fragment beside it. Every factual sentence was checked against the code (lane SW3).
+// The guides, /iphone, /work, /agents and /privacy, in the home's chapter language:
+// a page head, then sections, each a heading and prose with an optional
+// fragment beside it. Every factual sentence was checked against the code.
 import type { ReactElement, ReactNode } from "react";
 import type { Parts } from "../build/parts/parts.tsx";
 import { SHORTCUT_URL } from "../site.config.ts";
@@ -528,7 +528,7 @@ function CapturePhone(): ReactElement {
   );
 }
 
-/** About 150 px on whole pixels per module (round 19's drawing), on white. */
+/** About 150 px on whole pixels per module, on white. */
 function QRCode({ text }: { text: string }): ReactElement {
   const matrix = qrMatrix(text);
   const n = matrix.length;

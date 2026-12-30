@@ -74,7 +74,7 @@ export interface DialogContentProps {
 }
 
 /**
- * A modal dialog (recipes §14): the overlay recipe centred over the scrim, 420 px wide, with the
+ * A modal dialog: the overlay recipe centred over the scrim, 420 px wide, with the
  * palette's scale-and-fade.
  */
 export function DialogContent({

@@ -34,7 +34,7 @@ export interface SearchFieldProps {
 }
 
 /**
- * The search capsule (recipes §2). A real `<input type="search">`; the system clear button is
+ * The search capsule. A real `<input type="search">`; the system clear button is
  * hidden and a neutral one appears once there is text (or `onClear`). Escape clears the text.
  */
 export function SearchField({

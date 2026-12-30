@@ -1,7 +1,7 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Lane GS1: the grid keeps its place. A card size change leaves a grid at its top at its top, and
+// The grid keeps its place. A card size change leaves a grid at its top at its top, and
 // otherwise keeps the card first in view where it was; new saves show at the top of a grid at its
 // top and wait above a grid scrolled down. On the mock core; the pictures walk checks the same on
 // the real one (ShellPicturesPage: the seeding and the card size states).

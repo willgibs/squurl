@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// A save without a picture shows what it is (lane KC1). The stories' stand-in host
+// A save without a picture shows what it is. The stories' stand-in host
 // (src/shell/CardsWithoutPictures.stories.tsx) gives no address for a note or a link and one that
 // fails to load for the file and the video, as the real core does.
 

@@ -1,6 +1,6 @@
-// Saves that come in by hand, and arrivals (round 17, R17-2). Each story holds its moment: files
-// over the grid with the rail lit (a1), over a collection's row (a2) and over a collection's card
-// on the Collections screen (a3) with the words by the pointer; a pasted address with its card
+// Saves that come in by hand, and arrivals. Each story holds its moment: files
+// over the grid with the rail lit, over a collection's row and over a collection's card
+// on the Collections screen with the words by the pointer; a pasted address with its card
 // and toast (b); a run of arrivals from the iPhone (c, A) and what arrived while Squurl was closed
 // (d, A). The drags are the page's own drag events with a built DataTransfer, so everything on
 // screen is the real shell's; nothing reaches the system's drag or pasteboard.
@@ -144,7 +144,7 @@ export default {
 } satisfies Meta<typeof CaptureStory>;
 type Story = StoryObj<typeof CaptureStory>;
 
-/** a1: files over the grid: the scrim covers the grid only, the rail stays lit, the capsule. */
+/** Files over the grid: the scrim covers the grid only, the rail stays lit, the capsule. */
 export const OverGrid: Story = {
   args: {
     drive: async () => {
@@ -155,7 +155,7 @@ export const OverGrid: Story = {
   },
 };
 
-/** a2: three files over a collection's row: DR1's ink edge and its words by the pointer. */
+/** Three files over a collection's row: the ink edge and the words by the pointer. */
 export const OverRow: Story = {
   args: {
     drive: async () => {
@@ -179,7 +179,7 @@ export const OverEmptyCard: Story = {
   },
 };
 
-/** a3: three files over a collection's card on the Collections screen: it rises above the scrim. */
+/** Three files over a collection's card on the Collections screen: it rises above the scrim. */
 export const OverCard: Story = {
   args: {
     initial: { mode: "collections" },

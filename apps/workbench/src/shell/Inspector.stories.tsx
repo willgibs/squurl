@@ -125,11 +125,11 @@ interface Setup {
   show: Show;
   /** A host that can show the file in Finder (the Mac app), faked. */
   host?: boolean;
-  /** The picture's palette, largest share first, in place of the mock's own rule (board 3's). */
+  /** The picture's palette, largest share first, in place of the mock's own rule. */
   palette?: readonly number[];
   /** The picture stays unread (pending) until a test calls `library.finishAnalysis()`. */
   pending?: boolean;
-  /** The text read in the picture (round 12, board 2), in place of the mock's own reading. */
+  /** The text read in the picture, in place of the mock's own reading. */
   text?: { text: string; languages?: string[] };
   /** The line said once over the text was closed before (the stored preference). */
   seen?: boolean;
@@ -145,7 +145,7 @@ interface Setup {
   second?: boolean;
 }
 
-// Board 2's text (round 12) and its longer and shorter forms, all invented for Squurl.
+// The text and its longer and shorter forms, all invented for Squurl.
 const SEVEN = [
   "HARBOR FESTIVAL",
   "June 12–14",
@@ -187,7 +187,7 @@ const HOSTILE_TEXT = Array.from(
   .slice(0, 20_000)
   .join("");
 
-// Board 3's five colors, and a sixth from the same poster.
+// Five colors, and a sixth from the same poster.
 const BOARD = [0x2e3fa8, 0xf05a28, 0xede6d8, 0x1f2a44, 0xd9c7a3];
 const SIX = [...BOARD, 0x8fa39a];
 const SHARES = [300, 220, 170, 140, 100, 70];
@@ -336,7 +336,7 @@ async function drive({ show, text, pending }: Setup): Promise<void> {
     );
     swatch.focus();
   } else if (show === "swatchMenu") {
-    // A swatch's menu, as by a right-click: Copy and "Show Items of This Color" (round 14).
+    // A swatch's menu, as by a right-click: Copy and "Show Items of This Color".
     const swatch = await until(() =>
       panel.querySelector<HTMLElement>(".sq-inspector-strip button"),
     );
@@ -360,7 +360,7 @@ async function drive({ show, text, pending }: Setup): Promise<void> {
 }
 
 async function seed(client: CoreClient, kind: Kind, setup: Setup): Promise<ItemID> {
-  // Other saves give the tags their counts (round 10 draws postcard 3, post-war 7, positive space 2).
+  // Other saves give the tags their counts (postcard 3, post-war 7, positive space 2).
   const others = await client.call("items.add", {
     inputs: Array.from({ length: 7 }, (_, i) => ({ kind: "note", text: `Sample note ${i + 1}` })),
   });
@@ -399,7 +399,7 @@ async function seed(client: CoreClient, kind: Kind, setup: Setup): Promise<ItemI
         : ["poster", "type", "blue"]) {
     await client.call("tags.add", { name, itemIds: [id] });
   }
-  // The collections round 10 draws, with its colors (the sample library has none without items).
+  // The collections and their colors (the sample library has none without items).
   const made: Record<string, CollectionID> = {};
   for (const [name, color] of [
     ["Typography", "#2f6b3a"],
@@ -430,8 +430,8 @@ function InspectorStory(setup: Setup): ReactElement {
       // The story's agent writes only where it adds a tag or a description.
       agentAccess: setup.agentTag !== undefined || setup.described !== undefined,
     });
-    // The story's picture gets board 3's palette (or the one it asks for) once it has been read,
-    // and the text the story gives (round 12, board 2).
+    // The story's picture gets the palette above (or the one it asks for) once it has been read,
+    // and the text the story gives.
     const fields = library.analysis.fields.bind(library.analysis);
     library.analysis.fields = (row) => {
       const f = fields(row);
@@ -603,7 +603,7 @@ export const PaletteOne: Story = {
 };
 /** A picture not read yet: a blank strip holds its colors' place. */
 export const PalettePending: Story = { args: { item: "image", show: "inspector", pending: true } };
-/** A color's menu: Copy, then "Show Items of This Color" (round 14). */
+/** A color's menu: Copy, then "Show Items of This Color". */
 export const PaletteMenu: Story = {
   args: { item: "image", show: "swatchMenu", palette: BOARD },
 };
@@ -613,7 +613,7 @@ export const PaletteFocused: Story = {
 };
 /** A link with no picture: its address is on the stage, the page it was found on in the label. */
 export const Link: Story = { args: { item: "link", show: "inspector" } };
-/** In the Mac app: "Show in Finder" under the file name (round 10). */
+/** In the Mac app: "Show in Finder" under the file name. */
 export const ShowInFinder: Story = { args: { item: "image", show: "inspector", host: true } };
 /** A video: the facts give its length. */
 export const Video: Story = { args: { item: "video", show: "inspector" } };
@@ -637,7 +637,7 @@ export const Edit: Story = {
   args: { item: "image", show: "inspector", palette: BOARD },
   tags: ["no-snap"],
 };
-/** Text in Picture (round 12, board 2): three lines, shown whole. */
+/** Text in Picture: three lines, shown whole. */
 export const TextThreeLines: Story = {
   args: {
     item: "image",
@@ -667,7 +667,7 @@ export const TextTwelveLinesOpen: Story = {
     seen: true,
   },
 };
-/** Read in two languages: "Read as Japanese and English" (board 2, w5). */
+/** Read in two languages: "Read as Japanese and English". */
 export const TextTwoLanguages: Story = {
   args: {
     item: "image",
@@ -682,11 +682,11 @@ export const TextTwoLanguages: Story = {
 export const TextReading: Story = {
   args: { item: "image", show: "inspector", pending: true, text: { text: TEXT_THREE } },
 };
-/** The line said once over the first text shown, with its × (board 2, w8). */
+/** The line said once over the first text shown, with its ×. */
 export const TextOnce: Story = {
   args: { item: "image", show: "inspector", palette: BOARD, text: { text: TEXT_SEVEN } },
 };
-/** A tag an agent added carries the agents' icon, beside the person's own (board 2, w3). */
+/** A tag an agent added carries the agents' icon, beside the person's own. */
 export const AgentTag: Story = {
   args: { item: "image", show: "inspector", palette: BOARD, agentTag: "summer" },
 };

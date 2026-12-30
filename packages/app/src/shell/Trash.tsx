@@ -1,4 +1,4 @@
-// The Trash's two questions (board R11-1, A: w4 Delete Forever, w5 Empty Trash). Both end "This
+// The Trash's two questions (Delete Forever, Empty Trash). Both end "This
 // can't be undone.", hold focus on Cancel, and send their command once, however the action is
 // pressed: a double click or a held Return acts once.
 

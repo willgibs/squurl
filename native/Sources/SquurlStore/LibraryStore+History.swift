@@ -126,7 +126,7 @@ extension LibraryStore {
     }
 
     /// The undos that undid these activities, by id: who undid each and when is read from the
-    /// undo's own row, which is kept as long as what it undid (contract 0.16.0).
+    /// undo's own row, which is kept as long as what it undid.
     public func undoRecords(of activities: [ActivityRecord]) async throws -> [ActivityID:
         ActivityRecord]
     {
@@ -442,7 +442,7 @@ extension LibraryStore {
         try record(
             db, &tx, kind: "history.undo", context: context, undoes: target,
             cannotUndo: cannotUndo)
-        // What it reversed, copied now so it stays after that activity is removed (contract 0.16.0).
+        // What it reversed, copied now so it stays after that activity is removed.
         try db.execute(
             sql: "UPDATE activity SET undoes_command = ?, undoes_summary = ? WHERE id = ?",
             arguments: [

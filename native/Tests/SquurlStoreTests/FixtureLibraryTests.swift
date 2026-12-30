@@ -272,7 +272,7 @@ import Testing
         #expect(found.map(\.id.rawValue) == expected.search.finds)
 
         // A link keeps the 800 x 600 placeholder this build stored and is answered 0 x 0, in its
-        // record and in the layout, so it is a short plain card (lane LS1); so is a note, whatever it
+        // record and in the layout, so it is a short plain card; so is a note, whatever it
         // stored, and it says how much text it holds (`NoteShape`).
         let stored = try await store.pool.read { db in
             try Row.fetchAll(

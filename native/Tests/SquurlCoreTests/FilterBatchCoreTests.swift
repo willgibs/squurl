@@ -4,7 +4,7 @@ import SquurlModels
 import SquurlStore
 import Testing
 
-/// `batchId` in `ItemFilter` (contract 0.17.0): only the items a batch's changes added or
+/// `batchId` in `ItemFilter`: only the items a batch's changes added or
 /// changed, found from each activity's journal. The mock holds the same test names
 /// (packages/core-mock/src/filter-batch.test.ts).
 @Suite struct FilterBatchCoreTests {

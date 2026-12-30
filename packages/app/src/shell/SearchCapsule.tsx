@@ -1,4 +1,4 @@
-// Round 11, board 3 (A): a search is words plus conditions, each condition a chip inside the search
+// A search is words plus conditions, each condition a chip inside the search
 // capsule. The typed forms, the list under the capsule and the recent searches come from
 // `@squurl/data` (conditions.ts); this file shows them and takes the keys, and SearchList.tsx draws
 // the list.
@@ -69,26 +69,26 @@ export interface SearchConditions extends ChipContext {
   onChips(list: Condition[]): void;
   /** Where it looks: "the library", "the Inbox", or the collection by its name. */
   place: string;
-  /** The collection the search starts in, or null (w7). */
+  /** The collection the search starts in, or null. */
   scope: string | null;
   /** Removing the scope widens the same words and chips to the whole library. */
   onClearScope(): void;
   recent: readonly Search[];
   onRemember(search: Search): void;
-  /** Forgets one recent search, or all of them (round 13, w4): for this library only. */
+  /** Forgets one recent search, or all of them: for this library only. */
   onForget(search: Search): void;
   onForgetAll(): void;
   onRestore(search: Search): void;
-  /** The words Escape kept as plain words (w5): the core searches them whole. */
+  /** The words Escape kept as plain words: the core searches them whole. */
   dismissed: string | null;
   onDismissed(words: string | null): void;
   /** From the field to the first of what was found: ↓ with no list open, or Return. */
   onResults?: (() => void) | undefined;
   /** Words, chips and kinds: the capsule's clear button and the no-results button. */
   onClearAll(): void;
-  /** "Manage Tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
+  /** "Manage Tags…" at the foot of the list of tags: opens Settings at Tags. */
   onManageTags?: (() => void) | undefined;
-  /** The colors that became a Color chip lately, newest first (round 14). */
+  /** The colors that became a Color chip lately, newest first. */
   recentColors: readonly RGB24[];
   /** The library's colors for the color popover (`library.colors`). */
   loadColors?: (() => Promise<readonly RGB24[]>) | undefined;
@@ -117,11 +117,11 @@ export interface SearchCapsuleProps extends SearchConditions {
   onClearKinds(): void;
   tag: string | null;
   onClearTag(): void;
-  /** Round 15: the toolbar is too narrow for the field, so the search is a button. */
+  /** The toolbar is too narrow for the field, so the search is a button. */
   folded?: boolean;
 }
 
-/** The typed words keep at least this much of the capsule (decision 1, c). */
+/** The typed words keep at least this much of the capsule. */
 const WORDS_LEAST = 96;
 const PLUS_GUESS = 44;
 /**
@@ -152,14 +152,14 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     keep: "word" as "word" | "sign" | "none",
   });
   const list = usePickList();
-  // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
+  // The picker of chosen dates, open in place of the list; `words` are the words
   // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
   const [dates, setDates] = useState<{ span: DateSpan; words?: string } | null>(null);
   const DatePicker = usePart(smallPart, dates !== null)?.DatePicker;
-  // The color popover (round 14) in the same place; `words` as for the dates.
+  // The color popover in the same place; `words` as for the dates.
   const [colors, setColors] = useState<{ words?: string } | null>(null);
   const ColorPopover = usePart(smallPart, colors !== null)?.ColorPopover;
-  // Round 15: folded, the search is a button until it is opened across the toolbar.
+  // Folded, the search is a button until it is opened across the toolbar.
   const folded = p.folded === true;
   const [opened, setOpened] = useState(false);
   const shut = folded && !opened;
@@ -183,7 +183,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     } else p.onChips(addCondition(p.chips, c));
   };
 
-  // The list under the capsule: a typed form's values (w5, w6), or an empty search's (w4).
+  // The list under the capsule: a typed form's values, or an empty search's.
   const typed = focused ? typedForm(p.search) : null;
   const offered: Choice[] = typed && dismissed !== p.search ? choices(typed, p.catalog) : [];
   // A color said in plain words is offered under them. "Orange" is a fruit as well, so the search stays
@@ -217,7 +217,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       add(c.condition);
     },
   }));
-  // Round 16 (R16-2): "Manage Tags…" last in the list of tags, under a rule. It closes the list
+  // "Manage Tags…" last in the list of tags, under a rule. It closes the list
   // (the field gives up focus) and opens Settings at Tags.
   const onManageTags = p.onManageTags;
   const managing = typed?.form === "tag" && offered.length > 0 && !!onManageTags;
@@ -229,12 +229,12 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         onManageTags();
       },
     });
-  // Round 11 lists "Choose Dates…" last among the dates.
+  // "Choose Dates…" comes last among the dates.
   const choosing =
     typed?.form === "added" &&
     dismissed !== p.search &&
     CHOOSE.toLowerCase().includes(typed.value.trim().toLowerCase());
-  // A typed `color:` on its way to six digits offers "Choose a Color…", last (round 14).
+  // A typed `color:` on its way to six digits offers "Choose a Color…", last.
   const colorChoosing = !!typed && dismissed !== p.search && colorBegun(typed);
   if (colorChoosing && typed)
     rows.push({
@@ -299,7 +299,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const at = offering ? (taken ? 0 : -1) : Math.min(list.active, rows.length - 1);
   const recentAt = at - keptOnes.length;
   const onRecent = empty && recentAt >= 0 && recentAt < recent.length;
-  // After a remove the highlight goes to the next one, else the one before (round 13, w4).
+  // After a remove the highlight goes to the next one, else the one before.
   const forget = (j: number) => {
     const s = recent[j];
     if (!s) return;
@@ -451,7 +451,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       el.removeEventListener("blur", onBlur);
     };
   }, []);
-  // Round 15: any way into the field opens the folded search (⌘F, the palette, a chip's remove);
+  // Any way into the field opens the folded search (⌘F, the palette, a chip's remove);
   // widened past the fold point, it is the field again.
   const foldedNow = useRef(folded);
   foldedNow.current = folded;
@@ -528,7 +528,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new list starts at its first row.
   useEffect(() => list.setActive(0), [typed?.form, typed?.value, empty]);
 
-  // Decision 1 and 7: the capsule widens when its chips need it (or its list is open); chips that
+  // The capsule widens when its chips need it (or its list is open); chips that
   // do not fit collapse into "+N" from the last backwards, and the words keep 96 px.
   const [, setSize] = useState(0);
   useEffect(() => {
@@ -578,7 +578,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   });
 
   const hidden = ordered.slice(Math.min(fit.shown, ordered.length));
-  // The board's words for what waits behind "+N" (w3).
+  // The board's words for what waits behind "+N".
   const also = `Also: ${hidden.map((s) => chipText(s.condition, s.name)).join(" · ")}`;
   const chipFor = (s: ShownChip, i: number): ReactElement => {
     const collapsed = i >= fit.shown;
@@ -620,8 +620,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       />
     );
   };
-  // The scope chip shows once a search starts: focus, words or a chip of this lane (lane VB's
-  // kinds alone keep the capsule as it was built).
+  // The scope chip shows once a search starts: focus, words or a chip. Kinds
+  // alone, chosen in the View menu, leave the capsule as it is.
   const chipsShown =
     !shut && p.scope !== null && (focused || p.search !== "" || p.chips.length > 0);
   // Folded, the button counts what the search holds: each chip, and the words as one more.
@@ -665,7 +665,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         shortcut="⌘F"
         value={p.search}
         onValueChange={p.onSearch}
-        // With a chip the capsule's clear button shows and clears words and chips (decision 8).
+        // With a chip the capsule's clear button shows and clears words and chips.
         onClear={ordered.length > 0 || chipsShown ? p.onClearAll : undefined}
         inputRef={setInput}
         action={

@@ -1,7 +1,7 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory, remountStory } from "../helpers/story.ts";
 
-// The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
+// The library's views and order (as chosen): the View menu's order and kinds, the
 // kind chip, the empty result's two ways out, and the Inbox's line. Most viewed waits until views
 // are counted: a stored one reads as Newest first.
 
@@ -216,7 +216,7 @@ test("a kind acts once on a double click and on a held Return", async ({ page })
   await expect(chip(page)).toHaveText("Images, Videos");
 });
 
-// KNOWN in Chromium, outside this lane: a choice that closes its menu closes it on the first click
+// KNOWN in Chromium: a choice that closes its menu closes it on the first click
 // of a double click, so the second click lands on the card under the menu, selects it and opens it.
 // The built Card size menu did the same on main. WebKit, the app's engine, keeps the second click.
 test("a double click on Oldest first does not reach the card under the menu", async ({

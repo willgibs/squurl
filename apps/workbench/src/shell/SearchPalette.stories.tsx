@@ -1,6 +1,6 @@
-// A search's other two windows (round 11, board 3): a card found only by the text read in its
-// picture carries a caption quoting it (w8), and the command palette carries the search's words
-// and chips over (w9). The interaction tests drive them through `window.__searchPaletteMock`.
+// A search's other two windows: a card found only by the text read in its
+// picture carries a caption quoting it, and the command palette carries the search's words
+// and chips over. The interaction tests drive them through `window.__searchPaletteMock`.
 import type { BatchID, CollectionID, ItemID } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -198,7 +198,7 @@ export default {
 } satisfies Meta<typeof SearchPaletteStory>;
 type Story = StoryObj<typeof SearchPaletteStory>;
 
-/** w8: one card found by the text read in its picture, among cards found by their titles. */
+/** One card found by the text read in its picture, among cards found by their titles. */
 export const PictureText: Story = {
   args: {
     titles: ["Harbor at dusk", "Harbor lights, study"],
@@ -207,7 +207,7 @@ export const PictureText: Story = {
   },
 };
 
-/** w8: the snippet is text from outside, long and hostile; it stays one line, cut with "…". */
+/** The snippet is text from outside, long and hostile; it stays one line, cut with "…". */
 export const PictureTextHostile: Story = {
   args: {
     titles: ["Harbor at dusk"],
@@ -234,7 +234,7 @@ export const PictureTextCut: Story = {
 // The palette's stories hold chips without words: saves would show dates, which read
 // differently once the year turns, and a date chip would count differently as time passes.
 
-/** w9: Cmd+K carries the toolbar's chips over; the first row runs the search. */
+/** Cmd+K carries the toolbar's chips over; the first row runs the search. */
 export const Palette: Story = {
   args: {
     palette: true,
@@ -245,11 +245,11 @@ export const Palette: Story = {
   },
 };
 
-/** Round 15: with the search folded, the palette is centered on the window at the toolbar's top
+/** With the search folded, the palette is centered on the window at the toolbar's top
  * and ends at least 24 px above the window's foot, its list scrolling. */
 export const PaletteFolded: Story = { ...Palette, tags: ["snap-width-720", "snap-height-500"] };
 
-/** w9 inside a collection: the place is named in the first row. */
+/** Inside a collection: the place is named in the first row. */
 export const PaletteInCollection: Story = {
   args: {
     palette: true,
@@ -260,7 +260,7 @@ export const PaletteInCollection: Story = {
   },
 };
 
-/** FX3: a row that turns a kind on and off carries the menus' check at its end while it is on. */
+/** A row that turns a kind on and off carries the menus' check at its end while it is on. */
 export const PaletteKindOn: Story = {
   args: {
     palette: true,
@@ -269,13 +269,13 @@ export const PaletteKindOn: Story = {
   },
 };
 
-/** FX3 at the window's smallest, 720 by 500: the check sits in the row's end. */
+/** At the window's smallest, 720 by 500: the check sits in the row's end. */
 export const PaletteKindOnFolded: Story = {
   ...PaletteKindOn,
   tags: ["snap-width-720", "snap-height-500"],
 };
 
-/** FX3: under a Color chip the Order's rows hold Closest color, after Most alike's place. */
+/** Under a Color chip the Order's rows hold Closest color, after Most alike's place. */
 export const PaletteClosestColor: Story = {
   args: {
     palette: true,

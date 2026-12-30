@@ -1,4 +1,4 @@
-// FX3: the page's keys behind an open menu or popover, About with Settings open, Closest Color in
+// The page's keys behind an open menu or popover, About with Settings open, Closest Color in
 // the menu bar, the palette's checked kind rows and Add's one picker, on the mock core with the
 // stand-in for the Mac host's menu bar (RailHidden.stories.tsx). A page item the menu bar runs
 // only when the page did not take its key (MainMenu.swift), so a taken key is a key the menu bar

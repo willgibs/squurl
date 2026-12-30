@@ -6,7 +6,7 @@
 
 debug_checks() {
   # Absolute and physical, so every copy this run starts carries this checkout's own path in its
-  # command line and the leftover check below counts only those: another lane may be running the
+  # command line and the leftover check below counts only those: another session may be running the
   # Debug app from its own worktree at the same time, under the same relative path.
   local app release="$2" ok=0
   app="$(cd "$1" && pwd -P)"

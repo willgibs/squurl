@@ -118,7 +118,7 @@ function Title({ text, match }: { text: string; match: string | undefined }): Re
 const composing = (e: KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode === 229;
 
 /**
- * The command palette (recipes §7, board "Palette"): a combobox over a grouped listbox in the
+ * The command palette: a combobox over a grouped listbox in the
  * overlay glass, over the scrim. It stays mounted while closed (hidden and inert), so opening
  * costs one attribute and a focus. Focus moves to the field on open and back to where it was on
  * close. Keys pressed inside never reach the page behind it.

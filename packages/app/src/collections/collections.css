@@ -378,7 +378,7 @@
   letter-spacing: 0;
 }
 
-/* The color choice: the search-by-color popover's swatch row (recipes §8). */
+/* The color choice: the search-by-color popover's swatch row. */
 .sq-collections-colors {
   width: auto;
   align-items: flex-start;

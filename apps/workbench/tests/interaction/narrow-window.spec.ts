@@ -1,4 +1,4 @@
-// Round 15, option C: the window narrows to 720 by 500. Under the first fold point the search is a
+// The window narrows to 720 by 500. Under the first fold point the search is a
 // button, opened across the toolbar on demand; under the second Add is its icon. The palette and
 // the agents popover end at least 24 px above the window's foot.
 import { expect, type Page, test } from "@playwright/test";
@@ -48,7 +48,7 @@ for (const width of [720, 800]) {
     await expect(field(page)).toBeFocused();
     await expectAcross(page);
     await expect(field(page)).toHaveValue("grid");
-    // Its chips, shown or folded into "+N" at the width it has (SC2's rule).
+    // Its chips, shown or folded into "+N" at the width it has.
     await expect(page.locator(".sq-toolbar .sq-search")).toContainText(/poster|\+2/);
     // The places are covered, out of sight and out of the tab order.
     await expect(page.getByRole("link", { name: "Collections", exact: true })).toBeHidden();

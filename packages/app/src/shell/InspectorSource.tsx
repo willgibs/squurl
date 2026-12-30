@@ -1,4 +1,4 @@
-// Where the item came from, under its title. A link gives its own address (round 9), an arrow
+// Where the item came from, under its title. A link gives its own address, an arrow
 // after it, and the page it was found on when that differs; anything else gives its page.
 import type { Item } from "@squurl/api/types";
 import { Icon, Tooltip } from "@squurl/ui";
@@ -64,7 +64,7 @@ export function AddressLink(p: {
   tip: string;
   parts: string[];
   anchor?: ComponentProps<typeof Tooltip>["anchor"];
-  /** The whole address (320 px wide, as round 9 draws it), or a page's title or site. */
+  /** The whole address (320 px wide), or a page's title or site. */
   wide?: boolean;
   /** The tooltip opens above it, where what is under it must stay clear. */
   above?: boolean;
@@ -114,7 +114,7 @@ export function AddressLink(p: {
 }
 
 /**
- * Places a tooltip below the whole source, 14 px under it (round 9): the tooltip's own offset is
+ * Places a tooltip below the whole source, 14 px under it: the tooltip's own offset is
  * 8 px, so the anchor reaches 6 px past the last line.
  */
 function belowAll(lines: RefObject<HTMLElement | null>) {

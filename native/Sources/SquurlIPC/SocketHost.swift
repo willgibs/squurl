@@ -13,8 +13,8 @@ public protocol SocketSession: AnyObject, Sendable {
     func close()
 }
 
-/// Turns the credential in `hello` into a client identity or a refusal. Phase 2 implements it
-/// over the pairing registry; tests use a fake.
+/// Turns the credential in `hello` into a client identity or a refusal: in the app over the
+/// pairing registry, in tests a fake.
 ///
 /// `handshake` carries any exchange before `welcome`: the pairing flow sends `unpaired`, reads
 /// `pair` (`receive(within:)`), sends `pairing`, waits for the person, sends `paired` and then

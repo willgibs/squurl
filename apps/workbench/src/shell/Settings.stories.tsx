@@ -1,5 +1,5 @@
 // Settings on the mock core: Agents, one story per state the boards draw (R4-AgentSettings), plus
-// long and hostile names; General, Browser and About (R11-4). The page is rendered on its own (it fills the window), with the clock
+// long and hostile names; General, Browser and About. The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
 import type { AgentAppSetup, BackupFailure, BackupState, ClientID, Event } from "@squurl/api/types";
 import { type HostServices, PreferencesProvider, type UpdateState } from "@squurl/app";
@@ -43,7 +43,7 @@ interface App {
   /** Minutes before NOW it was last used. */
   usedAgo?: number;
   revoked?: boolean;
-  /** Paused on its own (R8-1). */
+  /** Paused on its own. */
   paused?: boolean;
   /** Made a collection of this name before the page reads its history (needs Organize). */
   made?: string;
@@ -55,7 +55,7 @@ interface Setup {
   apps?: App[];
   /** Names of apps asking to connect. */
   asking?: string[];
-  /** The Connect an app panel held open (R8-3 B): the app picked and a copy state. */
+  /** The Connect an app panel held open: the app picked and a copy state. */
   connect?: { app: ConnectApp; copy?: "copied" | "refused" };
   /** clients.setupText never answers (the text on its way) or fails. */
   setupText?: "hold" | "fail";
@@ -67,9 +67,9 @@ interface Setup {
   storage?: "long-path" | "not-measured";
   /** How the daily copies are doing (General's Backups row); absent, one was made this morning. */
   backup?: BackupState;
-  /** extension.browsers: one browser in each state (R11-4 w2), or none found. */
+  /** extension.browsers: one browser in each state, or none found. */
   browsers?: "each" | "none" | "long-name" | "unnamed";
-  /** The app runs from a temporary place: no browser can be turned on or off (w6). */
+  /** The app runs from a temporary place: no browser can be turned on or off. */
   blocked?: boolean;
   /** The host has icons (drawn ones), of all but Arc, which is not on this Mac. */
   icons?: boolean;
@@ -92,9 +92,9 @@ interface Setup {
   detailsCopied?: boolean;
   /** Copy details goes through the page's own clipboard (a test replaces it), not a stand-in. */
   realCopy?: boolean;
-  /** Capture (R16-1): the folders watched, the iPhone's state and iCloud Drive. */
+  /** Capture: the folders watched, the iPhone's state and iCloud Drive. */
   capture?: Capture;
-  /** Tags (R16-2): a library given whole whose saves carry tags; absent, no tags. */
+  /** Tags: a library given whole whose saves carry tags; absent, no tags. */
   tags?: TagsFixture;
   /** tags.delete is refused before the mock sees it (the page's notice, NOT DRAWN). */
   refuseDelete?: boolean;
@@ -308,7 +308,7 @@ function SettingsStory({
       const app = icons && name === "VS Code" ? { app: "vscode" as const } : {};
       lib.connect({ kind: "agent", name, state: "pending", ...app });
     }
-    // The board's numbers (R11-4, w1).
+    // The board's numbers.
     lib.service.storage = {
       displayPath: storage === "long-path" ? MOCK_LONG_LIBRARY_PATH : "~/Pictures/Squurl Library",
       ...(storage === "not-measured" ? {} : { bytes: 4_200_000_000 }),
@@ -578,7 +578,7 @@ export const HostileNames: Story = {
         usedAgo: 2 * 24 * 60,
       },
       { name: "\u200B\u200B\u200B", label: "blank" },
-      // Round 8: a long name paused on its own (Resume names it) and a revoked one (Remove names it).
+      // A long name paused on its own (Resume names it) and a revoked one (Remove names it).
       { name: `Paused ${"Very Long Name ".repeat(6)}`.trim(), label: "paused-long", paused: true },
       { name: `${"R".repeat(100)}\u202Egnp.exe`, label: "revoked-long", revoked: true },
     ],
@@ -630,16 +630,16 @@ export const ActivityNarrow: Story = {
   tags: ["snap-width-720"],
 };
 
-/** R8-3 B: "Connect an App" beside Paired apps, with one app paired as the board draws. */
+/** "Connect an App" beside Paired apps, with one app paired as the board draws. */
 const one = { apps: [{ ...claude, working: false }] };
-/** R8-3 B: the panel, Claude Desktop picked. */
+/** The panel, Claude Desktop picked. */
 export const ConnectClaudeDesktop: Story = {
   args: { ...one, connect: { app: "claude_desktop" } },
 };
 export const ConnectClaudeCode: Story = { args: { ...one, connect: { app: "claude_code" } } };
 export const ConnectCursor: Story = { args: { ...one, connect: { app: "cursor" } } };
 export const ConnectVSCode: Story = { args: { ...one, connect: { app: "vscode" } } };
-/** R8-3 B after copying: Copy reads Copied (2 s in the app; held here) and says what is next. */
+/** After copying: Copy reads Copied (2 s in the app; held here) and says what is next. */
 export const ConnectCopied: Story = {
   args: { ...one, connect: { app: "claude_code", copy: "copied" } },
 };
@@ -681,7 +681,7 @@ export const ConnectHostileText: Story = {
   tags: ["no-snap"],
 };
 
-/** R16-3: General, with the board's library; Appearance as the Mac is set (SHOW WILL). */
+/** General, with the board's library; Appearance as the Mac is set (SHOW WILL). */
 export const General: Story = { args: { page: "general" } };
 /** Light chosen. */
 export const GeneralLight: Story = { args: { page: "general", press: ["Light"] } };
@@ -720,16 +720,16 @@ export const GeneralBackupNoAccess: Story = {
 export const GeneralBackupFailed: Story = {
   args: { page: "general", backup: failing("failed") },
 };
-/** R11-4 w3: About, as far as it is built, with What's new (R13-3 A). */
+/** About, as far as it is built, with What's new. */
 export const About: Story = { args: { page: "about" } };
-/** R13-3 A w2: About's list of what changed, in place (release/changes.json as shipped). */
+/** About's list of what changed, in place (release/changes.json as shipped). */
 /** The Details box and its button are not on the board: as built. */
 export const AboutNarrow: Story = { args: { page: "about" }, tags: ["snap-width-640"] };
 /** "Copied" after a press of Copy details (not on the board). */
 export const AboutCopied: Story = { args: { page: "about", detailsCopied: true } };
 /** A browser: the host has no licenses, so About has no such row. */
 export const AboutNoLicenses: Story = { args: { page: "about", licenses: "none" } };
-/** R13-3 A w3: the libraries, in place. */
+/** The libraries, in place. */
 export const Licenses: Story = { args: { page: "about", licensesOpen: true } };
 /** One license unfolded, as the board draws its first row. */
 export const LicensesUnfolded: Story = {
@@ -779,23 +779,23 @@ export const LicensesLong: Story = {
 export const AboutRealCopy: Story = { args: { page: "about", realCopy: true }, tags: ["no-snap"] };
 export const AboutWhatsNew: Story = { args: { page: "about", whatsNew: true } };
 
-/** Round 16 A: up to date, last checked this morning. */
+/** Up to date, last checked this morning. */
 export const UpdatesUpToDate: Story = { args: { page: "general", update: {} } };
-/** Round 16 A: a check under way; a small spinner in place of Check now. */
+/** A check under way; a small spinner in place of Check now. */
 export const UpdatesChecking: Story = { args: { page: "general", update: { phase: "checking" } } };
-/** Round 16 A, with round 18's order: the ready row first. */
+/** An update is ready: its row comes first. */
 export const UpdatesReady: Story = {
   args: { page: "general", update: { phase: "ready", available: "1.1" } },
 };
-/** Round 16 A: automatic checks off. */
+/** Automatic checks off. */
 export const UpdatesAutomaticOff: Story = {
   args: { page: "general", update: { automatic: false, lastChecked: "2026-10-30T09:12:00.000Z" } },
 };
-/** Round 16 A: the check failed (squurl.com could not be reached). */
+/** The check failed (squurl.com could not be reached). */
 export const UpdatesCheckFailed: Story = {
   args: { page: "general", update: { phase: "failed", error: "offline" } },
 };
-/** Round 18's note words in the row: the update could not be installed. */
+/** The note's words in the row: the update could not be installed. */
 export const UpdatesNotInstalled: Story = {
   args: { page: "general", update: { phase: "failed", available: "1.1", error: "other" } },
 };
@@ -814,7 +814,7 @@ export const UpdatesNotSetUp: Story = {
 export const UpdatesHostileVersion: Story = {
   args: { page: "general", update: { phase: "ready", available: HOSTILE_VERSION } },
 };
-/** R11-4 w2: Browser, one browser in each state the page draws (the board's last save at 14:02). */
+/** Browser, one browser in each state the page draws (the board's last save at 14:02). */
 export const Browser: Story = { args: { page: "browser", browsers: "each" } };
 /** A browser with a 64-character name holding a bell: cleaned, and cut with an ellipsis (narrowest). */
 /** Each with its icon, drawn here; the last has none, as one that has left this Mac. */
@@ -833,21 +833,21 @@ export const BrowserTurning: Story = {
 export const BrowserRefused: Story = {
   args: { page: "browser", browsers: "each", setBrowser: "fail", turn: "Brave" },
 };
-/** R11-4 w6: the app runs from a temporary place; every switch is still. */
+/** The app runs from a temporary place; every switch is still. */
 export const BrowserBlocked: Story = { args: { page: "browser", browsers: "each", blocked: true } };
 /** No browser found on this Mac (not drawn): the list is absent and the lede stays. */
 export const BrowserNone: Story = { args: { page: "browser", browsers: "none" } };
-/** R13-3 A: no browser, in a narrow window (the panel's text wraps, the button stays whole). */
+/** No browser, in a narrow window (the panel's text wraps, the button stays whole). */
 export const BrowserNoneNarrow: Story = {
   args: { page: "browser", browsers: "none" },
   tags: ["snap-width-640"],
 };
-/** R13-3 A: no browser while the app runs from a temporary place (the note stays above the panel). */
+/** No browser while the app runs from a temporary place (the note stays above the panel). */
 export const BrowserNoneBlocked: Story = {
   args: { page: "browser", browsers: "none", blocked: true },
 };
 
-/** R16-1: Capture with nothing watched and the iPhone never set up. */
+/** Capture with nothing watched and the iPhone never set up. */
 export const CaptureEmpty: Story = { args: { page: "capture", capture: {}, clock: CAPTURE_NOW } };
 
 /** A folder whose name is empty after cleaning: "Unnamed folder". */
@@ -956,7 +956,7 @@ export const CaptureNarrow: Story = {
   tags: ["snap-width-720"],
 };
 
-// Tags (round 16, R16-2 A): the list, renaming, the refusals, delete with Undo, finding.
+// Tags: the list, renaming, the refusals, delete with Undo, finding.
 const TAGS_SETTLED = ".sq-tags-list, .sq-tags-none, .sq-capture-empty";
 
 export const Tags: Story = { args: { page: "tags", tags: "many", until: TAGS_SETTLED } };

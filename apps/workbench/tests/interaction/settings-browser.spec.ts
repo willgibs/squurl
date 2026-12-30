@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Settings → Browser (board R11-4, w2 and w6): the extension's switch for each browser, in the
+// Settings → Browser: the extension's switch for each browser, in the
 // whole app on the mock core, in WebKit and Chromium.
 
 const settings = (page: Page) => page.getByRole("dialog", { name: "Settings" });

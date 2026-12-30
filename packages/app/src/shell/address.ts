@@ -1,4 +1,4 @@
-// A link's address, for display only (round 9, option A). Addresses are untrusted text: a page,
+// A link's address, for display only. Addresses are untrusted text: a page,
 // an agent or an import chose them. What is opened or copied is always the address exactly as
 // stored, never what is shown here.
 import type { Item } from "@squurl/api/types";

@@ -21,7 +21,7 @@ export interface SegmentedControlProps {
 }
 
 /**
- * A graded choice (recipes §10): exactly one segment is pressed. Arrow keys move between
+ * A graded choice: exactly one segment is pressed. Arrow keys move between
  * segments, Space or Enter presses one. Built on Base UI's ToggleGroup, so it stays a group of
  * real buttons with `aria-pressed`.
  */

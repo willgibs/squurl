@@ -1,4 +1,4 @@
-// What travels with the pointer while saves are dragged (board R11-5, A): one card's own picture,
+// What travels with the pointer while saves are dragged: one card's own picture,
 // or a fanned stack of up to three with an ink badge that counts them, and the words that say
 // what the drop will do. It follows the pointer by writing its own transform; its owner tells it
 // where the pointer is, what the words are, and whether it is over the rail (drawn small there).
@@ -32,17 +32,17 @@ export interface DragStackHandle {
   end(): void;
 }
 
-/** Board R11-5 w1, w2: the picture is 150 px wide; w4: 80 px over the rail. */
+/** The picture is 150 px wide, and 80 px over the rail. */
 const WIDE = 150;
 const SMALL = 80;
-/** Board R11-5 w2: each picture under the top one sits 2 px up and left, turned 4 then -6 degrees. */
+/** Each picture under the top one sits 2 px up and left, turned 4 then -6 degrees. */
 const TURN = [0, 4, -6];
 /** DERIVED: room between the stack (and its badge) and the words. */
 const GAP = 12;
 /**
- * Board R11-5 w4, w8: over the rail the stack keeps clear of the row under the pointer, so its
- * name shows: its near edge 26 px below the pointer (27 in w4), or as far above it where there is
- * no room below (24 in w8). The words sit level with that near edge.
+ * Over the rail the stack keeps clear of the row under the pointer, so its
+ * name shows: its near edge 26 px below the pointer, or as far above it where there is
+ * no room below. The words sit level with that near edge.
  */
 const CLEAR = 26;
 
@@ -137,7 +137,7 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
         );
       })}
       {badge ? (
-        // Board R11-5 w2: the badge's left edge sits 18 px in from the top picture's right edge
+        // The badge's left edge sits 18 px in from the top picture's right edge
         // (16 for two), its middle on that picture's top edge.
         <span
           className="sq-drag-count"

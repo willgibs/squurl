@@ -1,4 +1,4 @@
-// Round 11, board 3, w8 and w9: the picture-text caption on a card, and the search's words and
+// The picture-text caption on a card, and the search's words and
 // chips in the command palette.
 import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";

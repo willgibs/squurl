@@ -1,4 +1,4 @@
-// Round 18's three first-open steps (R18-2), drawn in the page's own markup: schematic windows of
+// The three first-open steps, drawn in the page's own markup: schematic windows of
 // grey bars and empty placeholders, each labeled as the system's, with only "Open Anyway" written.
 // Never an imitation of macOS's windows. Positions are SVG attributes (the CSP forbids style
 // attributes); colors are classes in site.css.

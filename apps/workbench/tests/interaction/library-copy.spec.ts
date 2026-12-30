@@ -1,7 +1,7 @@
 import { expect as baseExpect, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The failure screen of a damaged library (lane SN1): the newest good copy is offered, and its
+// The failure screen of a damaged library: the newest good copy is offered, and its
 // question changes nothing until it is answered, then asks the host once.
 
 test.describe.configure({ timeout: 180_000 });

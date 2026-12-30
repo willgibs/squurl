@@ -1,4 +1,4 @@
-// Round 15, R15-1: the rail hidden by hand. Shown, its toggle sits at the right of the rail's
+// The rail hidden by hand. Shown, its toggle sits at the right of the rail's
 // top row; hidden, a 40 px glass toggle sits after the window buttons' place (empty here: a
 // browser has no window buttons), the grid starts at 16 and the toolbar at 136. A stand-in for
 // the Mac host's menu bar records what the page tells it and can choose an item.
@@ -35,7 +35,7 @@ interface Setup {
   /** The stored `rail.hidden`, as JSON text; none: nothing stored. */
   stored?: string;
   items?: number;
-  /** Where the app runs from: a temporary place shows the rail at the start (decision 7a). */
+  /** Where the app runs from: a temporary place shows the rail at the start. */
   place?: TransientPlace | null;
   /** "loading" never answers queries. */
   core?: "ok" | "loading";
@@ -150,7 +150,7 @@ type Story = StoryObj<typeof RailHiddenStory>;
 /** Hidden at 1280: the search unfolded, the toggle after the window buttons' place. */
 export const Hidden: Story = { args: {} };
 
-/** Shown at 720 with the Mac's open panel as the intake (FX3: Add opens one picker). */
+/** Shown at 720 with the Mac's open panel as the intake: Add opens one picker. */
 export const ShownPicker: Story = { args: { stored: "", picker: true }, tags: ["no-snap"] };
 
 /** Hidden at 720 by 500, the window at its smallest: three columns, the search folded. */
@@ -165,7 +165,7 @@ export const HiddenEmpty: Story = { args: { items: 0 } };
 /** The library loading with the rail hidden (the toggle works meanwhile). */
 export const HiddenLoading: Story = { args: { core: "loading" }, tags: ["no-snap"] };
 
-/** Running from a temporary place with `rail.hidden` stored: the rail shows (decision 7a). */
+/** Running from a temporary place with `rail.hidden` stored: the rail shows. */
 export const HiddenStoredTemporaryPlace: Story = {
   args: { place: "translocated" },
   tags: ["no-snap"],

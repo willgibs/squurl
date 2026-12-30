@@ -24,7 +24,7 @@ export type ButtonProps = ButtonOwnProps &
 export type LinkButtonProps = ButtonOwnProps &
   AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; ref?: Ref<HTMLAnchorElement> };
 
-/** A real `<button>`, or a real `<a>` when given `href` (recipes §10). */
+/** A real `<button>`, or a real `<a>` when given `href`. */
 export function Button(props: ButtonProps | LinkButtonProps): ReactElement {
   const { variant = "neutral", size = "md", icon, children, className, ...rest } = props;
   const shared = {

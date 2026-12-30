@@ -1,4 +1,4 @@
-// The Inspector's "Text in Picture" (round 12, board 2): the text Squurl read in a picture, as
+// The Inspector's "Text in Picture": the text Squurl read in a picture, as
 // recognized, line breaks kept, fading out after five lines, with "Show All · n words". Copy puts all
 // of it on the clipboard. The section appears only once some text has been found (looks pass 2,
 // fault 7): while a picture is being read, with no text, or when reading failed, there is no

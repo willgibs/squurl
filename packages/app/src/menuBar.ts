@@ -1,8 +1,8 @@
 // The menu bar's page items: for each palette registry command a menu bar item runs, the title
 // it shows (or its two titles, as the state turns). The host is told them with
 // `HostServices.setMenuItems`, each enabled exactly when its command can run; a chosen item comes
-// back as `onMenuCommand` and runs the registry's command. A later lane adds its items here (and
-// the shell's menu, MainMenu.swift, its row).
+// back as `onMenuCommand` and runs the registry's command. A new item is added here, and
+// its row in the shell's menu, MainMenu.swift.
 import { modalOpen } from "@squurl/ui";
 import { useEffect, useRef } from "react";
 import type { HostServices, MenuItemState, OpensIn } from "./host.ts";

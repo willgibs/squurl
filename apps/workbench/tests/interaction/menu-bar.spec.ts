@@ -1,4 +1,4 @@
-// The menu bar (lane MB1): the page describes every page item to a stand-in for the Mac host
+// The menu bar: the page describes every page item to a stand-in for the Mac host
 // (`window.__menuMock`, which records what the page tells the menu bar), each enabled exactly when
 // its command can run, and runs a chosen item's command as the built control does. Items are
 // chosen through the host's event, never by a key or a pointer posted to the Mac.
@@ -104,7 +104,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     // Only on an open board with something on it.
     "board.present": "Present:false",
     "palette.open": "Command Palette…:true",
-    // Go checks where the window is and dims nothing for being current (FX3 decision 8).
+    // Go checks where the window is and dims nothing for being current.
     "mode.library": "Library:true:checked",
     "mode.collections": "Collections:true",
     "mode.boards": "Boards:true",
@@ -114,7 +114,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "view.hidden": "Hidden:true",
     "view.trash": "Trash:true",
     "inbox.sort": "Sort Into Collections:true",
-    // Help › Sample Library (FL1 decision 9): this story's host offers no samples (decision 2).
+    // Help › Sample Library: this story's host offers no samples.
     "library.sample": "Sample Library:false",
   });
   expect(await editing(page)).toBe(false);

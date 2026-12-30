@@ -1,4 +1,4 @@
-// The Trash (board R11-1, A, as chosen): its line with Empty Trash…, a card's days left on hover,
+// The Trash (as chosen): its line with Empty Trash…, a card's days left on hover,
 // the selection bar, both questions, the card menu, the toast and the empty Trash. Thirteen items
 // wait in the Trash; those the story moved there have 12 days left (the page reads the real clock,
 // so the mock's clock is set to match it).
@@ -48,7 +48,7 @@ interface Setup {
   initial?: InitialState;
   /** How many items the Trash holds, when not `IN_TRASH`. */
   inTrash?: number;
-  /** An agent of this name moves the story's items to the Trash (board R13-2 w1), not the person. */
+  /** An agent of this name moves the story's items to the Trash, not the person. */
   agent?: string;
   /** Steps on the core before the app mounts, after the Trash is filled. */
   prepare?: (client: CoreClient) => Promise<void>;
@@ -215,15 +215,15 @@ export default {
 } satisfies Meta<typeof TrashStory>;
 type Story = StoryObj<typeof TrashStory>;
 
-/** w1: the line under the toolbar with Empty Trash…, and nothing on the cards at rest. */
+/** The line under the toolbar with Empty Trash…, and nothing on the cards at rest. */
 export const Open: Story = { args: {} };
 
-/** w1: a card shows its days left on hover. */
+/** A card shows its days left on hover. */
 export const DaysLeft: Story = {
   args: { drive: async () => hover(await until(() => movedCard())) },
 };
 
-/** Board R13-2 w1: an agent moved the card there; its caption names the app over the days left. */
+/** An agent moved the card there; its caption names the app over the days left. */
 export const MovedByAnApp: Story = {
   args: { agent: "Claude Desktop", drive: async () => hover(await until(() => movedCard())) },
 };
@@ -242,7 +242,7 @@ export const MovedByAnAppLongName: Story = {
   },
 };
 
-/** w3: three selected; the bar offers Restore and Delete Forever…. */
+/** Three selected; the bar offers Restore and Delete Forever…. */
 export const Selection: Story = {
   args: {
     initial: { select: 3 },
@@ -259,7 +259,7 @@ const pressInBar = async (name: string) => {
   await until(() => document.querySelector("[role='dialog'] .sq-shell-confirm-note"));
 };
 
-/** w4: the question for a selection of three. */
+/** The question for a selection of three. */
 export const DeleteQuestion: Story = {
   args: { initial: { select: 3 }, drive: () => pressInBar("Delete Forever…") },
 };
@@ -274,10 +274,10 @@ const emptyTrash = async () => {
   await until(() => document.querySelector("[role='dialog'] .sq-shell-confirm-note"));
 };
 
-/** w5: the question for Empty Trash…. */
+/** The question for Empty Trash…. */
 export const EmptyQuestion: Story = { args: { drive: emptyTrash } };
 
-/** w6: a card's menu in the Trash, on an item with a link. */
+/** A card's menu in the Trash, on an item with a link. */
 export const CardMenu: Story = {
   args: {
     drive: async () => {
@@ -296,7 +296,7 @@ export const CardMenu: Story = {
   },
 };
 
-/** w7: the empty Trash. */
+/** The empty Trash. */
 export const Empty: Story = {
   args: {
     prepare: async (client) => {
@@ -334,7 +334,7 @@ export const Emptying: Story = {
   },
 };
 
-/** w9: after Empty Trash, the toast with the count and no Undo, and the empty Trash. */
+/** After Empty Trash, the toast with the count and no Undo, and the empty Trash. */
 export const AfterEmptying: Story = {
   args: {
     drive: async () => {

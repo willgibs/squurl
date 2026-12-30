@@ -275,7 +275,7 @@ export function Palette({
             .join(", ");
           return {
             id,
-            // The name its card and the Inspector give it (lane IN1).
+            // The name its card and the Inspector give it.
             title: clean(itemName(item)) || KIND[item.kind],
             subtitle: [where, KIND[item.kind], dateOf(item.addedAt)].filter(Boolean).join(" · "),
             leading: (
@@ -446,7 +446,7 @@ export function Palette({
       onClose={onClose}
       {...(onFocusLost ? { onFocusLost } : {})}
       // UNDRAWN: the field's placeholder and the no-results line.
-      // With chips in the field there is no room for it (NOT DRAWN: w9 always has words).
+      // With chips in the field there is no room for it.
       placeholder={cond.hasChips ? "" : "Search items, collections, tags and commands"}
       emptyText={
         text && saves.items

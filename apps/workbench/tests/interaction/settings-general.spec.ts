@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// Settings → General and About, and the card for an app in a temporary place (board R11-4), in
+// Settings → General and About, and the card for an app in a temporary place, in
 // the whole app on the mock core, in WebKit and Chromium.
 
 const settings = (page: Page) => page.getByRole("dialog", { name: "Settings" });
@@ -86,7 +86,7 @@ test("Show in Finder shows the library once, and is absent without the host's co
   await expect.poll(() => hostCalls(page, "revealLibrary")).toHaveLength(1);
 });
 
-// Round 21 (SG1): the row says "Measuring…" until the size comes, and it comes at once; it
+// The row says "Measuring…" until the size comes, and it comes at once; it
 // had shown nothing for the first 10 s, which the first picture of General caught in the real app.
 test("the size row says Measuring… until the library has been measured, then the size", async ({
   page,

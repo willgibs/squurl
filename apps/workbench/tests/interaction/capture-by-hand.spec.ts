@@ -1,4 +1,4 @@
-// Saves by hand and arrivals (round 17, R17-2), against the mock core: a pasted address, a
+// Saves by hand and arrivals, against the mock core: a pasted address, a
 // dropped link, files dropped on a collection's row, its card and its open grid (filed, one Undo
 // takes all back), the rows that never light, and a run of arrivals said by one toast. Drags and
 // pastes are the page's own events with built DataTransfer objects: nothing reaches the system.

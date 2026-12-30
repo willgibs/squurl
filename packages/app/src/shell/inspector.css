@@ -238,7 +238,7 @@
   border-radius: 4px;
   box-shadow: var(--sq-focus-ring);
 }
-/* A whole address in a tooltip: 320 px wide, as round 9 draws it; a found-on page's tooltip is
+/* A whole address in a tooltip: 320 px wide; a found-on page's tooltip is
    as wide as its text, up to the same. Both open below the whole source. */
 .sq-tooltip:has(> .sq-shell-address-tip) {
   box-sizing: border-box;
@@ -316,7 +316,7 @@
   -webkit-mask-image: linear-gradient(to left, transparent 12px, #000 26px);
   mask-image: linear-gradient(to left, transparent 12px, #000 26px);
 }
-/* A tag an agent added (round 12, board 2): the agents' icon before its name. */
+/* A tag an agent added: the agents' icon before its name. */
 .sq-shell-chip .sq-agent-mark {
   flex: none;
   margin-left: -3px;

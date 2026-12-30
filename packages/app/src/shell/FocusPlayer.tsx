@@ -1,4 +1,4 @@
-// A video or an animated picture in the focused view (round 10, board R10-2, option A). The
+// A video or an animated picture in the focused view. The
 // media is drawn over the morph's poster, where the stage puts the picture; its controls are
 // portalled into the stage's receding controls, so they come and go with the others.
 //

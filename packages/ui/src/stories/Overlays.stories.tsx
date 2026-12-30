@@ -72,7 +72,7 @@ function ColorPopover({ tone, open, fields }: { tone: Tone; open?: boolean; fiel
   );
 }
 
-/** Search by colour (§8): the 97% overlay holding text, over pale artwork. */
+/** Search by colour: the 97% overlay holding text, over pale artwork. */
 export const PopoverOverPale: Story = { render: () => <ColorPopover tone="pale" open /> };
 export const PopoverOverDark: Story = { render: () => <ColorPopover tone="dark" open /> };
 /** Closed, for the keyboard tests. */
@@ -226,7 +226,7 @@ function TrashDialog({ tone, open, fields }: { tone: Tone; open?: boolean; field
   );
 }
 
-/** The overlay recipe over the scrim (recipes §14). */
+/** The overlay recipe over the scrim. */
 export const DialogOverPale: Story = { render: () => <TrashDialog tone="pale" open /> };
 export const DialogOverDark: Story = { render: () => <TrashDialog tone="dark" open /> };
 /** Over saturated red, blue and yellow: the surface reads as solid, each a faint tint at most. */
@@ -298,7 +298,7 @@ function Toasts({
   );
 }
 
-/** A glass capsule that rises like the selection bar (recipes §14). */
+/** A glass capsule that rises like the selection bar. */
 export const ToastOverPale: Story = { render: () => <Toasts tone="pale" auto /> };
 export const ToastOverDark: Story = { render: () => <Toasts tone="dark" auto /> };
 export const ToastIdle: Story = { render: () => <Toasts tone="pale" auto={false} /> };
