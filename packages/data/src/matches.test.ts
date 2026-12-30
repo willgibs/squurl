@@ -2,7 +2,8 @@ import type { ChangeEntity, DetailID, ItemID, ItemMatch } from "@squurl/api/type
 import type { CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
 import { CALM_MS } from "./calm.ts";
-import { foundWords, MATCHES_MAX_IDS, PictureTextMatches, pictureTextOnly } from "./matches.ts";
+import { LIMITS } from "./limits.ts";
+import { foundWords, PictureTextMatches, pictureTextOnly } from "./matches.ts";
 import { REFRESH_RETRY_MS } from "./query.ts";
 import type { Clock } from "./reading.ts";
 
@@ -95,7 +96,7 @@ describe("PictureTextMatches", () => {
     s.setText("harbor");
     s.want(ids(250));
     s.want(ids(250));
-    expect(calls.map((c) => c.ids.length)).toEqual([MATCHES_MAX_IDS, 50]);
+    expect(calls.map((c) => c.ids.length)).toEqual([LIMITS.matchIds, 50]);
     s.setText("ferry");
     s.want(ids(1));
     expect(calls[2]?.text).toBe("ferry");

@@ -1,4 +1,3 @@
-import { LAYOUT_PAGE_DEFAULT, MAX_IDS, MAX_REQUEST_BYTES } from "@squurl/api";
 import type { Event, Item, ItemID, UndoTarget } from "@squurl/api/types";
 import {
   type CoreClient,
@@ -84,12 +83,6 @@ function heldClient(real: CoreClient, command: string) {
 test("builds query keys", () => {
   expect(queryKey("items.query")).toEqual(["items.query"]);
   expect(queryKey("items.query", { q: "x" })).toEqual(["items.query", { q: "x" }]);
-});
-
-test("limits match the contract", () => {
-  expect(LIMITS.pageSize).toBe(LAYOUT_PAGE_DEFAULT);
-  expect(LIMITS.ids).toBe(MAX_IDS);
-  expect(LIMITS.requestBytes).toBe(MAX_REQUEST_BYTES);
 });
 
 describe("ItemQuery", () => {

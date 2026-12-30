@@ -3,7 +3,7 @@
 // any client has, and only from the library: hidden items and the Trash never come up here.
 import type { Item, ItemFilter, ItemID, ItemSort } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type Catalog, type Choice, conditionsFilter } from "@squurl/data";
+import { type Catalog, type Choice, conditionsFilter, LIMITS } from "@squurl/data";
 import { readWords } from "./read.ts";
 
 /** Items shown at most for a text: past these, another word finds sooner than the eye. */
@@ -11,7 +11,6 @@ export const SHOWN_MOST = 120;
 /** Of what was saved last, and of what was opened last: more than one row of the panel holds. */
 export const RECENT_MOST = 12;
 const DEBOUNCE_MS = 60;
-const TEXT_MAX = 500;
 
 export interface Shown {
   /** The text these are for, trimmed; "" before anything is typed. */
@@ -65,7 +64,7 @@ export class PanelSearch {
 
   /** The text in the field: asked for once typing pauses; none answers at once. */
   setText(raw: string): void {
-    const text = Array.from(raw.trim()).slice(0, TEXT_MAX).join("");
+    const text = Array.from(raw.trim()).slice(0, LIMITS.searchText).join("");
     if (text === this.wanted) return;
     this.wanted = text;
     clearTimeout(this.due);
