@@ -147,6 +147,8 @@ export function StageLayer(p: StageLayerProps): ReactElement {
       });
     };
     img?.addEventListener("error", failed);
+    // It was asked for before this was listening, and a core that has none says so at once.
+    if (img?.complete && img.naturalWidth === 0) failed();
     return () => img?.removeEventListener("error", failed);
   }, [id, morph, shown, refused, setPictureFailed]);
 
