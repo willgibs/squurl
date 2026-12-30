@@ -5,6 +5,7 @@ import GRDB
 import ImageIO
 import PDFKit
 import SquurlModels
+import SquurlTestKit
 import Synchronization
 import Testing
 

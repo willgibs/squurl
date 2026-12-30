@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import SQLite3
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore

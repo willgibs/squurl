@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlIngest

@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Synchronization
 import Testing
 
@@ -58,7 +59,7 @@ import Testing
         let dir = try TempDir()
         let store = try makeStore(dir)
         let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
-        try await store.updateItem(item, ItemPatch(title: .set("X")))
+        try await store.updateItem(item, ItemDetailsPatch(title: .set("X")))
         let edit = try #require(try await store.activity().first).id
         func state(_ id: ActivityID) async throws -> ActivityID? {
             try await store.activity(limit: 1000).first { $0.id == id }?.undoneBy

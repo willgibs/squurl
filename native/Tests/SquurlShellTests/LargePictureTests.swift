@@ -4,6 +4,7 @@ import ImageIO
 import SquurlCore
 import SquurlIngest
 import SquurlModels
+import SquurlTestKit
 import Testing
 import UniformTypeIdentifiers
 

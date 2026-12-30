@@ -18,7 +18,7 @@ import Testing
         let folder = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../../apps/workbench/src/shell/media/clear").standardizedFileURL
         for name in Self.names {
-            let id = try await h.core.ingest.add(file: folder.appending(path: "\(name).png")).itemID
+            let id = try await h.addForIngest(folder.appending(path: "\(name).png"))
             names[id.rawValue] = name
         }
         let sheet = h.dir.url.appending(path: "red.pdf")
@@ -29,7 +29,7 @@ import Testing
         pdf.fill(page)
         pdf.endPDFPage()
         pdf.closePDF()
-        names[try await h.core.ingest.add(file: sheet).itemID.rawValue] = "a red PDF"
+        names[try await h.addForIngest(sheet).rawValue] = "a red PDF"
         try await h.core.ingest.start()
         #expect(await h.core.ingest.waitUntilIdle(timeout: .seconds(600)))
         await h.core.ingest.stop()

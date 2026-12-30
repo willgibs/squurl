@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import SquurlModels
 import SquurlStore
+import SquurlTestKit
 import Synchronization
 import Testing
 

@@ -2,6 +2,7 @@ import Foundation
 import SquurlIngest
 import SquurlModels
 import SquurlStore
+import SquurlTestKit
 import Synchronization
 
 @testable import SquurlCore
@@ -72,6 +73,13 @@ struct Harness {
             kind: kind,
             scopes: scopes ?? (kind == .app ? Self.allScopes : [.read, .add, .organize]),
             options: options)
+    }
+
+    /// Adds a file and queues what is done with it.
+    func addForIngest(_ file: URL) async throws -> ItemID {
+        let id = try await core.store.addItem(fromFile: file, measure: core.ingest.measure).itemID
+        try await core.ingest.enqueue([id])
+        return id
     }
 }
 

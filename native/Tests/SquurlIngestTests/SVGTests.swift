@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import SquurlModels
 import SquurlStore
+import SquurlTestKit
 import Testing
 
 @testable import SquurlIngest

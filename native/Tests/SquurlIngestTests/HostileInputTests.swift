@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import ImageIO
 import SquurlModels
+import SquurlTestKit
 import Synchronization
 import Testing
 import UniformTypeIdentifiers

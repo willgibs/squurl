@@ -52,48 +52,6 @@ public enum Edit<Value: Sendable & Hashable>: Sendable, Hashable {
     case set(Value)
 }
 
-/// Changes to an item's user-editable fields. New fields can be added without breaking callers.
-public struct ItemPatch: Sendable, Hashable {
-    public var title: Edit<String?> = .keep
-    public var note: Edit<String?> = .keep
-
-    public init(title: Edit<String?> = .keep, note: Edit<String?> = .keep) {
-        self.title = title
-        self.note = note
-    }
-}
-
-/// Optional details for `addItem(fromFile:)`. Anything left nil is detected from the file.
-public struct AddItemOptions: Sendable, Hashable {
-    public var title: String?
-    public var note: String?
-    public var kind: ItemKind?
-    public var sourceURL: String?
-    public var sourceTitle: String?
-    public var author: String?
-    public var width: Int?
-    public var height: Int?
-    public var duration: Double?
-    public var capturedAt: Date?
-
-    public init(
-        title: String? = nil, note: String? = nil, kind: ItemKind? = nil,
-        sourceURL: String? = nil, sourceTitle: String? = nil, author: String? = nil,
-        width: Int? = nil, height: Int? = nil, duration: Double? = nil, capturedAt: Date? = nil
-    ) {
-        self.title = title
-        self.note = note
-        self.kind = kind
-        self.sourceURL = sourceURL
-        self.sourceTitle = sourceTitle
-        self.author = author
-        self.width = width
-        self.height = height
-        self.duration = duration
-        self.capturedAt = capturedAt
-    }
-}
-
 /// The outcome of adding a file.
 public enum AddItemResult: Hashable, Sendable {
     case added(ItemID)

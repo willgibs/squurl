@@ -61,10 +61,10 @@ public enum BenchWriter {
             }
             let file = scratch.appending(path: "\(index).jpg")
             try data.write(to: file)
-            let result = try await worker.add(
-                file: file, options: AddItemOptions(title: BenchArt.text(index, seed: seed).title))
+            let id = try await Self.add(
+                file, title: BenchArt.text(index, seed: seed).title, to: store, worker)
             try? FileManager.default.removeItem(at: file)
-            if case .added(let id) = result { batch.append((id, index)) }
+            if let id { batch.append((id, index)) }
             if batch.count == 250 {
                 try await settle()
                 progress(index + 1)
@@ -73,6 +73,18 @@ public enum BenchWriter {
         try await settle()
         await worker.stop()
         return max(0, count - start)
+    }
+
+    /// Adds a file as the app does, and queues what is done with it; nil for one that is there already.
+    static func add(
+        _ file: URL, title: String? = nil, to store: LibraryStore, _ worker: IngestWorker
+    ) async throws -> ItemID? {
+        let item = NewItem(.file(file), details: ItemDetails(title: title))
+        let outcome = try await store.addItems([item], measure: worker.measure).outcomes[0]
+        if case .failed(let error) = outcome { throw error }
+        guard case .added(let id) = outcome else { return nil }
+        try await worker.enqueue([id])
+        return id
     }
 
     /// Makes the item's original and 1536 px thumbnail hard links to its 768 px thumbnail.

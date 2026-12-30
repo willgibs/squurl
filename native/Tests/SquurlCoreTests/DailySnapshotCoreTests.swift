@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import SquurlIngest
 import SquurlModels
+import SquurlTestKit
 import Synchronization
 import Testing
 

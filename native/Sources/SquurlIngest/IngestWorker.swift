@@ -100,7 +100,7 @@ public struct IngestConfiguration: Sendable {
 /// library, which one process alone may open, so every write is followed by one look for what was
 /// left without a job, and nothing else needs to ask.
 public actor IngestWorker {
-    private let store: LibraryStore
+    let store: LibraryStore
     let configuration: IngestConfiguration
     private let pipeline: IngestPipeline
     private let hub = IngestEventHub()
@@ -236,17 +236,6 @@ public actor IngestWorker {
     /// takes the Mac from its owner nor the place of what the owner adds meanwhile.
     private var persons = Share(most: firstScreenful)
     private var programs = Share(most: 12)
-
-    /// Adds a file through the store and queues its ingest jobs. The item exists as soon as
-    /// the store returns; thumbnails follow. A duplicate queues nothing.
-    public func add(
-        file: URL, options: AddItemOptions = AddItemOptions(), context: MutationContext? = nil
-    ) async throws -> AddItemResult {
-        let result = try await store.addItem(
-            fromFile: file, options: options, measure: measure, context: context)
-        if case .added(let id) = result { try await enqueue([id]) }
-        return result
-    }
 
     /// Queues ingest for items already in the library (the first step of the chain).
     /// `behind`: the group of a move that brought them, which waits for those before it. `after`: how

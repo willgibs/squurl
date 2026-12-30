@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -14,7 +15,7 @@ import Testing
 
         // The size comes from the caller's measure, read from the stored copy.
         let result = try await store.addItem(
-            fromFile: source, options: AddItemOptions(sourceURL: "https://example.com/a"),
+            fromFile: source, options: ItemDetails(sourceURL: "https://example.com/a"),
             measure: { url in
                 url.path.contains("/originals/")
                     ? MediaHeader(width: 30, height: 20, author: " Studio Quarterdeck ") : nil
@@ -60,11 +61,11 @@ import Testing
         let store = try makeStore(dir)
         let id = try await store.addItem(fromFile: try dir.png("a.png")).itemID
         try await store.updateItem(
-            id, ItemPatch(title: .set("  Hero shot "), note: .set("warm light")))
+            id, ItemDetailsPatch(title: .set("  Hero shot "), note: .set("warm light")))
         var record = try #require(try await store.items([id]).first)
         #expect(record.title == "Hero shot")
         #expect(record.note == "warm light")
-        try await store.updateItem(id, ItemPatch(note: .set(nil)))
+        try await store.updateItem(id, ItemDetailsPatch(note: .set(nil)))
         record = try #require(try await store.items([id]).first)
         #expect(record.title == "Hero shot" && record.note == nil)
 
@@ -78,8 +79,9 @@ import Testing
         try await store.restore([id])
         // Unmeasured (no measure passed): 0 x 0 until ingest reads the file.
         #expect(try await store.queryLayout().rows == [LayoutRow(id: id, width: 0, height: 0)])
-        await #expect(throws: StoreError.notFound("items")) {
-            try await store.updateItem(ItemID.generate(), ItemPatch(title: .set("x")))
+        let missing = ItemID.generate()
+        await #expect(throws: StoreError.notFound(missing.rawValue)) {
+            try await store.updateItem(missing, ItemDetailsPatch(title: .set("x")))
         }
     }
 
@@ -88,14 +90,14 @@ import Testing
         let store = try makeStore(dir)
         let first = try await store.addItem(
             fromFile: try dir.png("one.png", seed: 1),
-            options: AddItemOptions(title: "Brutalist poster")
+            options: ItemDetails(title: "Brutalist poster")
         ).itemID
         let second = try await store.addItem(
             fromFile: try dir.png("two.png", seed: 2),
-            options: AddItemOptions(author: "@typefoundry")
+            options: ItemDetails(author: "@typefoundry")
         ).itemID
         let third = try await store.addItem(fromFile: try dir.png("three.png", seed: 3)).itemID
-        try await store.updateItem(third, ItemPatch(note: .set("Café signage in Lisbon")))
+        try await store.updateItem(third, ItemDetailsPatch(note: .set("Café signage in Lisbon")))
         // OCR text arrives through a later lane; write it the way that lane will.
         try await store.write("test.text", nil) { tx in
             try tx.insert(
@@ -130,7 +132,7 @@ import Testing
         #expect(try await search("title:brutal") == [])  // "title" is a word here, not a column
         #expect(try await search("brutal NOT poster") == [])  // NOT is a word too
 
-        try await store.updateItem(first, ItemPatch(title: .set("Swiss poster")))
+        try await store.updateItem(first, ItemDetailsPatch(title: .set("Swiss poster")))
         #expect(try await search("brutalist").isEmpty)
         #expect(try await search("swiss") == [first])
         try await store.trash([first])

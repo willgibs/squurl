@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -127,10 +128,10 @@ import Testing
                 try await Self.read(store, id, pages[id]!)
             case (3, let id?):
                 action = "another title"
-                try await store.updateItem(id, ItemPatch(title: .set(Self.some(&dice, 3))))
+                try await store.updateItem(id, ItemDetailsPatch(title: .set(Self.some(&dice, 3))))
             case (4, let id?):
                 action = "another note"
-                try await store.updateItem(id, ItemPatch(note: .set(Self.some(&dice, 3))))
+                try await store.updateItem(id, ItemDetailsPatch(note: .set(Self.some(&dice, 3))))
             case (5, let id?):
                 action = "a replaced file"
                 pages[id] = (0..<3).map { _ in Self.some(&dice, 4) }

@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlTestKit
 import Testing
 
 @testable import SquurlStore
@@ -18,7 +19,7 @@ import Testing
         let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
         let collection = try await store.createCollection(named: "Refs", context: agentContext)
         try await store.addItems([item], to: collection, context: agentContext)
-        try await store.updateItem(item, ItemPatch(title: .set("Hello")))
+        try await store.updateItem(item, ItemDetailsPatch(title: .set("Hello")))
 
         let all = try await store.changes()
         #expect(
@@ -58,14 +59,14 @@ import Testing
         #expect(excludedPage.changes == Array(remaining.prefix(2)))
         #expect(excludedPage.changes.allSatisfy { $0.clientID != agent })
 
-        try await store.updateItem(item, ItemPatch(note: .set("later")))
+        try await store.updateItem(item, ItemDetailsPatch(note: .set("later")))
         let fresh = try await store.changes(after: all.cursor)
         #expect(fresh.changes.count == 1)
         #expect(fresh.changes[0].op == .upsert && fresh.changes[0].entityID == item.rawValue)
         #expect(fresh.changes[0].clientID == store.appClientID)
 
         // A no-op write records nothing.
-        try await store.updateItem(item, ItemPatch(note: .set("later")))
+        try await store.updateItem(item, ItemDetailsPatch(note: .set("later")))
         #expect(try await store.latestChangeSeq() == fresh.cursor.seq)
     }
 
@@ -73,8 +74,8 @@ import Testing
         let dir = try TempDir()
         let store = try makeStore(dir)
         let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
-        try await store.updateItem(item, ItemPatch(title: .set("First")))
-        try await store.updateItem(item, ItemPatch(title: .set("Second")))
+        try await store.updateItem(item, ItemDetailsPatch(title: .set("First")))
+        try await store.updateItem(item, ItemDetailsPatch(title: .set("Second")))
         let log = try await store.activity()
         #expect(log.map(\.kind) == ["items.update", "items.update", "items.add"])
         #expect(log.allSatisfy { $0.clientID == store.appClientID })
@@ -152,7 +153,8 @@ import Testing
         try await store.removeItems([first], from: existing, context: session)
         try await store.renameCollection(existing, to: "Renamed", context: session)
         try await store.trash([second], context: session)
-        try await store.updateItem(first, ItemPatch(title: .set("Agent title")), context: session)
+        try await store.updateItem(
+            first, ItemDetailsPatch(title: .set("Agent title")), context: session)
 
         let batch = try await store.activity(batch: session.batch)
         #expect(batch.count == 7)
@@ -198,9 +200,11 @@ import Testing
         try await store.removeTag(tag, from: [item])
         #expect(try await store.items([item]).first?.tags.isEmpty == true)
         #expect(try await store.tags().map(\.itemCount) == [0])
-        await #expect(throws: StoreError.invalid("confidence must be between 0 and 1")) {
-            try await store.addTag(named: "x", to: [item], confidence: 2)
+        // One out of range is refused by the database itself, with nothing of the write left.
+        await #expect(throws: (any Error).self) {
+            try await store.addTag(named: "x", to: [item], origin: .auto, confidence: 2)
         }
+        #expect(try await store.tags().map(\.name) == ["Red"])
     }
 
     @Test func collectionsNestOneLevelOnly() async throws {
