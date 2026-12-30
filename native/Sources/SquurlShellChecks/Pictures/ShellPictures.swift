@@ -47,6 +47,14 @@ enum ShellPictures {
         ("light", .aqua), ("dark", .darkAqua),
     ]
 
+    /// States that are over by the second picture, or show one that was made in the colors of the moment.
+    static let reachedAnew: Set<String> = [
+        "folders-coming", "file-coming", "everything-kept",
+        "board-worked-export", "board-gone-export", "board-svg-export", "board-clear-export",
+    ]
+    /// States that show the controls gone, or the pointer over a place: neither outlasts a move of it.
+    static let atRest: Set<String> = ["board-idle", "rediscover-rest", "focus-details-alone"]
+
     /// The most one state may take, so that one nobody can reach costs the run a minute.
     nonisolated static let stateSeconds = 60
     /// How long, in the whole run, a window that is on no screen or covered is waited for: WebKit
@@ -335,32 +343,36 @@ enum ShellPictures {
             }
         }
 
-        /// Each state in `list`, in each appearance at each width.
+        /// Each state in `list` at each width, in Light and then, as it stands there, in Dark: getting to a
+        /// state takes most of the time, and what is open has to follow the Mac when that changes.
         mutating func everywhere(_ list: KeyValuePairs<String, String>) async {
-            for (look, appearance) in appearances {
-                // Only the sizes something is drawn at: through the others the window would go two sizes
-                // in one frame, which no person's does and a page answers with an error.
-                let drawn = widths.filter { width in
-                    list.contains { wants("\($0.key)-\(look)-\(width.name)") }
-                }
-                guard !drawn.isEmpty else { continue }
-                NSApplication.shared.appearance = NSAppearance(named: appearance)
-                window.appearance = NSAppearance(named: appearance)
-                for width in drawn {
-                    // Narrow is the window's minimum, which grows with the text.
-                    let least = window.contentMinSize
-                    let size = NSSize(
-                        width: max(width.size.width, least.width),
-                        height: max(width.size.height, least.height))
-                    let frame = window.frameRect(
-                        forContentRect: NSRect(origin: .zero, size: size))
-                    UnseenWindow.hide(window, size: frame.size)
-                    for (state, body) in list {
-                        let name = "\(state)-\(look)-\(width.name)"
-                        guard wants(name) else { continue }
+            // Only the sizes something is drawn at: through the others the window would go two sizes
+            // in one frame, which no person's does and a page answers with an error.
+            for width in widths {
+                let wanted = list.map { state, body in
+                    (state, body, appearances.filter { wants("\(state)-\($0.name)-\(width.name)") })
+                }.filter { !$0.2.isEmpty }
+                guard !wanted.isEmpty else { continue }
+                // Narrow is the window's minimum, which grows with the text.
+                let least = window.contentMinSize
+                let size = NSSize(
+                    width: max(width.size.width, least.width),
+                    height: max(width.size.height, least.height))
+                let frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+                UnseenWindow.hide(window, size: frame.size)
+                for (state, body, looks) in wanted {
+                    var stands = false
+                    for look in looks {
+                        let name = "\(state)-\(look.name)-\(width.name)"
+                        NSApplication.shared.appearance = NSAppearance(named: look.appearance)
+                        window.appearance = NSAppearance(named: look.appearance)
                         let from = ContinuousClock.now
                         let (known, there) = (missing.count, taken.count)
-                        await take(name, body)
+                        await take(
+                            name, body,
+                            stands: stands
+                                ? ["look": look.name, "rest": "\(atRest.contains(state))"] : nil)
+                        stands = taken.count > there && !reachedAnew.contains(state)
                         if taken.count == there { undrawn.append((state, name)) }
                         took[state, default: .zero] += .now - from
                         // Written as it goes: a run that is ended from outside leaves it too.
@@ -416,8 +428,11 @@ enum ShellPictures {
         }
 
         /// Draws one state, or says why not: past the run's limit, with no window to draw, not
-        /// reached, or not in its time.
-        mutating func take(_ name: String, _ body: String) async {
+        /// reached, or not in its time. `stands`: the page shows it already in the other
+        /// appearance; what `follows` is told.
+        mutating func take(
+            _ name: String, _ body: String, stands: [String: String]? = nil
+        ) async {
             begin(name)
             guard ContinuousClock.now < began + .seconds(walkSeconds) else {
                 missing.append("\(name): not drawn, as the run’s \(walkSeconds) s were up")
@@ -429,8 +444,10 @@ enum ShellPictures {
                     return
                 }
                 do {
+                    let stands = whole && !again ? stands : nil
                     if !whole { try await reload() }
-                    try await draw(name, body, until: .now + .seconds(stateSeconds))
+                    try await draw(
+                        name, body, stands: stands, until: .now + .seconds(stateSeconds))
                     return
                 } catch is Late {
                     let covered = UnseenWindow.isCovered(window)
@@ -462,8 +479,13 @@ enum ShellPictures {
         }
 
         private mutating func draw(
-            _ name: String, _ body: String, until end: ContinuousClock.Instant
+            _ name: String, _ body: String, stands: [String: String]?,
+            until end: ContinuousClock.Instant
         ) async throws {
+            if let stands {
+                let result = try await page(Self.follows, stands, until: end)
+                return try await keepPage(name, result, until: end)
+            }
             let back = try await page(
                 "return JSON.stringify(await window.__pics.home());", until: end)
             if let note = back["note"] as? String { missing.append("\(name): \(note)") }
@@ -485,6 +507,25 @@ enum ShellPictures {
                     missing.append("\(name): shown after a reload of the page")
                 }
             }
+            try await keepPage(name, result, until: end)
+        }
+
+        /// What is on show, once the page has the colors of an appearance that changed under it.
+        static let follows = """
+            const P = window.__pics;
+            const there = await P.until(
+              () => matchMedia("(prefers-color-scheme: " + look + ")").matches, 4000);
+            // The controls have left since the first picture.
+            if (rest !== "true") P.stir();
+            return JSON.stringify(
+              there ? { ok: true, settled: await P.settle() }
+                : { ok: false, reason: "the page never heard of the new appearance" });
+            """
+
+        /// Draws the page as it stands if `result` says that it shows the state.
+        private mutating func keepPage(
+            _ name: String, _ result: [String: Any], until end: ContinuousClock.Instant
+        ) async throws {
             if result["ok"] as? Bool != true {
                 missing.append("\(name): \(result["reason"] as? String ?? "not reached")")
                 return

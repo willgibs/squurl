@@ -94,6 +94,8 @@ extension ShellPictures {
         // Drawn while they come in, so it does not wait for the page to be at rest.
         "folders-coming": folder(
             """
+            // From the beginning, also when they came in for the picture before.
+            await F.ask();
             await F.until(0.4);
             const bare = F.bare();
             return { ok: F.says(/^Bringing in/), reason: "it had come in before it was drawn",
