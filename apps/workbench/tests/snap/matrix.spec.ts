@@ -3,13 +3,18 @@ import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { samePicture, whereDifferent } from "../helpers/same-picture.ts";
 import { listStories, openStory, type Scheme, type StoryEntry } from "../helpers/story.ts";
 
-// Every story x scheme, drawn with full motion, and in light again with reduced motion. Baselines:
+// Every story in Light, and in Dark the components, the board and the window itself: what is dark comes
+// from the tokens alone, so those show it for the rest. A story that is about Dark is tagged `snap-dark`.
+// Each is drawn with full motion, and in Light again with reduced motion. Baselines:
 // baselines/<story-id>--<scheme>--full.png always; baselines/<story-id>--<scheme>--reduced.png
 // only where reduced motion draws differently. Without a reduced baseline, the reduced picture
 // must match the full one, so a change that makes reduced motion draw differently still fails;
 // `just ui-snap update` then records the reduced picture, and drops one that has come to match.
 // Motion knows nothing of the scheme, so in dark only a story that has a reduced baseline is drawn twice.
-const schemes: Scheme[] = ["light", "dark"];
+const schemesOf = (s: StoryEntry): Scheme[] =>
+  /^(ui|canvas|app-shell)-/.test(s.id) || s.tags.includes("snap-dark")
+    ? ["light", "dark"]
+    : ["light"];
 const shot = { animations: "disabled" } as const;
 
 /**
@@ -109,11 +114,11 @@ const stories = listStories()
   .sort((a, b) => slow(a) - slow(b));
 
 test("every baseline belongs to a story", () => {
-  const drawn = new Set(stories.map((s) => s.id));
+  const drawn = new Set(stories.flatMap((s) => schemesOf(s).map((scheme) => `${s.id}--${scheme}`)));
   const left = readdirSync(test.info().project.snapshotDir).filter(
-    (file) => file.endsWith(".png") && !drawn.has(file.replace(/--(light|dark)--\w+\.png$/, "")),
+    (file) => file.endsWith(".png") && !drawn.has(file.replace(/--\w+\.png$/, "")),
   );
-  expect(left, "of a story that was renamed, removed or tagged no-snap: git rm them").toEqual([]);
+  expect(left, "of a story no longer drawn (renamed, removed, no-snap): git rm them").toEqual([]);
 });
 
 for (const story of stories) {
@@ -123,7 +128,7 @@ for (const story of stories) {
   const height = Number(story.tags.find((t) => t.startsWith("snap-height-"))?.slice(12)) || 800;
   // Words that go by today's date need the same day every time: `snap-day-<YYYY-MM-DD>`.
   const day = story.tags.find((t) => t.startsWith("snap-day-"))?.slice(9);
-  for (const scheme of schemes) {
+  for (const scheme of schemesOf(story)) {
     test.describe(`${story.id} ${scheme}`, () => {
       test.use({
         colorScheme: scheme,

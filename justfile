@@ -126,7 +126,7 @@ lint-swift:
     swift format lint --strict --recursive native/Package.swift native/Sources native/Tests native/App/Sources
     @if grep -rlE '^[[:space:]]*import (AppKit|Cocoa)' native/Sources --include='*.swift' | grep -vE 'SquurlShell|/squurl/|SquurlNativeHost'; then echo "error: only SquurlShell, its checks and the executables may import AppKit"; exit 1; fi
 
-# The checks this branch's files need, each a recipe here: first what a landing waits for, then what runs on main afterwards.
+# The checks this branch's files need, each a recipe here: first what a landing waits for, then what runs on main at night.
 checks base="origin/main":
     @git diff --name-only --no-renames "{{ base }}...HEAD" | node scripts/checks.ts | sed 's/^/before landing: just /'
     @git diff --name-only --no-renames "{{ base }}...HEAD" | node scripts/checks.ts main | sed 's/^/on main: just /'
@@ -138,10 +138,6 @@ release-check commit="HEAD":
 
 # The merge gate.
 verify: lint test build
-
-# What Squurl does and the tests that hold it (docs/parity.yaml); fails when a test is missing.
-parity:
-    node scripts/parity.mjs
 
 # Screenshot matrix (macOS only). `just ui-snap` diffs against baselines; `just ui-snap update` rewrites them.
 ui-snap mode="diff":

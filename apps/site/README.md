@@ -4,7 +4,7 @@ squurl.com: static files on Cloudflare Workers static assets. Decision: `docs/ad
 
 ## What deploys today
 
-`wrangler.jsonc` publishes **`dist/`**, the built site (live on squurl.com since 2026-11-14). Build, then deploy from this folder: `pnpm --filter @squurl/site build`, then `pnpm dlx wrangler@latest deploy`. `wrangler rollback` returns to the previous upload. `www-redirect/` is a separate Worker and is not touched by any of this.
+`wrangler.jsonc` publishes **`dist/`**, the built site (live on squurl.com since 2026-11-14). Build with `pnpm --filter @squurl/site build`, then deploy from this folder with `pnpm dlx wrangler@latest deploy`, twice: first the pages that are live with the old and the new `assets/`, and once every new file is served, the new pages with both (docs/notes/site-and-extension.md says why). `wrangler rollback` returns to the previous upload. `www-redirect/` is a separate Worker and is not touched by any of this.
 
 ## Layout
 

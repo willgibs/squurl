@@ -1,6 +1,7 @@
 # Site and browser extension
 
 ## Site
+- For some minutes after a deploy some of Cloudflare's servers send the new pages but answer 404 for their new files. `_headers` marks everything under `/assets/` immutable, a 404 too, and Chromium keeps such a 404 even through a reload (WebKit asks again). So a deploy is two uploads, the new files before the pages that name them, and the last version's files stay for one more.
 - The site's CSP forbids style attributes: per-item colors and positions are SVG presentation attributes; `<image preserveAspectRatio="xMidYMid slice">` crops without CSS.
 - Cloudflare `_headers` joins a header set by several matching rules with ", " (two CSPs both enforced): a narrower rule detaches with `! Name` first.
 - Vite's default `publicDir` is the deployed placeholder `public/`; the site sets `src/static`. A module both entries import becomes its own chunk.

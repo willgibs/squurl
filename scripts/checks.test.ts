@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CHECKS, checksFor, inputsOf, LANDING, NIGHTLY, rule } from "./checks.ts";
+import { awaited, CHECKS, checksFor, inputsOf, LANDING, NIGHTLY, rule } from "./checks.ts";
 import { called, checkOf, type Job, jobsFor, results, testedCommit } from "./checks-github.ts";
 import { type Answer, asked, type Commit, line, standing } from "./main-checks.ts";
 
@@ -20,7 +20,7 @@ const BROWSER = ["ui-test", "ui-snap", "site-test", "extension-real"] as const;
 
 describe("the checks a change needs", () => {
   it.each([
-    // what changed, its files, before the landing, at night
+    // what changed, its files, on main after the landing, at night
     ["words", ["README.md", "docs/architecture.md", "native/CLAUDE.md"], [], []],
     ["a page the servers are held to", ["docs/protocols/mcp.md"], ["swift"], []],
     ["unit tests", ["packages/ui/src/modal.test.ts", "scripts/icons.test.ts"], [], []],
@@ -83,6 +83,17 @@ describe("the checks a change needs", () => {
   ])("%s", (_, paths, landing, main) => {
     expect(checksFor(paths, LANDING)).toEqual(landing);
     expect(checksFor(paths, NIGHTLY)).toEqual(main);
+  });
+
+  it.each([
+    ["native code", ["native/Sources/SquurlCore/Thing.swift"], ["smoke", "real"]],
+    ["a test of it alone", ["native/Tests/SquurlCoreTests/ThingTests.swift"], []],
+    ["the library's schema", ["native/Sources/SquurlStore/Schema+Things.swift"], [...LANDING]],
+    ["who may ask", ["native/Sources/SquurlIPC/Service/Grants.swift"], [...LANDING]],
+    ["the contract", ["packages/api/src/index.ts"], [...LANDING]],
+    ["a file no rule names", ["new-folder/thing.bin"], [...LANDING]],
+  ])("a landing of %s waits for the whole Swift suite only where it must", (_, paths, before) => {
+    expect(awaited(paths)).toEqual(before);
   });
 
   it("names every tracked file, so a new folder gets a rule rather than every check", () => {

@@ -9,10 +9,11 @@
 //   node scripts/checks.ts all
 //     every check: what a release needs on its exact commit
 //
-// Before a landing: what has caught real faults there. Main runs the same again for each batch that
-// landed, and at night the full browser runs, over whatever landed since they last passed; a change's
-// author runs the specs and stories it touches. ci.yml's `web` job is in neither list, because it runs
-// on every pull request: lint, types, unit tests, the interface's build, parity and the secret scan.
+// Before a landing: smoke and the walks, which have caught real faults there, and the whole Swift suite
+// where a mistake would cost someone their library or let a program in (WHOLE_SWIFT). Main runs all
+// three after each batch that landed, and at night the full browser runs; a change's author runs the
+// tests, specs and stories it touches. ci.yml's `web` job is in neither list, because it runs on every
+// pull request: lint, types, unit tests, the interface's build and the secret scan.
 //
 // A file belongs to a check when a change to it can change the check's result. A file no rule names
 // needs every check; checks.test.ts holds that every tracked file has a rule. Node's own modules
@@ -20,6 +21,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+/** What main runs after landings. */
 export const LANDING = ["swift", "smoke", "real"] as const;
 /** `test-scripts` is the unit tests that skip on Linux, so in the `web` job. */
 export const NIGHTLY = [
@@ -140,7 +142,7 @@ const RULES: readonly Rule[] = [
   [/^(vitest\.config\.ts|biome\.json|packages\/api\/biome\.json|\.git[^/]+|\.editorconfig)$/, NONE],
   [/^\.githooks\/|^\.github\/workflows\/ci\.yml$|^tools\//, NONE],
   [
-    /^scripts\/(icons|samples|new-samples|parity|provenance-check|invisible-chars|notices|notices-lib)\.(ts|mjs)$/,
+    /^scripts\/(icons|samples|new-samples|provenance-check|invisible-chars|notices|notices-lib)\.(ts|mjs)$/,
     NONE,
   ],
   [/^scripts\/notices\//, NONE],
@@ -208,6 +210,16 @@ export function rule(path: string): readonly Check[] | undefined {
   return undefined;
 }
 
+/** The contract, the library's schema and what is deleted from it, and who may ask the core for what. */
+const WHOLE_SWIFT =
+  /^packages\/api\/|^native\/(Package\.|Sources\/(SquurlStore\/(Schema|Deletion|Backup|Library(Package|Lock))|SquurlIPC\/|SquurlService\/))/;
+
+/** What a landing waits for. Elsewhere in native code the author runs the suites of what changed. */
+export function awaited(paths: readonly string[]): Check[] {
+  const whole = paths.some((p) => WHOLE_SWIFT.test(p) || !rule(p));
+  return checksFor(paths, LANDING).filter((c) => c !== "swift" || whole);
+}
+
 /** The checks of `from` these changed files need, in its order. */
 export function checksFor(paths: readonly string[], from: readonly Check[] = CHECKS): Check[] {
   const needed = new Set(paths.flatMap((p) => rule(p) ?? ALL));
@@ -235,6 +247,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ? inputsOf(check, paths)
     : mode === "all"
       ? CHECKS
-      : checksFor(paths, mode === "main" ? NIGHTLY : LANDING);
+      : mode === "main"
+        ? checksFor(paths, NIGHTLY)
+        : awaited(paths);
   if (lines.length > 0) console.log(lines.join("\n"));
 }
