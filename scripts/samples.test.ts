@@ -114,6 +114,8 @@ const picture = (id: string, category: string, apart: number[]): Sample => ({
   palette: [{ color: 0x2440c8, share: 1000 }],
   labels: [],
   apart,
+  // The other way round than they come.
+  place: -apart.length,
 });
 
 describe("another set", () => {
@@ -187,6 +189,11 @@ describe("another set", () => {
     expect(files).toEqual([...order].reverse());
     // d and b, then e to both: 0.2, 0.1, 0.3.
     expect(library.apart?.slice(0, 3)).toEqual([[], [0.2], [0.1, 0.3]]);
+  });
+
+  test("the walk by likeness names the items by where they stand", () => {
+    const walk = library.likeness?.map((at) => library.items[at]?.file);
+    expect(walk).toEqual(["e", "d", "c", "b"].filter((id) => order.includes(id)).concat("a"));
   });
 
   test("our own title, tags and words stand before the set's", () => {

@@ -2,6 +2,32 @@ import Accelerate
 import Foundation
 
 extension ImageVector {
+    /// Adds the values of a stored vector (the form `bytes` writes) to `values`, read where they
+    /// lie. False, with nothing added, for one of another method or length.
+    public static func add(
+        stored: UnsafeRawBufferPointer, method: String, dimension: Int, to values: inout [Float]
+    ) -> Bool {
+        let name = Array(method.utf8)
+        let first = 2 + name.count + 6
+        guard dimension > 0, stored.count == first + dimension, let base = stored.baseAddress,
+            stored[0] == storageFormat, Int(stored[1]) == name.count,
+            memcmp(base + 2, name, name.count) == 0
+        else { return false }
+        var scale = Float(
+            bitPattern: UInt32(
+                littleEndian: stored.loadUnaligned(fromByteOffset: first - 4, as: UInt32.self)))
+        guard scale.isFinite, scale > 0 else { return false }
+        let at = values.count
+        values.append(contentsOf: repeatElement(0, count: dimension))
+        values.withUnsafeMutableBufferPointer { values in
+            guard let to = values.baseAddress else { return }
+            let codes = (base + first).assumingMemoryBound(to: Int8.self)
+            vDSP_vflt8(codes, 1, to + at, 1, vDSP_Length(dimension))
+            vDSP_vsmul(to + at, 1, &scale, to + at, 1, vDSP_Length(dimension))
+        }
+        return true
+    }
+
     /// Measures stored vectors (the form `bytes` writes) against this one, reading them where
     /// they lie: `items.similar` runs it over every candidate's stored bytes, so nothing is
     /// decoded or copied per candidate. The dot product is of whole numbers (bytes times bytes);
