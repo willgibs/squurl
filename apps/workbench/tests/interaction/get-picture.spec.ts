@@ -42,6 +42,9 @@ test.describe("where a link is open", () => {
     // Opening it asked nothing of anybody.
     expect(await asked(page)).toEqual([]);
     const get = stage(page).getByRole("button", { name: "Get Picture" });
+    await expect
+      .poll(() => page.locator(".sq-focus-page").evaluate((el) => el.getAnimations().length))
+      .toBe(0);
     const before = await verbs(page).boundingBox();
     const width = (await get.boundingBox())?.width;
     await get.click();

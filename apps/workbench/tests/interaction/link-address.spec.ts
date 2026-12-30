@@ -236,14 +236,18 @@ test("a hostile address: the real site, read left to right, its tooltip inside t
   await openStory(page, "app-link-address--odd-address");
   const link = stage(page).getByRole("link");
   await expect(link).toHaveText("evil.example/שלום/עולם/123");
-  // The site and each segment are isolated: on screen they run left to right, site first.
-  const lefts = await link
-    .locator(":scope > bdi")
-    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
-  expect(lefts).toHaveLength(4);
+  // The site and each segment are isolated: the site stands first, on a line of its own, and what
+  // follows runs left to right under it.
+  const [own, ...rest] = await link.locator(":scope > bdi").evaluateAll((els) =>
+    els.map((el) => {
+      const { left, top, bottom } = el.getBoundingClientRect();
+      return { left, top, bottom };
+    }),
+  );
+  expect(rest).toHaveLength(3);
+  for (const part of rest) expect(part.top).toBeGreaterThanOrEqual((own?.bottom ?? 9999) - 1);
+  const lefts = rest.map((part) => part.left);
   expect([...lefts].sort((a, b) => a - b)).toEqual(lefts);
-  const box = await link.boundingBox();
-  expect(lefts[0]).toBeCloseTo(box?.x ?? -1, 0);
   // The tooltip holds the stored address from its start, wrapped and cut, inside the window.
   const tip = page.locator(".sq-tooltip");
   await expect(tip).toContainText("https://good.example@evil.example/%D7%A9");

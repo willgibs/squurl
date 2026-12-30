@@ -12,7 +12,7 @@
   flex-direction: column;
   overflow: auto;
   overscroll-behavior: contain;
-  container-type: inline-size;
+  container-type: size;
   animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
 }
 /* One placement for every page, a picture's at Fit: centered in the room with 64 px
@@ -94,39 +94,80 @@
 .sq-focus-page-field::placeholder {
   color: var(--sq-text-tertiary);
 }
-/* An address, or a file's type, as large as its length lets it be. */
+/* A link and a file stand where their picture would, on a sheet of its shape: a page lies, a paper
+ * stands. What they say starts at the foot, as on a poster, and longer words make the sheet taller. */
+.sq-focus-page:is([data-kind="link"], [data-kind="file"]) {
+  /* The height between the controls and what stands at the foot. */
+  --sq-sheet-room: calc(100cqb - 80px - max(64px, var(--sq-stage-foot, 0px) + 16px));
+  position: relative;
+  container-type: inline-size;
+  justify-content: flex-end;
+  padding: clamp(24px, 6cqi, 56px);
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-surface-raised);
+  box-shadow: 0 0 0 var(--sq-hairline) var(--sq-line-hairline);
+  animation: sq-focus-sheet-in 420ms var(--sq-ease-travel);
+}
+@keyframes sq-focus-sheet-in {
+  from {
+    transform: translateY(12px) scale(0.965);
+  }
+}
+/* While its page is visited for a picture, a light goes over the sheet that waits for it. */
+.sq-focus-page[data-visiting]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(105deg, transparent 38%, var(--sq-fill-control) 50%, transparent 62%) 100% 0 /
+    300% 100% no-repeat;
+  pointer-events: none;
+  animation: sq-focus-sheet-light 1.8s var(--sq-ease-standard) infinite;
+}
+@keyframes sq-focus-sheet-light {
+  to {
+    background-position: 0 0;
+  }
+}
+.sq-focus-page[data-kind="link"] {
+  width: min(1200px, 100% - 64px, var(--sq-sheet-room) * 1.6);
+  min-height: 0;
+  aspect-ratio: 16 / 10;
+}
+.sq-focus-page[data-kind="file"] {
+  width: min(560px, 100% - 64px, var(--sq-sheet-room) * 0.8);
+  aspect-ratio: 4 / 5;
+}
+/* The site, or the type of a file, in as few lines as it has: `--ems` is its width in its own size. */
 .sq-focus-page-display {
   max-width: 100%;
   margin: 0;
-  font: var(--sq-weight-semibold) 44px / 50px var(--sq-font-ui);
-  letter-spacing: -1px;
-  text-wrap: balance;
+  font: var(--sq-weight-semibold) 44px / 1 var(--sq-font-ui);
+  font-size: clamp(30px, 100cqi / var(--ems), 184px);
+  letter-spacing: -0.04em;
 }
-.sq-focus-page-display[data-step="2"] {
-  font-size: 34px;
-  line-height: 40px;
-  letter-spacing: -0.7px;
-}
-.sq-focus-page-display[data-step="3"] {
-  font-size: 26px;
-  line-height: 33px;
-  letter-spacing: -0.4px;
-}
-.sq-focus-page-display[data-quiet] {
-  margin-bottom: 10px;
+.sq-focus-page[data-kind="file"] .sq-focus-page-display {
+  margin-bottom: auto;
   color: var(--sq-text-tertiary);
 }
 .sq-focus-page-title + .sq-focus-page-display {
   margin-top: 14px;
 }
 .sq-focus-page-address {
+  display: block;
   color: var(--sq-text-secondary);
-  font-weight: var(--sq-weight-regular);
+  font: var(--sq-weight-regular) clamp(17px, 2.6cqi, 24px) / 1.4 var(--sq-font-ui);
+  letter-spacing: -0.01em;
   text-decoration: none;
 }
 .sq-focus-page-address > bdi:first-child {
+  display: block;
+  margin: 0 0 0.12em -0.04em;
   color: var(--sq-text-primary);
-  font-weight: var(--sq-weight-semibold);
+  font: var(--sq-weight-semibold) 1em / 1.02 var(--sq-font-ui);
+  font-size: clamp(30px, 100cqi / var(--ems), 184px);
+  letter-spacing: -0.04em;
 }
 .sq-focus-page-address:focus-visible {
   outline: none;
@@ -170,21 +211,6 @@
   .sq-focus-page[data-kind="note"][data-long] {
     --sq-focus-note: 400 16px / 26px var(--sq-font-ui);
   }
-  .sq-focus-page-display {
-    font-size: 34px;
-    line-height: 40px;
-    letter-spacing: -0.7px;
-  }
-  .sq-focus-page-display[data-step="2"] {
-    font-size: 26px;
-    line-height: 33px;
-    letter-spacing: -0.4px;
-  }
-  .sq-focus-page-display[data-step="3"] {
-    font-size: 20px;
-    line-height: 28px;
-    letter-spacing: -0.2px;
-  }
 }
 /* A missing file's message: on the grey fill, laid over the ground so a faded picture behind
  * it never shows through. */
@@ -198,7 +224,9 @@
   .sq-focus-corner {
     animation: none;
   }
-  .sq-focus-page-scroll {
+  .sq-focus-page-scroll,
+  .sq-focus-page,
+  .sq-focus-page[data-visiting]::after {
     animation: none;
   }
   .sq-shell .sq-focus-controls > *,
