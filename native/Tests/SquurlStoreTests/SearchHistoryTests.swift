@@ -175,7 +175,7 @@ import Testing
         _ = try await store.addTag(named: "lights", to: [rig.lamp])
         let merged = try #require(try await store.deleteTag(rig.light).activity)
         #expect(try await found(store, only(store)) == 0)
-        let lights = try await store.tags()
+        let lights = try await store.tagInfos()
         try await store.renameTag(try #require(lights.first).id, to: "Light")
         // The name is another tag's now, so the deletion cannot be undone; the search stays whole.
         let refused = await refusal { try await store.undo(merged) }

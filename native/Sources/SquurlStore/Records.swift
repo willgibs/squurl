@@ -293,14 +293,6 @@ public struct CollectionRecord: Hashable, Sendable, Identifiable {
     public var rev: Int64
 }
 
-/// A tag.
-public struct TagRecord: Hashable, Sendable, Identifiable {
-    public var id: TagID
-    public var name: String
-    public var itemCount: Int
-    public var rev: Int64
-}
-
 /// One row of the change feed.
 public struct Change: Hashable, Sendable {
     public var seq: Int64

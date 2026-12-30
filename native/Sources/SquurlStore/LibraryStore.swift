@@ -5,7 +5,7 @@ import SquurlModels
 import Synchronization
 
 /// One open library: its package on disk and its database. This facade is the only writer, and
-/// every mutation goes through `write(_:_:_:)`, which records change-feed rows, stamps `rev` and
+/// every mutation goes through `recordedWrite(_:_:summary:_:)`, which records change-feed rows, stamps `rev` and
 /// stores the activity with its inverse in the same transaction.
 ///
 /// Later lanes (thumbnails, palettes, OCR, embeddings, the command bus) add methods in their
@@ -670,28 +670,6 @@ public final class LibraryStore: Sendable {
     /// whoever keeps something made of them. Quick, and asking the store nothing.
     public func onFilesGone(_ handler: @escaping @Sendable ([ItemID]) -> Void) {
         filesGone.withLock { $0.append(handler) }
-    }
-
-    /// Runs one mutation in a transaction and records its activity. A mutation that changes no
-    /// rows records nothing.
-    func write<T: Sendable>(
-        _ kind: String, _ context: MutationContext?,
-        _ body: @escaping @Sendable (inout WriteTx) throws -> T
-    ) async throws -> T {
-        let context = context ?? MutationContext(client: appClientID)
-        let now = clock()
-        do {
-            return try await pool.write { [self] db in
-                var tx = WriteTx(
-                    db: db, activityID: .generate(at: now), client: context.client,
-                    now: now.millis)
-                let result = try body(&tx)
-                try record(db, &tx, kind: kind, context: context)
-                return result
-            }
-        } catch let error as DatabaseError {
-            throw Self.translate(error)
-        }
     }
 
     /// What a deletion forever deleted, and how many.

@@ -47,14 +47,6 @@ public final class Spool: Sendable {
         self.imported = imported
     }
 
-    /// `~/Library/Application Support/Squurl/Inbox/` for `home`.
-    public static func localRoot(home: URL = FileManager.default.homeDirectoryForCurrentUser)
-        -> URL
-    {
-        home.appending(
-            path: "Library/Application Support/Squurl/Inbox", directoryHint: .isDirectory)
-    }
-
     enum Folder: String, CaseIterable {
         case tmp, new, processing, failed
     }

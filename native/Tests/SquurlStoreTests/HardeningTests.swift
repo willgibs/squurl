@@ -235,7 +235,7 @@ import Testing
         let store = try makeStore(dir)
         let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
         let add = try #require(try await store.activity().first)
-        try await store.write("test.ref", nil) { tx in
+        _ = try await store.recordedWrite("test.ref", nil) { tx in
             try tx.insert(
                 "external_refs",
                 [
@@ -267,7 +267,7 @@ import Testing
         #expect(try await store.addTag(named: "été", to: [item]) == first)
         #expect(try await store.addTag(named: "ÉTÉ", to: [item]) == first)
         #expect(try await store.addTag(named: "E\u{301}te\u{301}", to: [item]) == first)
-        #expect(try await store.tags().map(\.name) == ["Été"])
+        #expect(try await store.tagInfos().map(\.name) == ["Été"])
         // The database enforces it too.
         await #expect(throws: DatabaseError.self) {
             try await store.pool.write { db in

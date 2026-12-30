@@ -29,7 +29,8 @@ public typealias MediaMeasure = @Sendable (URL) async -> MediaHeader?
 extension LibraryStore {
     // MARK: Write path with the activity id
 
-    /// `write(_:_:_:)` that also returns the new activity's id (nil when nothing changed).
+    /// Runs one mutation in a transaction and records its activity, whose id it returns: nil when
+    /// the mutation changed no rows, and then nothing is recorded.
     /// `summary` turns the result into the activity log's summary when the caller gave none.
     func recordedWrite<T: Sendable>(
         _ kind: String, _ context: MutationContext?,

@@ -18,9 +18,10 @@ function targets(manifest: string) {
     const list = body.match(/dependencies: \[([^\]]*)\]/)?.[1] ?? "";
     const names = [...list.replace(/package: "[^"]*"/g, "").matchAll(/"([\w-]+)"/g)];
     const name = start[2] as string;
+    const own = body.match(/\bpath: "([^"]+)"/)?.[1];
     return {
       name,
-      folder: join(NATIVE, start[1] === "testTarget" ? "Tests" : "Sources", name),
+      folder: join(NATIVE, own ?? join(start[1] === "testTarget" ? "Tests" : "Sources", name)),
       names: new Set(names.map((n) => n[1])),
     };
   });

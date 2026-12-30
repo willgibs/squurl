@@ -479,7 +479,6 @@ features:
     tests:
       - apps/workbench/tests/interaction/more-like-this.spec.ts
       - packages/data/src/similar.test.ts
-      - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
       - packages/api/conformance/scenarios/49-similar-pictures.yaml
       - packages/core-mock/src/similar.test.ts
       - native/Tests/SquurlCoreTests/SimilarTests.swift
@@ -805,7 +804,6 @@ features:
       - native/Tests/SquurlCoreTests/AnalysisQueueTests.swift
       - native/Tests/SquurlCoreTests/OpenedFirstTests.swift
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
-      - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
       - native/Tests/SquurlCoreTests/SimilarPicturesTests.swift
       - apps/workbench/tests/interaction/reading.spec.ts
       - native/Tests/SquurlIntelligenceTests/OnThisMacTests.swift

@@ -133,8 +133,8 @@ import Testing
         #expect(chair.note == "Seen in Ulm.\nTwice.")
         #expect(chair.sourceURL == "https://example.com/chair")
         #expect(chair.capturedAt == Date(timeIntervalSince1970: day / 1000))
-        #expect(try await h.core.store.tags().map(\.name) == ["Seating", "teal"])
-        #expect(try await h.core.store.tags().map(\.itemCount) == [1, 1])
+        #expect(try await h.core.store.tagInfos().map(\.name) == ["Seating", "teal"])
+        #expect(try await h.core.store.tagInfos().map(\.itemCount) == [1, 1])
     }
 
     @Test func whatIsHiddenThereStaysOut() async throws {
@@ -579,11 +579,11 @@ import Testing
         _ = try await h.core.moves.start(cut.id, starsAsTags: false, by: caller)
         let move = try await Given.until(h.core.moves, cut.id, [.ended])
         #expect((move.end, move.progress.added) == (.done, 250))
-        let tags = try await h.core.store.tags()
+        let tags = try await h.core.store.tagInfos()
         #expect(tags.map(\.name) == ["1 star", "2 stars", "3 stars", "4 stars", "5 stars"])
         #expect(tags.map(\.itemCount) == [50, 50, 50, 50, 50])
         _ = try await h.core.store.undo(batch: move.batchId)
-        #expect(try await h.core.store.tags().isEmpty)
+        #expect(try await h.core.store.tagInfos().isEmpty)
         try await h.core.store.close()
     }
 
@@ -637,10 +637,10 @@ import Testing
         #expect((move.progress.added, move.progress.there) == (0, 1))
         let now = try #require(try await Self.all(h).first)
         #expect((now.id, now.note, now.sourceURL) == (mine.id, nil, nil))
-        #expect(try await h.core.store.tags().map(\.name) == ["a", "B"])
+        #expect(try await h.core.store.tagInfos().map(\.name) == ["a", "B"])
         #expect(try await Self.undo(app, move.batchId).code == nil)
-        #expect(try await h.core.store.tags().map(\.name) == ["B"])
-        #expect(try await h.core.store.tags().map(\.itemCount) == [1])
+        #expect(try await h.core.store.tagInfos().map(\.name) == ["B"])
+        #expect(try await h.core.store.tagInfos().map(\.itemCount) == [1])
         #expect(try await Self.all(h).count == 1)
         #expect(try await h.core.store.collections().isEmpty)
     }
@@ -660,11 +660,11 @@ import Testing
         let mine = try #require(try await Self.all(h).first).id
         let move = try await Self.bring(h, library)
         #expect(move.progress.added == count)
-        #expect(try await h.core.store.tags().count == 5)
+        #expect(try await h.core.store.tagInfos().count == 5)
 
         // What somebody did to one of its items stands in the way, and is named.
         let theirs = try #require(try await Self.all(h).first { $0.id != mine }).id
-        let first = try #require(try await h.core.store.tags().first { $0.name == "all" })
+        let first = try #require(try await h.core.store.tagInfos().first { $0.name == "all" })
         let taken = try await app.send(
             "tags.remove", ["id": first.id.rawValue, "itemIds": [theirs.rawValue]])
         let refused = try await Self.undo(app, move.batchId)
@@ -678,14 +678,14 @@ import Testing
 
         // A tag of its that is somebody's by now does not.
         _ = try await app.send("tags.add", ["name": "ALL", "itemIds": [mine.rawValue]])
-        let renamed = try #require(try await h.core.store.tags().first { $0.name == "renamed" })
+        let renamed = try #require(try await h.core.store.tagInfos().first { $0.name == "renamed" })
         #expect(
             try await app.send("tags.rename", ["id": renamed.id.rawValue, "name": "kept"]).code
                 == nil)
         let undone = try await Self.undo(app, move.batchId)
         #expect(undone.code == nil)
         #expect(try await Self.all(h).map(\.id) == [mine])
-        let tags = try await h.core.store.tags()
+        let tags = try await h.core.store.tagInfos()
         #expect(tags.map(\.name) == ["all", "kept"])
         #expect(tags.map(\.itemCount) == [1, 0])
         #expect(try await h.core.store.collections().isEmpty)
@@ -756,7 +756,7 @@ import Testing
                 guard part == 1 else { return }
                 let left = try await Self.all(h).first { $0.kind == .gif }?.id.rawValue ?? ""
                 let ids = Dictionary(
-                    uniqueKeysWithValues: try await h.core.store.tags().map {
+                    uniqueKeysWithValues: try await h.core.store.tagInfos().map {
                         ($0.name, $0.id.rawValue)
                     })
                 _ = try await app.send(
@@ -770,7 +770,7 @@ import Testing
         // The note, and the item somebody was at, in its collection and with the tag it still had.
         #expect(try await h.core.store.counts().library == 2)
         #expect(try await h.core.store.collections().map(\.itemCount) == [1])
-        let tags = try await h.core.store.tags()
+        let tags = try await h.core.store.tagInfos()
         #expect(!tags.contains { $0.name == "all" })
         #expect(Set(tags.map(\.name)).isSuperset(of: ["of 1", "kept"]))
         #expect(tags.map(\.itemCount).reduce(0, +) == 2)
@@ -798,15 +798,15 @@ import Testing
         let move = try await Self.bring(h, library)
         let undone = try await Self.undo(app, move.batchId)
         let undo = try #require((undone.result["activityIds"] as? [String])?.first)
-        #expect(try await h.core.store.tags().isEmpty)
+        #expect(try await h.core.store.tagInfos().isEmpty)
         let again = try await app.send(
             "history.undo", ["target": ["kind": "activity", "id": undo]])
         #expect(again.code == nil)
         #expect(try await Self.all(h).map(\.note) == ["words"])
-        #expect(try await h.core.store.tags().map(\.itemCount) == [1])
+        #expect(try await h.core.store.tagInfos().map(\.itemCount) == [1])
         #expect(try await Self.searchIsWhole(h))
         #expect(try await Self.undo(app, move.batchId).code == nil)
-        #expect(try await h.core.store.tags().isEmpty)
+        #expect(try await h.core.store.tagInfos().isEmpty)
         #expect(try await Self.searchIsWhole(h))
     }
 

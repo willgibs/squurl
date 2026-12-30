@@ -35,21 +35,4 @@ extension LibraryStore {
             .precomposedStringWithCanonicalMapping
     }
 
-    /// All tags by name, with how many items carry each.
-    public func tags() async throws -> [TagRecord] {
-        try await pool.read { db in
-            try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT t.id, t.name, t.rev,
-                           (SELECT COUNT(*) FROM item_tags it WHERE it.tag_id = t.id) AS item_count
-                    FROM tags t ORDER BY t.name
-                    """
-            ).map { row in
-                TagRecord(
-                    id: TagID(unchecked: row["id"]), name: row["name"],
-                    itemCount: row["item_count"], rev: row["rev"])
-            }
-        }
-    }
 }
