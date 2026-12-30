@@ -6,6 +6,7 @@
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { holdsWords } from "./holdsWords.ts";
+import { LIMITS } from "./limits.ts";
 
 /** The saves shown for one piece of text. */
 export interface PaletteSaves {
@@ -31,9 +32,6 @@ export interface PaletteSearchOptions {
   patienceMs?: number;
 }
 
-/** The longest text the core's filter takes, in code points (as the contract counts). */
-const TEXT_MAX = 500;
-
 /**
  * The text a search is for: trimmed and cut to what the core's filter takes, by code point so an
  * emoji is never split into a lone surrogate (which the core would refuse). Hosts compare the
@@ -41,8 +39,8 @@ const TEXT_MAX = 500;
  */
 export function paletteText(raw: string): string {
   const text = raw.trim();
-  if (text.length <= TEXT_MAX) return text;
-  return Array.from(text).slice(0, TEXT_MAX).join("");
+  if (text.length <= LIMITS.searchText) return text;
+  return Array.from(text).slice(0, LIMITS.searchText).join("");
 }
 
 /**

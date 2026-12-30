@@ -5,9 +5,7 @@
 import type { Event, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { keptAsFile } from "./keptAsFile.ts";
-
-/** The most ids one `items.media` call takes. */
-export const MEDIA_MAX_IDS = 50;
+import { LIMITS } from "./limits.ts";
 
 /** When the asks of one moment are sent; the window sends them after the frame that drew them. */
 export type Later = (fn: () => void) => void;
@@ -119,8 +117,8 @@ export class MissingFiles {
 
   private async ask(ids: readonly ItemID[]): Promise<void> {
     const calls: Promise<void>[] = [];
-    for (let i = 0; i < ids.length; i += MEDIA_MAX_IDS) {
-      calls.push(this.askOnce(ids.slice(i, i + MEDIA_MAX_IDS)));
+    for (let i = 0; i < ids.length; i += LIMITS.mediaIds) {
+      calls.push(this.askOnce(ids.slice(i, i + LIMITS.mediaIds)));
     }
     await Promise.all(calls);
   }

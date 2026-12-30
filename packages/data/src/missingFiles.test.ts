@@ -2,7 +2,8 @@ import type { Event, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
 import { keptAsFile } from "./keptAsFile.ts";
-import { MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";
+import { LIMITS } from "./limits.ts";
+import { MissingFiles } from "./missingFiles.ts";
 
 const id = (n: number) => `itm_${n}` as ItemID;
 const rec = (n: number, kind: Item["kind"] = "image") => ({ id: id(n), kind });
@@ -85,7 +86,7 @@ describe("MissingFiles", () => {
     const { client, calls } = heldClient();
     const files = new MissingFiles(client, now);
     files.want(Array.from({ length: 120 }, (_, i) => rec(i)));
-    expect(calls.map((c) => c.ids.length)).toEqual([MEDIA_MAX_IDS, MEDIA_MAX_IDS, 20]);
+    expect(calls.map((c) => c.ids.length)).toEqual([LIMITS.mediaIds, LIMITS.mediaIds, 20]);
   });
 
   it("gathers the wants of one moment into one ask", () => {

@@ -215,11 +215,10 @@ export { SEARCH_PICKS_MOST, type SearchPicks } from "./markPick.ts";
 export {
   type FoundWords,
   foundWords,
-  MATCHES_MAX_IDS,
   PictureTextMatches,
   pictureTextOnly,
 } from "./matches.ts";
-export { type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";
+export { type Later, MissingFiles } from "./missingFiles.ts";
 export { withOptimisticCollections, withOptimisticRemoval } from "./optimistic.ts";
 export {
   changeSearch,

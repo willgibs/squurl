@@ -27,6 +27,7 @@ import type {
 } from "@squurl/api/types";
 import { dayText, type SearchClock } from "./days.ts";
 import { holdsWords } from "./holdsWords.ts";
+import { LIMITS } from "./limits.ts";
 
 export { ordered } from "@squurl/api/search-days";
 
@@ -551,9 +552,6 @@ export function spanTip(span: DateSpan, clock: SearchClock): string {
   return `Added ${rangeText(span, clock, true, "since ", "until ")}. Click to change the dates.`;
 }
 
-/** The contract allows at most this many tags and collections in one filter. */
-export const MAX_IDS = 20;
-
 /** The core's filter for the conditions: every one must hold ("Like" is the call, not a filter). */
 export function conditionsFilter(list: readonly Condition[], clock: SearchClock): ItemFilter {
   const filter: ItemFilter = {};
@@ -570,8 +568,8 @@ export function conditionsFilter(list: readonly Condition[], clock: SearchClock)
     else if (c.type === "batch") filter.batchId = c.batchId;
     else if (c.type === "change") Object.assign(filter, changeFilter(c));
   }
-  if (tagIds.length > 0) filter.tagIds = tagIds.slice(0, MAX_IDS);
-  if (collectionIds.length > 0) filter.collectionIds = collectionIds.slice(0, MAX_IDS);
+  if (tagIds.length > 0) filter.tagIds = tagIds.slice(0, LIMITS.filterIds);
+  if (collectionIds.length > 0) filter.collectionIds = collectionIds.slice(0, LIMITS.filterIds);
   return filter;
 }
 

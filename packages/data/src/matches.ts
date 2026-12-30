@@ -13,11 +13,10 @@ import type {
 import type { CoreClient } from "@squurl/core-client";
 import { Calm } from "./calm.ts";
 import type { ItemChange } from "./library.ts";
+import { LIMITS } from "./limits.ts";
 import { type Clock, systemClock } from "./reading.ts";
 import { Retry } from "./retry.ts";
 
-/** The most ids one `items.matches` call takes. */
-export const MATCHES_MAX_IDS = 200;
 /** What holds the words an item is found by. */
 const WORDS: ReadonlySet<ChangeEntity> = new Set([
   "item",
@@ -138,8 +137,8 @@ export class PictureTextMatches {
     const fresh = [...new Set(ids)].filter((id) => !this.asked.has(id));
     const question = ++this.questions;
     for (const id of fresh) this.asked.set(id, question);
-    for (let i = 0; i < fresh.length; i += MATCHES_MAX_IDS) {
-      void this.ask(text, fresh.slice(i, i + MATCHES_MAX_IDS), question);
+    for (let i = 0; i < fresh.length; i += LIMITS.matchIds) {
+      void this.ask(text, fresh.slice(i, i + LIMITS.matchIds), question);
     }
   }
 
