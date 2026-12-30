@@ -228,6 +228,7 @@ update-test: build-debug
 # temporary library: docs/private/pictures/<yyyy-mm-dd-hhmm>/ with contact sheets and MISSING.txt.
 # `just pictures 'focus-.*-light-default'` draws only the pictures whose names match.
 # `just pictures '' 150` draws them with the text at 150 percent (110, 125 or 150).
+# `SQUURL_PICTURES_BARS=1 just pictures` draws them with scroll bars that always show, as beside a mouse.
 [no-exit-message]
 pictures only="" text="": build-debug
     {{ if text == "" { "" } else { "SQUURL_PICTURES_TEXT=" + text } }} native/App/scripts/pictures.sh "{{ only }}"
