@@ -233,22 +233,35 @@ import Testing
     }
 
     /// Cancelling the page's forwarder (at quit) ends it even while both streams stay open, and
-    /// a later service event reaches nothing.
-    @MainActor @Test func theForwarderEndsWhenCancelled() async throws {
+    /// a later service event reaches nothing: while the session still opens, and once it is there.
+    @MainActor @Test(arguments: [false, true])
+    func theForwarderEndsWhenCancelled(isOpen: Bool) async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
         let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
         let service = try await AppService(
             library: library, paths: paths, developmentExtension: false)
-        let connection = CoreConnection(
-            session: Task { try await library.openAppSession() }, service: Task { service })
+        let session = Task { try await library.openAppSession() }
+        if isOpen { _ = try await session.value }
+        let connection = CoreConnection(session: session, service: Task { service })
         var received: [String] = []
         let forwarder = connection.forwardEvents { _, payload in received.append(payload) }
         service.events.send(Data("{}".utf8))
         while received.isEmpty { await Task.yield() }
+        if isOpen { try await Task.sleep(for: .milliseconds(200)) }
         forwarder.cancel()
-        await forwarder.value
+        // Not waited for without an end: one that never comes would hold up every other test.
+        var hasEnded = false
+        Task {
+            await forwarder.value
+            hasEnded = true
+        }
+        let end = ContinuousClock.now + .seconds(10)
+        while !hasEnded, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(hasEnded)
         service.events.send(Data("{}".utf8))
         for _ in 0..<50 { await Task.yield() }
         #expect(received.count == 1)
