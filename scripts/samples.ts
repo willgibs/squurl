@@ -44,6 +44,8 @@ export interface Sample {
   labels: string[];
   /** How far apart it and each picture before it in the record look (items.similar). */
   apart: number[];
+  /** Its place on the walk through all of them by how they look (`by_likeness`), from 0. */
+  place: number;
 }
 
 export interface Manifest {
@@ -284,6 +286,10 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
       items,
       boards,
       apart: files.map((a, i) => files.slice(0, i).map((b) => apart(a, b))),
+      likeness: files
+        .map((file, i) => ({ i, place: (byID.get(file) as Sample).place }))
+        .sort((a, b) => a.place - b.place)
+        .map(({ i }) => i),
     },
     home: homeOf(picks.home, order),
     notes,

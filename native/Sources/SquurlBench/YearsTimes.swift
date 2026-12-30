@@ -379,6 +379,8 @@ public final class BenchYearsTimes {
         try await pages("a color, every page", ["filter": ["color": 0x2040A0]])
         try await command("By Color, first page", "items.query", ["sort": "by_color"])
         try await pages("By Color, every page", ["sort": "by_color"])
+        try await command("By Likeness, first page", "items.query", ["sort": "by_likeness"])
+        try await pages("By Likeness, every page", ["sort": "by_likeness"])
         for id in screen {
             let near = try await bench.app("items.similar", ["id": id])
             guard (near["rows"] as? [Any])?.isEmpty == false else { continue }

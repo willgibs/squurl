@@ -43,7 +43,8 @@ import Testing
     @Test func nameOnlyListedTools() throws {
         let listed = Set(Catalog.tools.map(\.name))
         let values: Set = [
-            "last_batch", "nearest_color", "best_match", "by_color", "not_this",
+            "last_batch", "nearest_color", "best_match", "by_color", "by_likeness",
+            "not_this",
         ]
         let pattern = try Regex(#"\b[a-z]+(?:_[a-z]+)+\b"#)
         for text in Self.everything {
@@ -85,7 +86,7 @@ import Testing
         #expect(sort.hasPrefix("Left out: \(order)."), "\(sort)")
         #expect(!sort.contains("filter."), "names what this tool does not take: \(sort)")
         // Every order it takes is explained where its name does not say it.
-        for order in ["nearest_color:", "best_match:", "by_color:"] {
+        for order in ["nearest_color:", "best_match:", "by_color:", "by_likeness:"] {
             #expect(sort.contains(order), "\(sort)")
         }
     }

@@ -22,6 +22,8 @@ public final class Core: Sendable {
     /// or the unified log.
     let log: @Sendable (String) -> Void
     let queries = QueryCursors()
+    /// The order of the pictures by how they look.
+    let likeness = LikenessWalk()
     /// What `items.amendSave` may change.
     let latestSaves = LatestSaves()
     /// What is open and selected in the window.

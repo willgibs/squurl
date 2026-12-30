@@ -6,7 +6,7 @@
 //   apps/site/src/static/samples/play/<id>.mp4           the loops picks.ts takes, as they are
 //   brand/samples/manifest.json                          what is known of each picture
 //
-// The colors, the words, the labels and how far apart the pictures look are read by the Mac's own
+// The colors, the words, the labels, how far apart the pictures look and their order by that are read by the Mac's own
 // core, headless, from a scratch library that is removed at the end: so the sample library finds
 // what the app would find. scripts/samples.ts then writes everything the product reads.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -194,7 +194,7 @@ async function encode(
     : { ...redrawn, ...cards, full: Buffer.from(drawn.full, "base64") };
 }
 
-type Reading = Pick<Sample, "color" | "palette" | "text" | "labels" | "apart">;
+type Reading = Pick<Sample, "color" | "palette" | "text" | "labels" | "apart" | "place">;
 
 /** What the Mac's core reads from each picture, and its distance to those before it. */
 async function read(files: readonly string[]): Promise<Reading[]> {
@@ -219,6 +219,11 @@ async function read(files: readonly string[]): Promise<Reading[]> {
     }
     while ((await ask<{ analysisPendingCount: number }>("library.info")).analysisPendingCount > 0)
       await new Promise((r) => setTimeout(r, 200));
+    const walk = await ask<{ rows: [string][] }>("items.query", {
+      sort: "by_likeness",
+      limit: ids.length,
+    });
+    const places = new Map(walk.rows.map(([id], place) => [id, place]));
     const out: Reading[] = [];
     for (const [i, id] of ids.entries()) {
       const item = (await ask<{ items: Item[] }>("items.get", { ids: [id] })).items[0] as Item;
@@ -239,6 +244,7 @@ async function read(files: readonly string[]): Promise<Reading[]> {
         ...(words ? { text: words.text } : {}),
         labels: item.labels ?? [],
         apart: ids.slice(0, i).map((other) => Math.round((to.get(other) as number) * 1000) / 1000),
+        place: places.get(id) as number,
       });
     }
     return out;

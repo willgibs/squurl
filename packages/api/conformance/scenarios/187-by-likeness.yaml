@@ -1,0 +1,119 @@
+name: by likeness
+description: >-
+  The order by_likeness is a walk through the pictures on which what looks alike lies near each other.
+  Which way it goes is each core's own, so the scenario holds what is the same on any: every picture
+  is on it once, what has no picture comes after them with the newest first, it goes with a filter and
+  pages exactly, and it is never the order when sort is left out.
+layer: core
+covers: [items.query]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: No picture. }] }
+    save: { note: result.outcomes.0.id }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADHRFWHRDb21tZW50AGJsdWURKJ9RAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQAyMzQ4QjAgMTAwML90Ul0AAAAkSURBVHicY1D22EA2YhjVPKp5VPOo5lHNo5pHNY9qHtVMLgIA4UN0jttO1+gAAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { blue: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${blue}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADHRFWHRDb21tZW50AGdyYXkK4WoDAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQA4QThBOEEgMTAwMHIqd9IAAAAhSURBVHic7csxAQAADAIg85vaDtsLP+lDZFmWZVmW5asB+dIODFKX0zAAAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { gray: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${gray}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADXRFWHRDb21tZW50AGNoYWlydexMJwAAACV0RVh0U3F1dXJsIHBhbGV0dGUAMTQxNDE0IDkwMCwgRDA2QTI4IDEwMPCxd9gAAAAoSURBVHicYxChADCMah7VPKp5VPOo5lHNo5pHNVNJ84UsDbLRENUMAMuvF3BPE7J7AAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { chair: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${chair}" } } }
+  - call: items.add
+    note: a link without a picture, the newest of all
+    params: { inputs: [{ kind: url, url: "https://example.com/plain" }] }
+    save: { link: result.outcomes.0.id }
+  - call: items.query
+    params: { sort: by_likeness }
+    expect:
+      result:
+        total: 5
+        cursor: null
+        rows:
+          - [{ $type: string }, { $type: number }, { $type: number }, { $any: true }]
+          - [{ $type: string }, { $type: number }, { $type: number }, { $any: true }]
+          - [{ $type: string }, { $type: number }, { $type: number }, { $any: true }]
+          - ["${link}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${note}", { $type: number }, { $type: number }, { $any: true }]
+    save: { first: result.rows.0.0, second: result.rows.1.0, third: result.rows.2.0 }
+  - call: items.query
+    note: asked again it is the same walk, and a page may end anywhere on it
+    params: { sort: by_likeness, limit: 2 }
+    expect:
+      result:
+        total: 5
+        cursor: { $type: string }
+        rows:
+          - ["${first}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${second}", { $type: number }, { $type: number }, { $any: true }]
+    save: { next: result.cursor }
+  - call: items.query
+    params: { cursor: "${next}", limit: 2 }
+    expect:
+      result:
+        cursor: { $type: string }
+        rows:
+          - ["${third}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${link}", { $type: number }, { $type: number }, { $any: true }]
+    save: { last: result.cursor }
+  - call: items.query
+    params: { cursor: "${last}" }
+    expect:
+      result:
+        cursor: null
+        rows:
+          - ["${note}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: without a sort it is the newest first, as ever
+    params: { limit: 1 }
+    expect:
+      result:
+        rows:
+          - ["${link}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: and it goes with words
+    params: { filter: { text: picture }, sort: by_likeness }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${note}", { $type: number }, { $type: number }, { $any: true }]

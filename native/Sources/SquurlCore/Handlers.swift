@@ -177,9 +177,13 @@ enum Handlers {
         if query.closest {
             (page, closest) = try await Closest.page(call, query.filter, after: after, limit: limit)
         } else {
+            // Later pages go on with the places the first one had: nothing is looked through for them.
+            let places =
+                query.sort == .byLikeness
+                ? try await call.core.likeness.places(call.store, asKept: after != nil) : nil
             page = try await call.store.queryLayout(
                 ItemFilter(query.filter, for: call.seer), sort: ItemSort(query.sort),
-                place: ColorOrder.stored,
+                place: ColorOrder.stored, places: places,
                 run: queryID, client: call.caller.id, after: after, limit: limit)
             if params.cursor == nil, params.closest == true,
                 let near = try await Closest.beyond(page, call, query.filter, limit: limit)
