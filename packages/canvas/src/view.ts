@@ -16,7 +16,7 @@ import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
 import { Camera, sameView } from "./camera.ts";
 import { type Carried, CarryGesture, type Landing, newBoxes } from "./carry.ts";
 import { Behind, Cropping, pictureUnder } from "./cropping.ts";
-import { onPageZoom } from "./density.ts";
+import { onScreenPixels } from "./density.ts";
 import {
   type AlignEdge,
   alignOps,
@@ -424,7 +424,7 @@ export class BoardView {
       this.#frame(performance.now());
     });
     this.#resize.observe(root);
-    this.#zoomed = onPageZoom(() => {
+    this.#zoomed = onScreenPixels(() => {
       this.#redraw("all");
       this.#redraw("rest");
     });
