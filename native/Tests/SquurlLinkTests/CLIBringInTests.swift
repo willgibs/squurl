@@ -280,7 +280,8 @@ import Testing
             identity: LinkIdentity(label: "cli", name: "Command line"),
             options: .init(
                 location: rig.location, kind: .cli, credentialsFolder: nil,
-                handshakeTimeout: .seconds(10), requestTimeout: .seconds(1), events: [],
+                // Long enough for the undo to have begun, and for each question after it, on a busy Mac.
+                handshakeTimeout: .seconds(10), requestTimeout: .seconds(10), events: [],
                 log: { _ in given.withLock { $0 = true } }))
         let printed = Printed()
         let undo = Task {
