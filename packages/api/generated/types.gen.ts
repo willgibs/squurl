@@ -304,17 +304,25 @@ export interface BoardItem {
 export interface BoardItemInput {
   itemId: ItemID;
   crop?: BoardCrop | undefined;
+  lift?: BoardLift | undefined;
   take?: BoardTake | undefined;
 }
 
 export interface BoardItemPatch {
   crop?: BoardCrop | null | undefined;
+  lift?: BoardLift | null | undefined;
   take?: BoardTake | null | undefined;
 }
 
 /** Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own. */
 export type BoardLayout = "rows" | "columns" | "grid";
 export const BoardLayoutValues = ["rows", "columns", "grid"] as const;
+
+/** A thing is taken out of its picture: it stands on the board by itself, and what was around it is clear. The crop beside it is the part of the picture that shows, close around the thing. The file is never changed. */
+export interface BoardLift {
+  at?: PicturePoint[] | undefined;
+  from?: BoardCrop | undefined;
+}
 
 export interface BoardLoop {
   itemId: ItemID;
@@ -380,6 +388,7 @@ export interface BoardNodeInput {
 export interface BoardNodeItem {
   itemId?: ItemID | undefined;
   crop?: BoardCrop | undefined;
+  lift?: BoardLift | undefined;
   take?: BoardTake | undefined;
 }
 
@@ -1453,6 +1462,20 @@ export interface ItemsAmendSaveResult {
   activityId: ActivityID | null;
 }
 
+export interface ItemsCutoutParams {
+  id: ItemID;
+  crop?: BoardCrop | undefined;
+  at?: PicturePoint[] | undefined;
+}
+
+export interface ItemsCutoutResult {
+  width: number;
+  height: number;
+  bytes: number;
+  crop: BoardCrop;
+  path?: string | undefined;
+}
+
 export interface ItemsDeleteForeverResult {
   deleted: number;
   notInTrash: ItemID[];
@@ -1641,6 +1664,16 @@ export interface ItemsStopPicturesParams {
 
 export interface ItemsStopPicturesResult {
   stopped: number;
+}
+
+export interface ItemsSubjectsParams {
+  id: ItemID;
+  crop?: BoardCrop | undefined;
+}
+
+export interface ItemsSubjectsResult {
+  state: PartColorsState;
+  subjects: PictureSubject[];
 }
 
 /** A patch: a missing key keeps the value, null clears it, a value sets it. Empty strings are stored as cleared. */
@@ -2036,12 +2069,25 @@ export interface PicturePart {
   crop?: BoardCrop | undefined;
 }
 
+/** A point in a picture, as fractions of its width and height from its top left. */
+export interface PicturePoint {
+  x: number;
+  y: number;
+}
+
 /** A small copy of a picture, at most LIKE_PREVIEW_SIDE px on its longer side. */
 export interface PicturePreview {
   mime: string;
   base64: string;
   width: number;
   height: number;
+}
+
+/** A thing in a picture that can be taken out of it. */
+export interface PictureSubject {
+  at: PicturePoint;
+  crop: BoardCrop;
+  outline: string;
 }
 
 /** A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one. */

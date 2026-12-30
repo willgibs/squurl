@@ -12,6 +12,8 @@ import {
   BOARD_TAKE_WORDS_MAX,
   BOARD_TEXT_MAX,
   PART_COLORS_MAX,
+  SUBJECT_OUTLINE_MAX,
+  SUBJECTS_MAX,
 } from "./limits.ts";
 import {
   ActivityID,
@@ -39,6 +41,8 @@ export {
   BOARD_TEXT_MAX,
   BOARD_WORDS_MAX,
   PART_COLORS_MAX,
+  SUBJECT_OUTLINE_MAX,
+  SUBJECTS_MAX,
 } from "./limits.ts";
 
 const BoardName = z.string().min(1).max(200);
@@ -74,6 +78,32 @@ export const BoardCrop = named(
   {
     description:
       "The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.",
+  },
+);
+
+export const PicturePoint = named(
+  "PicturePoint",
+  z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+  { description: "A point in a picture, as fractions of its width and height from its top left." },
+);
+
+/** A point on each thing that is meant, as items.subjects gives them. */
+const Subjects = z.array(PicturePoint).min(1).max(SUBJECTS_MAX);
+
+export const BoardLift = named(
+  "BoardLift",
+  z.object({
+    /** A point on each thing that stands. Absent for everything that is found. */
+    at: Subjects.optional(),
+    /**
+     * The part of the picture that was looked at, and that shows again once the picture is put back.
+     * Absent for the whole picture.
+     */
+    from: BoardCrop.optional(),
+  }),
+  {
+    description:
+      "A thing is taken out of its picture: it stands on the board by itself, and what was around it is clear. The crop beside it is the part of the picture that shows, close around the thing. The file is never changed.",
   },
 );
 
@@ -127,6 +157,8 @@ export const BoardNodeItem = named(
     itemId: ItemID.optional(),
     /** Absent for the whole picture. */
     crop: BoardCrop.optional(),
+    /** Absent for a picture with its ground. */
+    lift: BoardLift.optional(),
     /** Absent where nobody has said what it is for. */
     take: BoardTake.optional(),
   }),
@@ -206,7 +238,12 @@ export const BoardNode = named(
 
 export const BoardItemInput = named(
   "BoardItemInput",
-  z.object({ itemId: ItemID, crop: BoardCrop.optional(), take: BoardTake.optional() }),
+  z.object({
+    itemId: ItemID,
+    crop: BoardCrop.optional(),
+    lift: BoardLift.optional(),
+    take: BoardTake.optional(),
+  }),
 );
 
 export const BoardTextInput = named(
@@ -266,6 +303,8 @@ export const BoardItemPatch = named(
   z.object({
     /** null shows the whole picture again. */
     crop: BoardCrop.nullable().optional(),
+    /** The whole of it anew; null shows the picture with its ground again. */
+    lift: BoardLift.nullable().optional(),
     /** The whole of it anew; null takes it away. */
     take: BoardTake.nullable().optional(),
   }),
@@ -752,5 +791,67 @@ export const ItemsPartColorsResult = named(
   z.object({
     /** One for each part, in the order asked. */
     parts: z.array(PartColors).max(PART_COLORS_MAX),
+  }),
+);
+
+// The things in a picture ------------------------------------------------------
+
+export const PictureSubject = named(
+  "PictureSubject",
+  z.object({
+    /** A point on it, which names it in a BoardLift and in items.cutout. */
+    at: PicturePoint,
+    /** The part of the picture close around it. */
+    crop: BoardCrop,
+    /**
+     * Its edge, and those of the holes in it: an SVG path of M, L and Z alone, in thousandths of the
+     * picture's width and height, to be filled by the even-odd rule.
+     */
+    outline: z.string().max(SUBJECT_OUTLINE_MAX),
+  }),
+  { description: "A thing in a picture that can be taken out of it." },
+);
+
+export const ItemsSubjectsParams = named(
+  "ItemsSubjectsParams",
+  z.object({
+    id: ItemID,
+    /** Look for things in this part alone. Absent for the whole picture. */
+    crop: BoardCrop.optional(),
+  }),
+);
+
+export const ItemsSubjectsResult = named(
+  "ItemsSubjectsResult",
+  z.object({
+    /** As in items.partColors; ready also when nothing was found. */
+    state: PartColorsState,
+    /** The largest first. Empty when nothing stands out from what is around it. */
+    subjects: z.array(PictureSubject).max(SUBJECTS_MAX),
+  }),
+);
+
+export const ItemsCutoutParams = named(
+  "ItemsCutoutParams",
+  z.object({
+    id: ItemID,
+    /** Look for things in this part alone. Absent for the whole picture. */
+    crop: BoardCrop.optional(),
+    /** A point on each thing that is wanted. Absent for everything that is found. */
+    at: Subjects.optional(),
+  }),
+);
+
+export const ItemsCutoutResult = named(
+  "ItemsCutoutResult",
+  z.object({
+    width: z.int().min(1),
+    height: z.int().min(1),
+    /** The size of the PNG. */
+    bytes: z.int().min(1),
+    /** The part of the picture it shows. */
+    crop: BoardCrop,
+    /** The PNG inside the library's package, for agent and cli sessions only (as in items.media). */
+    path: z.string().min(1).max(4096).optional(),
   }),
 );

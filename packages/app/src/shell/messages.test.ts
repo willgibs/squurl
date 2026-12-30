@@ -235,6 +235,8 @@ describe("an agent at work", () => {
       ["items.sheet", "looking"],
       ["items.imageText", "looking"],
       ["items.partColors", "looking"],
+      ["items.subjects", "looking"],
+      ["items.cutout", "looking"],
       ["library.info", "working"],
       ["history.undo", "working"],
       ["something.new", "working"],
@@ -289,6 +291,8 @@ describe("an agent at work", () => {
       "items.sheet": look,
       "items.imageText": look,
       "items.partColors": look,
+      "items.subjects": look,
+      "items.cutout": look,
     };
     for (const command of Object.keys(commandTable))
       expect([command, agentVerb(command)]).toEqual([command, verbs[command] ?? "working"]);

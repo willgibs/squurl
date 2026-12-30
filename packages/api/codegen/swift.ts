@@ -543,6 +543,8 @@ export class SwiftEmitter {
       boardBytesAtOnce: number;
       boardBytesPerDay: number;
       boardPictureMaxSide: number;
+      subjectsMax: number;
+      subjectOutlineMax: number;
       boardPdfPagesMax: number;
       boardMovieSecondsMax: number;
       linkPictureMaxSide: number;
@@ -657,6 +659,10 @@ export class SwiftEmitter {
       `    public static let boardBytesPerDay = ${limits.boardBytesPerDay}`,
       "    /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).",
       `    public static let boardPictureMaxSide = ${limits.boardPictureMaxSide}`,
+      "    /// The most things told apart in one picture, and lifted out of it at once (SUBJECTS_MAX).",
+      `    public static let subjectsMax = ${limits.subjectsMax}`,
+      "    /// The longest outline of one of them, in characters (SUBJECT_OUTLINE_MAX).",
+      `    public static let subjectOutlineMax = ${limits.subjectOutlineMax}`,
       "    /// The most pages a board's PDF has (BOARD_PDF_PAGES_MAX).",
       `    public static let boardPdfPagesMax = ${limits.boardPdfPagesMax}`,
       "    /// The longest a board's movie is, in seconds (BOARD_MOVIE_SECONDS_MAX).",

@@ -8,6 +8,7 @@ import type {
   BoardCrop,
   BoardID,
   BoardItem,
+  BoardLift,
   BoardNode,
   BoardTake,
   ClientID,
@@ -37,7 +38,7 @@ export interface BoardRow {
 export type BoardNodeRow = Omit<BoardNode, "item"> & {
   boardId: BoardID;
   itemId?: ItemID;
-  item?: { crop?: BoardCrop };
+  item?: { crop?: BoardCrop; lift?: BoardLift };
   take?: BoardTake;
   rev: number;
 };

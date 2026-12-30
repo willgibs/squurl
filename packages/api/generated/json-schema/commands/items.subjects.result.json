@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "BoardCrop": {
+      "description": "The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.",
+      "properties": {
+        "h": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "PartColorsState": {
+      "description": "ready: measured. pending: the picture's preview is still being made; ask again after media.ready. none: no such item, or it has no picture that can be read.",
+      "enum": [
+        "ready",
+        "pending",
+        "none"
+      ],
+      "type": "string"
+    },
+    "PicturePoint": {
+      "description": "A point in a picture, as fractions of its width and height from its top left.",
+      "properties": {
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "PictureSubject": {
+      "description": "A thing in a picture that can be taken out of it.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/PicturePoint"
+        },
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "outline": {
+          "maxLength": 40000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "crop",
+        "outline"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "state": {
+      "$ref": "#/$defs/PartColorsState"
+    },
+    "subjects": {
+      "items": {
+        "$ref": "#/$defs/PictureSubject"
+      },
+      "maxItems": 8,
+      "type": "array"
+    }
+  },
+  "required": [
+    "state",
+    "subjects"
+  ],
+  "type": "object"
+}

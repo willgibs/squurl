@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "BoardCrop": {
+      "description": "The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.",
+      "properties": {
+        "h": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Find the things in an item's picture, or in a part of it, that stand out from what is around them: up to 8, each with a point on it, the part of the picture close around it and its outline. Found on this Mac. Give a point to boards.applyOps (item.lift) or items.cutout to take the thing out of its picture.",
+  "properties": {
+    "crop": {
+      "$ref": "#/$defs/BoardCrop"
+    },
+    "id": {
+      "$ref": "#/$defs/ItemID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "items.subjects",
+  "type": "object"
+}

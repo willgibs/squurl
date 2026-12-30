@@ -178,6 +178,8 @@ enum ActivitySentence {
             return read.items == 1 ? "Read 1 page of a PDF" : "Read \(read.items) pages of PDFs"
         case "items.imageText": return "Read the text in \(pictures)"
         case "items.partColors": return "Measured the colors in \(pictures)"
+        case "items.subjects": return "Looked for things in \(pictures)"
+        case "items.cutout": return "Took things out of \(pictures)"
         case "boards.get":
             return read.calls == 1 ? "Read a board" : "Read boards \(read.calls) times"
         case "boards.picture":

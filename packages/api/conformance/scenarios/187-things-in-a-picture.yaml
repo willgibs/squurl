@@ -1,0 +1,140 @@
+name: things-in-a-picture
+description: >-
+  A place on a board can show the things in its picture without what is around them. What is lifted is
+  one value with the crop: an undo takes both back, and a set of one leaves the other. What has no
+  picture has nothing in it, which is said and not failed; only a cut-out of nothing is refused.
+covers: [items.subjects, items.cutout, boards.applyOps, boards.get, history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, organize, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: no picture }] }
+    save: { note: result.outcomes.0.id }
+  - call: items.subjects
+    as: agent
+    params: { id: "${note}" }
+    expect: { result: { state: none, subjects: { $len: 0 } } }
+  - call: items.subjects
+    note: as with the colors of a part, an id that names nothing has no picture
+    params: { id: itm_00000000000000000000000000, crop: { x: 0, y: 0, w: 0.5, h: 0.5 } }
+    expect: { result: { state: none, subjects: { $len: 0 } } }
+  - call: items.subjects
+    note: a part ends inside its picture
+    params: { id: "${note}", crop: { x: 0.6, y: 0, w: 0.5, h: 0.5 } }
+    expect: { error: { code: INVALID } }
+  - call: items.cutout
+    params: { id: "${note}" }
+    expect: { error: { code: CONFLICT, details: { reason: no_subject } } }
+  - call: items.cutout
+    params: { id: itm_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.cutout
+    params: { id: "${note}", at: { $repeat: 9, each: { x: 0.5, y: 0.5 } } }
+    expect: { error: { code: INVALID } }
+  - call: boards.create
+    params: { name: Lamps }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - op: add
+          node:
+            {
+              x: 0,
+              y: 0,
+              w: 200,
+              h: 150,
+              item: { itemId: "${note}", crop: { x: 0, y: 0, w: 0.5, h: 0.5 } },
+            }
+        - { op: add, node: { x: 400, y: 0, item: { itemId: "${note}", lift: {} } } }
+    expect:
+      result:
+        nodes:
+          - item: { lift: { $absent: true } }
+          - item: { lift: { at: { $absent: true }, from: { $absent: true } } }
+    save: { n1: result.nodes.0.id, n2: result.nodes.1.id }
+  - call: boards.applyOps
+    note: lifted, by an agent as well; the crop closes around the thing and the box follows
+    as: agent
+    params:
+      id: "${board}"
+      ops:
+        - op: set
+          id: "${n1}"
+          set:
+            x: 50
+            w: 100
+            item:
+              crop: { x: 0.125, y: 0, w: 0.25, h: 0.5 }
+              lift: { at: [{ x: 0.25, y: 0.25 }], from: { x: 0, y: 0, w: 0.5, h: 0.5 } }
+          expect: { item: { lift: null } }
+    expect:
+      result:
+        nodes:
+          - x: 50
+            w: 100
+            item:
+              crop: { x: 0.125, y: 0, w: 0.25, h: 0.5 }
+              lift: { at: [{ x: 0.25, y: 0.25 }], from: { x: 0, y: 0, w: 0.5, h: 0.5 } }
+    save: { lifted: result.activityId }
+  - call: boards.applyOps
+    note: what it is for is another matter, and an undo of the lift leaves it
+    params:
+      id: "${board}"
+      ops:
+        - {
+            op: set,
+            id: "${n1}",
+            set: { item: { take: { kinds: [color] } } },
+            expect:
+              {
+                item:
+                  { lift: { at: [{ x: 0.25, y: 0.25 }], from: { x: 0, y: 0, w: 0.5, h: 0.5 } } },
+              },
+          }
+    expect: { result: { nodes: [{ item: { lift: { at: { $len: 1 } } } }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${lifted}" } }
+    expect: { result: { undone: ["${lifted}"] } }
+    save: { undo: result.activityIds.0 }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          - x: 0
+            w: 200
+            item:
+              crop: { x: 0, y: 0, w: 0.5, h: 0.5 }
+              lift: { $absent: true }
+              take: { kinds: [color] }
+          - item: { lift: {} }
+  - call: history.undo
+    note: the redo
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { result: { undone: ["${undo}"] } }
+  - call: boards.applyOps
+    note: put back
+    params:
+      id: "${board}"
+      ops:
+        - op: set
+          id: "${n1}"
+          set: { x: 0, w: 200, item: { lift: null, crop: { x: 0, y: 0, w: 0.5, h: 0.5 } } }
+    expect: { result: { nodes: [{ x: 0, w: 200, item: { lift: { $absent: true } } }] } }
+  - call: boards.applyOps
+    note: what was looked at ends inside its picture
+    params:
+      id: "${board}"
+      ops:
+        - op: set
+          id: "${n1}"
+          set: { item: { lift: { from: { x: 0.5, y: 0, w: 0.6, h: 1 } } } }
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${n1}", set: { item: { lift: {} } }, expect: { item: { lift: {} } } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }

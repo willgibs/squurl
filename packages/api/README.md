@@ -13,8 +13,8 @@ a link"), says where the library is (see "Where the library is"), keeps a search
 "Kept searches"), says what the person has open and selected (see "What is selected or open"),
 finds what one activity changed (`filter.activityIds`), finds the screenshots of one app that were
 taken one after another (see "Runs of screenshots"), finds what looks like a picture that is not in the
-library (see "Pictures like one that is not saved") and says which boards an item is on (see "The boards
-an item is on").
+library (see "Pictures like one that is not saved"), says which boards an item is on (see "The boards
+an item is on") and takes a thing out of its picture (see "The things in a picture").
 
 ## Versions
 
@@ -134,7 +134,7 @@ collection file under "A collection as one file"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
 not exactly that level's collections in sight, or a `searches.reorder` whose are not exactly the kept searches), `node_exists`, `board_full`, `in_trash`, `board_empty` and
-`board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
+`board_too_large` (see "Boards"), `no_subject` (see "The things in a picture"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), `exists` (see "A collection as one file"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`;
 from `place.*` `library_open`, `already_open`, `not_opened`, `disk_away` and `not_there` (see "Where the library is")),
@@ -1010,6 +1010,22 @@ each part, in the order asked, up to `PART_COLORS_MAX` (24): `ready` with up to 
 shares, `pending` while there is no picture to measure in yet, and `none` for what has none (a note, an id
 that names nothing, a file that cannot be read). It is measured on this Mac when asked for, and not kept.
 
+**The things in a picture.** `items.subjects { id, crop? }` (since 1.1.0) finds what stands out from its
+surroundings in an item's picture, or in the part of it that `crop` names: a lamp before a wall, each of
+three tins. It answers up to `SUBJECTS_MAX` (8) `subjects`, the largest first, each with `at`, a point on
+it that names it, `crop`, the part of the picture close around it, and `outline`, its edge and those of the
+holes in it. All three are in fractions of the whole picture (the outline in thousandths), also where only
+a part was looked at. `state` is as for the colors of a part; `ready` with none means that nothing stands
+out. It is found on this Mac when asked for, and not kept: a later system may find other things, which is
+why a thing is named by a point and never by a number.
+
+`items.cutout { id, crop?, at? }` takes the things at these points, or all of them, out of the picture: a
+PNG with a clear ground and soft edges, at the picture's own sharpness, no larger than the things need
+(`crop` says which part of the picture it is). Points on nothing count for nothing; when nothing is left it
+is CONFLICT `no_subject`. The file is kept as a board's picture is (see "A board's picture"), and `path`
+names it to `agent` and `cli` sessions only. The saved file is never changed. On a board the same is
+`lift` (see "Boards").
+
 **Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
 most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the
 item itself, at most `limit`: default 50, up to 200) and `distances` (one per row, in the same
@@ -1189,7 +1205,7 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 
 **Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
 person's items: `items.query`, `items.get`, `items.media`, `items.sheet`, `items.imageText`, `items.partColors`,
-`items.pages`, `items.pageText`, `items.matches`,
+`items.subjects`, `items.cutout`, `items.pages`, `items.pageText`, `items.matches`,
 `items.similar`, `items.runs`, `boards.get`, `boards.picture`, `view.get` and `sync.changes` (not `library.info`,
 `collections.list`, `tags.list`, `searches.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
@@ -1266,6 +1282,8 @@ detail or a description.
 | `items.sheet` (a read) | Looked at 50 items on a contact sheet; from the second call: Looked at 250 items on 5 contact sheets |
 | `items.imageText` (a read) | Read the text in 8 pictures (Read the text in 1 picture) |
 | `items.partColors` (a read) | Measured the colors in 8 pictures (Measured the colors in 1 picture) |
+| `items.subjects` (a read) | Looked for things in 8 pictures (Looked for things in 1 picture) |
+| `items.cutout` (a read) | Took things out of 8 pictures (Took things out of 1 picture) |
 | `items.pages` (a read) | Looked up the pages of a PDF; from the second call: Looked up the pages of PDFs 3 times |
 | `items.pageText` (a read) | Read 5 pages of PDFs (Read 1 page of a PDF) |
 | `items.matches` (a read) | Checked what matched in 24 items (Checked what matched in 1 item) |
@@ -1384,6 +1402,15 @@ space at their ends; a `take` that then says nothing is INVALID (in a `set`, `nu
 client draws it as a caption under the picture, 8 of the board's pixels below it, in lines of 18, all of
 it; its place is empty, and it is not drawn, once the item is gone.
 
+**Lifted.** An item on a board may stand there without its surroundings (`lift`, since 1.1.0): what is
+drawn is the things in its picture that `items.subjects` finds in the part `from` (absent: the whole
+picture), those at the points `at` or, without them, all. What was around them is clear. `lift: {}` is
+everything in the whole picture. `crop` stays the part that shows, and whoever lifts sets it close around
+the things (a subject's `crop`) and the box to match, so that a client which knows nothing of `lift` shows
+the same place with its ground. To put the picture back, `lift` becomes `null`, `crop` what `from` was and
+the box grows as much. Where nothing is found any more, the part that shows is drawn with its ground. The
+file is never changed. A video or an animated picture that is lifted stands still.
+
 **Order.** Paint order, back to front, is `z` and then the id among what shares a frame (or stands
 on the board itself); a frame is painted with what it holds right after it, so nothing outside
 comes between them. `boards.get` answers `nodes` in that order. An added node without a `z` goes in
@@ -1453,7 +1480,7 @@ Trash, and the core emptying a place, leave it alone.
 
 **Undo.** `history.undo` works on boards as on everything, field by field: `x`, `y`, `w`, `h`, `z`
 `frameId` and what a picture is for each stand alone, and what a thing is (its words and their style,
-its crop, its color, its bend) is one value. So taking back a move does not mind that someone has since resized the
+its crop and what is lifted out of it, its color, its bend) is one value. So taking back a move does not mind that someone has since resized the
 thing, and is refused `changed_since` when someone has moved it. An undo of the undo is the redo,
 as often as wanted, also of a batch: undo it in a batch of its own and undo that one. Undoing
 `boards.create` takes the board with what is on it (`depends_on_later` when another client put
@@ -1486,7 +1513,7 @@ and the board has not changed. When an item's record goes (deleted forever, or i
 place stays, with its box, `z`, frame, crop and what it was for, and without `itemId`; the board's `rev` rises. Such
 a place can be moved, ordered and removed, never made. An earlier activity that put the item on a
 board or took it off is `needs_deleted_item`; one that only moved, resized, ordered or cropped its
-place can still be undone.
+place can still be undone. A lifted one keeps its `lift` as it keeps its crop.
 
 **Boards themselves.** `boards.create` starts empty, from `itemIds` (each once) or from a collection (what
 `items.query` lists for it, newest first; not both: INVALID); without a `name` it takes the

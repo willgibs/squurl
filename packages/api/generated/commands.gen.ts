@@ -29,6 +29,8 @@ export const commandNames = [
   "items.similar",
   "items.likePicture",
   "items.partColors",
+  "items.subjects",
+  "items.cutout",
   "items.runs",
   "items.add",
   "items.amendSave",
@@ -228,6 +230,22 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  },
+  "items.subjects": {
+    name: "items.subjects",
+    summary: "Find the things in an item's picture, or in a part of it, that stand out from what is around them: up to 8, each with a point on it, the part of the picture close around it and its outline. Found on this Mac. Give a point to boards.applyOps (item.lift) or items.cutout to take the thing out of its picture.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
+  "items.cutout": {
+    name: "items.cutout",
+    summary: "Take the things out of an item's picture as a PNG with a clear ground, at the picture's own sharpness. Agent and cli sessions also get a local file path to read. The saved file is never changed. Refused CONFLICT no_subject when nothing stands out.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   },
   "items.runs": {
@@ -993,6 +1011,8 @@ export interface CommandMap {
   "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
   "items.likePicture": { params: T.ItemsLikePictureParams; result: T.ItemsLikePictureResult };
   "items.partColors": { params: T.ItemsPartColorsParams; result: T.ItemsPartColorsResult };
+  "items.subjects": { params: T.ItemsSubjectsParams; result: T.ItemsSubjectsResult };
+  "items.cutout": { params: T.ItemsCutoutParams; result: T.ItemsCutoutResult };
   "items.runs": { params: T.ItemsRunsParams; result: T.ItemsRunsResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.amendSave": { params: T.ItemsAmendSaveParams; result: T.ItemsAmendSaveResult };
