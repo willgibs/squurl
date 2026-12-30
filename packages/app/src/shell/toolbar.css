@@ -1,0 +1,70 @@
+/* The toolbar over the grid, and what the View menu and the narrowed library put in it. */
+
+.sq-shell-toolbar-wrap {
+  position: absolute;
+  top: var(--sq-toolbar-top);
+  left: calc(var(--sq-grid-left) + 12px);
+  right: 28px;
+  z-index: 3;
+  pointer-events: none;
+}
+.sq-shell-toolbar-wrap .sq-glass {
+  pointer-events: auto;
+}
+/* The rail hidden by hand: the toolbar after the toggle. */
+.sq-shell[data-rail-hidden] .sq-shell-toolbar-wrap {
+  left: var(--sq-rail-toggle-end);
+}
+/* The tag the library is narrowed to, as a token in the search field. A
+   long name ends in an ellipsis and never pushes the text out of the capsule. */
+.sq-shell-tag-token {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+}
+/* The offer to keep the search has its room beside them (KEEP_ROOM), there or not. */
+.sq-shell-search-keeps .sq-shell-tag-token {
+  max-width: calc(60% - 54px);
+}
+.sq-shell-tag-token-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.sq-shell-tag-token > .sq-tag-remove {
+  flex: none;
+}
+/* The kind chip stops at 170 px; the kinds it lists end in an ellipsis. */
+.sq-shell-kind-chip {
+  max-width: 170px;
+}
+.sq-shell-kind-chip > .sq-icon {
+  flex: none;
+}
+/* On for as long as everything is seen, however it was opened: the ground of a chosen segment, and
+   its tiles a little fuller. */
+.sq-shell-everything[aria-pressed="true"],
+.sq-glass .sq-shell-everything[aria-pressed="true"]:hover {
+  background: var(--sq-fill-segment-on);
+  box-shadow: var(--sq-segment-on-shadow);
+  color: var(--sq-text-primary);
+}
+.sq-shell-everything[aria-pressed="true"]:focus-visible {
+  box-shadow: var(--sq-focus-ring), var(--sq-segment-on-shadow);
+}
+.sq-shell-everything[aria-pressed="true"] rect {
+  stroke: currentColor;
+  stroke-width: 0.75;
+}
+@media (prefers-contrast: more) {
+  .sq-shell-everything[aria-pressed="true"] {
+    outline: 1.5px solid currentColor;
+    outline-offset: -1.5px;
+  }
+}
+/* The View menu's width. */
+.sq-shell-view-menu {
+  min-width: 236px;
+}

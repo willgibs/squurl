@@ -1,0 +1,35 @@
+/* A view's line under the toolbar, in the room above the grid's first cards. */
+.sq-shell-view-line {
+  position: absolute;
+  top: 64px;
+  /* The words begin where a collection's name does, at the cards' edge as the eye takes it. */
+  left: calc(var(--sq-grid-gutter) + 2px);
+  right: var(--sq-grid-gutter);
+  display: flex;
+  align-items: center;
+  height: 40px;
+  margin: 0;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+  pointer-events: none;
+  /* Above the grid's scroller, which covers the area, so the line's action takes clicks. */
+  z-index: 1;
+}
+/* The end of a "More like this" grid, 32 px under the last cards, inside
+   the grid's scroller; its padding is the room under it. */
+.sq-shell-like-end {
+  position: absolute;
+  left: var(--sq-grid-gutter);
+  right: var(--sq-grid-gutter);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 32px;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+  text-align: center;
+}
+.sq-shell-like-end > p {
+  margin: 0;
+}

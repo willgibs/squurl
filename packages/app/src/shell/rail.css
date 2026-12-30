@@ -1,0 +1,187 @@
+/* The sidebar's place in the window, hidden and over the page, and the notes at its foot. */
+
+.sq-shell-rail {
+  position: absolute;
+  left: var(--sq-window-inset);
+  top: var(--sq-window-inset);
+  bottom: var(--sq-window-inset);
+  z-index: 2;
+}
+.sq-shell-drag {
+  flex: 1;
+  align-self: stretch;
+}
+/* The rail hidden by hand. The grid's first card at 16 (the selection bar and the
+   palette follow --sq-grid-left), the toolbar after the toggle, and the window buttons' place, then the
+   40 px glass toggle, on the toolbar's line. The strip across the window's top left of the
+   toolbar drags the window, as the rail's top row did. */
+.sq-shell[data-rail-hidden] {
+  --sq-grid-left: 16px;
+}
+.sq-shell-rail-hidden > .sq-shell-drag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--sq-rail-toggle-end);
+  height: calc(2 * var(--sq-toolbar-top) + var(--sq-control-lg));
+  z-index: 2;
+}
+.sq-shell-rail-show {
+  position: absolute;
+  top: var(--sq-toolbar-top);
+  left: var(--sq-window-controls-end);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  padding: 0;
+  color: var(--sq-text-on-glass);
+}
+.sq-shell-rail-show:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-shadow);
+}
+/* In a narrow window it lies over the page (railOver.ts), on the ground: the pictures under it do
+   not show through its words. */
+.sq-shell-rail.sq-shell-rail-over {
+  z-index: 4;
+  background: linear-gradient(var(--sq-glass-rail-tint) 0 100%) var(--sq-ground);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--sq-overlay-shadow);
+}
+.sq-shell-rail.sq-shell-rail-in {
+  animation: sq-rail-in var(--sq-dur-bar-in) var(--sq-ease-travel);
+}
+.sq-shell-rail.sq-shell-rail-out {
+  pointer-events: none;
+  animation: sq-rail-out var(--sq-dur-bar-out) var(--sq-ease-travel) forwards;
+}
+@keyframes sq-rail-in {
+  from {
+    transform: translateX(calc(-100% - 2 * var(--sq-window-inset)));
+  }
+}
+@keyframes sq-rail-out {
+  to {
+    transform: translateX(calc(-100% - 2 * var(--sq-window-inset)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-shell-rail.sq-shell-rail-in {
+    animation-name: sq-fade-in;
+  }
+  .sq-shell-rail.sq-shell-rail-out {
+    animation-name: sq-fade-out;
+  }
+}
+/* The list scrolls when collections are many and Hidden and Trash stay at the foot.
+   The list keeps 4 px of room on each side for a row's focus halo. */
+.sq-shell-rail > .sq-rail-nav {
+  flex: 1;
+  min-height: 0;
+}
+.sq-shell-rail-list {
+  flex: 1;
+  min-height: 0;
+  margin: -4px -4px 0;
+  padding: 4px;
+  overflow-y: auto;
+  /* A row that the keys come to is clear of the fade. */
+  scroll-padding-block: 24px;
+}
+/* The likeness that slides out as the sidebar goes (railSlide.ts), where that stood. */
+.sq-shell-rail-likeness {
+  display: contents;
+}
+.sq-shell-rail-views,
+.sq-shell-rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* The card while the app runs from a temporary place, above the reading note,
+   Hidden and Trash. Neutral, as the reading note; its button sits on the raised surface. */
+/* The sample library's note takes the same box; its Leave is the plain
+   neutral button the board draws (not the place card's raised one). */
+.sq-shell-place,
+.sq-shell-sample-note {
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-fill-control);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-primary);
+}
+.sq-shell-place-title {
+  margin: 0 0 2px;
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-shell-place-text {
+  margin: 0 0 8px;
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-place .sq-button[data-variant="neutral"] {
+  background: var(--sq-surface-raised);
+}
+.sq-shell-place .sq-button[data-variant="neutral"]:hover {
+  background: var(--sq-button-neutral-hover);
+}
+/* The note when an update is ready or was not installed, built as
+   the place card, under the reading note; its two buttons stack as the board draws them. */
+.sq-shell-update-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+/* The note while many pictures wait to be read, above Hidden and Trash. The
+   bar's track is the built video track (the board's own track has no token). The bar changes
+   without animation. */
+.sq-shell-reading {
+  margin-bottom: 6px;
+  padding: 10px;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-fill-control);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-primary);
+}
+.sq-shell-reading-title {
+  margin: 0 0 2px;
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-shell-reading-done {
+  margin: 0;
+  color: var(--sq-text-on-glass-muted);
+}
+/* The one-line form at the window's smallest height: the second line keeps its place in the page
+   for a screen reader and loses its height. */
+.sq-shell-reading[data-folded] .sq-shell-reading-title {
+  margin-bottom: 0;
+}
+.sq-shell-reading[data-folded] .sq-shell-reading-done {
+  height: 0;
+  overflow: hidden;
+}
+.sq-shell-reading-bar {
+  height: 3px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sq-line-in-capsule);
+}
+.sq-shell-reading-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--sq-text-primary);
+}
+/* DERIVED: the sample-library marker, quiet text at the rail's foot. */
+.sq-shell-sample {
+  margin: auto 0 0;
+  padding: 8px 8px 2px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}

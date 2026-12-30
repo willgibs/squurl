@@ -1,0 +1,267 @@
+/* The grid's cards: with a picture, set as type, as a saved page; hover, chosen, focused. */
+
+.sq-shell .sq-grid {
+  --sq-card-radius: var(--sq-radius-card);
+  --sq-card-placeholder-fallback: var(--sq-fill-control);
+  --sq-image-fade: var(--sq-dur-image-fade);
+  --sq-image-blur: 16px;
+  --sq-lasso-fill: color-mix(in srgb, var(--sq-accent) 10%, transparent);
+  --sq-lasso-border: 1px solid var(--sq-accent);
+}
+
+.sq-shell .sq-grid-card {
+  /* Paint containment would clip the selection ring and tick, which sit outside the card. */
+  contain: layout style;
+  overflow: visible;
+  box-shadow: var(--sq-card-shadow);
+  transition:
+    translate var(--sq-dur-hover-out) var(--sq-ease-standard),
+    box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-shell .sq-grid-card > img {
+  border-radius: inherit;
+}
+/* At rest; hover lifts it as it lifts every card (below). */
+.sq-shell .sq-grid-card:where([data-words]:not([data-missing])) {
+  background-color: var(--sq-plain-card-fill);
+  box-shadow: var(--sq-plain-card-edge);
+}
+
+/* A card without a picture is set as type (cardWords.tsx, which gives the type and the inset for
+   the card's size and counts lines by them). The grid's own inset gives way to it. */
+:is(.sq-shell, .sq-still) .sq-grid-words {
+  --sq-card-words-inset: 0;
+  --sq-card-words-clear: 0;
+}
+.sq-card-words {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding: var(--sq-card-inset);
+  color: var(--sq-text-primary);
+  overflow-wrap: anywhere;
+}
+.sq-card-words[data-clear] {
+  padding-bottom: 48px;
+}
+/* A note sits in the middle of its card, so the part of a line its height may leave over is shared
+   between its top and its bottom. One longer than its card starts at the top. */
+.sq-card-note {
+  flex: none;
+  margin-block: auto;
+  font: 400 var(--sq-card-size);
+}
+.sq-card-note[data-big] {
+  font: 400 var(--sq-card-big);
+  letter-spacing: -0.01em;
+}
+.sq-card-note-title {
+  overflow: hidden;
+  font-weight: var(--sq-weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Its whole lines, then room where words past them fade out: a note longer than its card shows its
+   next line going, and none is cut by an ellipsis (cardWords.tsx noteBox gives both heights). */
+.sq-card-note-text {
+  overflow: hidden;
+  white-space: pre-line;
+  mask-image: linear-gradient(#000 var(--sq-card-solid, 100%), transparent);
+}
+.sq-card-note[data-big] > .sq-card-note-text {
+  text-wrap: balance;
+}
+/* A link: its address or its title, then its foot. */
+.sq-card-head {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  flex: none;
+  overflow: hidden;
+  font: 400 var(--sq-card-mid);
+  color: var(--sq-text-secondary);
+  letter-spacing: -0.005em;
+}
+.sq-card-head[data-big] {
+  font: 400 var(--sq-card-big);
+  letter-spacing: -0.013em;
+  text-wrap: balance;
+}
+.sq-card-head b {
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-primary);
+}
+/* A file: its extension, its name, then its foot. */
+.sq-card-lead {
+  flex: none;
+  overflow: hidden;
+  font: var(--sq-weight-semibold) var(--sq-card-lead);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  color: var(--sq-text-tertiary);
+  opacity: 0.6;
+}
+.sq-card-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  flex: none;
+  margin-top: auto;
+  overflow: hidden;
+  font: var(--sq-weight-medium) var(--sq-card-name);
+}
+.sq-card-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 var(--sq-card-meta);
+  color: var(--sq-text-secondary);
+  white-space: nowrap;
+}
+.sq-card-head + .sq-card-foot {
+  margin-top: auto;
+}
+.sq-card-name + .sq-card-foot {
+  margin-top: 1px;
+}
+.sq-card-foot > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-card-foot > .sq-icon {
+  flex: none;
+  color: var(--sq-text-tertiary);
+}
+.sq-grid-card[data-missing] .sq-card-name {
+  color: var(--sq-text-secondary);
+}
+
+/* A saved page (cardWords.tsx): the foot is a raised surface, and one hairline holds the picture's
+   edge on every side, also a white page's on the white of the foot. */
+.sq-shell .sq-grid-card[data-page] {
+  background-color: var(--sq-plain-card-fill);
+}
+/* On a tile of a given height (below) the picture takes what the foot leaves. */
+.sq-page-tile[data-page] > img {
+  height: calc(100% - var(--sq-card-foot-height));
+  object-position: 50% 0;
+}
+.sq-shell .sq-grid-card[data-page] > img {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.sq-shell .sq-grid-card[data-page]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
+  pointer-events: none;
+}
+.sq-grid-foot {
+  border-radius: 0 0 var(--sq-radius-card) var(--sq-radius-card);
+  box-shadow: 0 -0.5px 0 var(--sq-line-outline);
+}
+.sq-card-page-foot {
+  box-sizing: border-box;
+  height: 100%;
+  color: var(--sq-text-primary);
+}
+/* The same card as a tile of a given height: on a shelf, in Sort and at Rediscover's end. */
+.sq-page-tile[data-page] {
+  background: var(--sq-plain-card-fill);
+  box-shadow: var(--sq-plain-card-edge);
+}
+.sq-page-tile[data-page] > img:not(:last-child) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+/* Above the picture, whose lower edge its line is. */
+.sq-page-tile[data-page] > .sq-card-page-foot {
+  position: relative;
+  height: var(--sq-card-foot-height);
+  box-shadow: 0 -0.5px 0 var(--sq-line-outline);
+}
+.sq-card-page-name {
+  overflow: hidden;
+  font: var(--sq-weight-medium) var(--sq-card-name);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Hover lifts the card with `translate`, which composes with the positioning transform. */
+.sq-shell .sq-grid-card:hover {
+  translate: 0 var(--sq-lift-hover);
+  box-shadow: var(--sq-card-shadow-hover);
+  transition-duration: var(--sq-dur-hover-in);
+}
+
+/* Selection ring (2 px, 2 px clear of the card, radius 14) and the keyboard focus ring share
+   the geometry. Drawn on ::before so they ride every card animation. */
+.sq-shell .sq-grid-card::before {
+  content: "";
+  position: absolute;
+  inset: var(--sq-selection-ring-offset);
+  border-radius: var(--sq-radius-group);
+  box-shadow: var(--sq-selection-ring);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
+}
+.sq-shell .sq-grid-card[aria-selected="true"],
+.sq-shell .sq-grid-card:focus-visible {
+  outline: none;
+}
+.sq-shell .sq-grid-card[aria-selected="true"]::before {
+  opacity: 1;
+}
+.sq-shell:not([data-by-pointer]) .sq-grid-card:focus-visible::before {
+  box-shadow: var(--sq-focus-ring);
+  opacity: 1;
+}
+.sq-shell .sq-grid-card[aria-selected="true"]:focus-visible::before {
+  box-shadow: var(--sq-selection-ring), var(--sq-focus-ring);
+}
+.sq-grid-tick {
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--sq-accent);
+  color: var(--sq-accent-on);
+  box-shadow: var(--sq-tick-shadow);
+  pointer-events: none;
+  animation: sq-tick-in var(--sq-dur-select) var(--sq-ease-standard);
+}
+@keyframes sq-tick-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--sq-scale-tick-from));
+  }
+}
+.sq-shell .sq-grid:focus-visible {
+  outline: none;
+}
+/* Its last card gone, the grid keeps the focus, and what stands in its place shows so. */
+.sq-shell:not([data-by-pointer]) .sq-grid:focus-visible ~ .sq-shell-state > .sq-shell-state-title {
+  position: relative;
+}
+.sq-shell:not([data-by-pointer])
+  .sq-grid:focus-visible
+  ~ .sq-shell-state
+  > .sq-shell-state-title::before {
+  content: "";
+  position: absolute;
+  inset: -4px -10px;
+  border-radius: var(--sq-radius-row);
+  box-shadow: var(--sq-focus-ring);
+  pointer-events: none;
+}

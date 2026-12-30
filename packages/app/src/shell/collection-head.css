@@ -1,0 +1,251 @@
+/* A collection's name at the head of its own page, in the grid's top inset, which is as tall as
+   this (CollectionHead). The words let a press through to the grid; its links and buttons do not. */
+.sq-shell-head {
+  position: absolute;
+  top: 74px;
+  left: calc(var(--sq-grid-gutter) + 2px);
+  right: var(--sq-grid-gutter);
+  z-index: 1;
+  color: var(--sq-text-primary);
+  pointer-events: none;
+}
+/* That of an opened stack comes over cards that are still on their way out of it. */
+.sq-shell-head[data-run] {
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-shell-head-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  /* The longest name a collection can have, in a window of the usual width. The lines after the
+     third are not seen (HeadName) nor pressed, and the focus ring of the way up is whole. */
+  -webkit-line-clamp: 3;
+  clip-path: inset(-4px);
+  margin: 0;
+  font: var(--sq-type-display);
+  letter-spacing: var(--sq-type-display-tracking);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.sq-shell-head-past {
+  position: relative;
+  top: 2lh;
+}
+.sq-shell-head-parent {
+  font-weight: var(--sq-weight-regular);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-head-parent > :is(a, button) {
+  border-radius: var(--sq-radius-key);
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+  pointer-events: auto;
+  transition: color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-shell-head-parent > :is(a, button):hover {
+  color: var(--sq-text-primary);
+}
+.sq-shell-head-parent > :is(a, button):focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-head-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: var(--sq-space-2);
+  font: var(--sq-type-ui);
+  font-variant-numeric: var(--sq-numeric);
+  line-height: 20px;
+  color: var(--sq-text-secondary);
+}
+.sq-shell-head-facts > .sq-button {
+  pointer-events: auto;
+}
+/* Where new items go, in a collection's head and in the Inbox's line: said as quietly as the count. */
+.sq-saves {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 20px;
+}
+.sq-saves > .sq-icon {
+  flex-shrink: 0;
+}
+.sq-saves-words {
+  flex-shrink: 0;
+  margin-right: -2px;
+}
+.sq-saves-to {
+  flex-shrink: 1;
+  color: var(--sq-text-primary);
+  font-weight: var(--sq-weight-medium);
+}
+.sq-saves .sq-saves-stop {
+  flex-shrink: 0;
+  margin-left: 6px;
+  color: var(--sq-text-secondary);
+}
+.sq-saves .sq-saves-stop[data-alone] {
+  margin-left: 0;
+}
+.sq-saves .sq-saves-stop:hover {
+  color: var(--sq-text-primary);
+}
+/* The collections inside follow the count on its line, and wrap as words do. */
+.sq-shell-head-inside {
+  display: contents;
+}
+.sq-shell-head-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 20px;
+  min-width: 0;
+  line-height: 20px;
+  color: var(--sq-text-primary);
+  text-decoration: none;
+  pointer-events: auto;
+  outline: none;
+  -webkit-user-drag: none;
+}
+/* The room around it that lights: the words and the picture keep their place on the line. */
+.sq-shell-head-link::before {
+  content: "";
+  position: absolute;
+  inset: -4px -8px -4px -5px;
+  z-index: -1;
+  border-radius: var(--sq-radius-row);
+}
+.sq-shell-head-link:hover::before {
+  background: var(--sq-fill-control);
+}
+.sq-shell-head-link:active::before {
+  background: var(--sq-fill-current);
+}
+.sq-shell-head-link:focus-visible::before {
+  box-shadow: var(--sq-focus-ring);
+}
+/* Saves dragged over it: the sidebar's row, lit the same way. */
+.sq-shell-head-link[data-drop-target]::before {
+  background: var(--sq-fill-current);
+  box-shadow: inset 0 0 0 1.5px var(--sq-text-primary);
+}
+.sq-shell-head-link-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.sq-shell-head-count {
+  color: var(--sq-text-secondary);
+}
+.sq-shell-head-more {
+  color: var(--sq-text-secondary);
+}
+.sq-shell-head-mark {
+  display: flex;
+}
+.sq-shell-head-mark > .sq-picture-mark {
+  width: 20px;
+  height: 20px;
+}
+/* Between a shelf and its page (shelfFlight.ts): the page that was left, still, and over it the
+   pictures on their way. Under the toolbar, over the new page, and never in the pointer's way. */
+.sq-flight,
+.sq-flight-still {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sq-flight {
+  z-index: 2;
+}
+.sq-flight-still {
+  background: var(--sq-ground);
+}
+.sq-shell .sq-flight-traveler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  margin: 0;
+  border-radius: var(--sq-radius-card);
+  transform-origin: 0 0;
+  transition: none;
+  will-change: transform;
+}
+/* An agent app's line stands under the name, not under the toolbar. */
+.sq-shell-head > .sq-shell-view-line {
+  position: static;
+  margin-top: 10px;
+}
+/* The view's action (Empty Trash…) ends where the last card does. */
+.sq-shell-view-line > .sq-button {
+  margin-left: auto;
+  pointer-events: auto;
+}
+/* It counts down while a long deletion is under way: the words do not move with the figures. */
+.sq-shell-deleting {
+  font-variant-numeric: var(--sq-numeric);
+}
+/* A second action sits beside the first at the right, 12 px apart. */
+.sq-shell-view-line > :where(.sq-button) + .sq-button {
+  margin-left: var(--sq-space-3);
+}
+
+/* Inside a collection an agent app added to, the app's line in ink. */
+.sq-shell-collection-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  min-width: 0;
+  color: var(--sq-text-primary);
+}
+.sq-shell-collection-line > svg {
+  flex-shrink: 0;
+}
+.sq-shell-collection-line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A collection an agent app changed. The name gives way, the dot
+   stays at the row's end: Ember while the app works, neutral until the collection is opened. */
+.sq-shell-rail .sq-rail-label:has(> .sq-shell-rail-name) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sq-space-2);
+}
+.sq-shell-rail-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.sq-shell-rail-saves {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--sq-text-secondary);
+}
+.sq-shell-rail-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sq-text-secondary);
+}
+.sq-shell-rail-dot[data-working] {
+  background: var(--sq-accent);
+}
