@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// "Show Only These" (round 14, R14-1 A, w10 and w11): the collection's line offers the chip
+// "Show Only These": the collection's line offers the chip
 // "From <App>", which holds the one session's saves; the line's words change; × brings back the
 // collection. On the mock core (App/Agents at work › Live).
 

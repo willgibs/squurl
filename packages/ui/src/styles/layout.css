@@ -1,4 +1,4 @@
-/* §2 Toolbar and §3 sidebar rail. */
+/* The toolbar and the sidebar rail. */
 @layer components {
   /* Three separate capsules floating over the grid. They never form a bar. */
   .sq-toolbar {
@@ -27,7 +27,7 @@
     padding: 4px;
     border-radius: var(--sq-radius-capsule);
   }
-  /* §11 The agent capsule: Ember only for an agent at work, on its icon and the edge. */
+  /* The agent capsule: Ember only for an agent at work, on its icon and the edge. */
   .sq-agent-mark[data-working] {
     color: var(--sq-accent);
   }

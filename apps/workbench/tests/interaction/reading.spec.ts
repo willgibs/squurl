@@ -2,7 +2,7 @@ import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// The note at the foot of the rail while many pictures wait to be read (board R12-2, w9).
+// The note at the foot of the rail while many pictures wait to be read.
 
 // Every step waits on a condition; these limits only bound a hang on a loaded machine.
 test.describe.configure({ timeout: 180_000 });

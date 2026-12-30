@@ -255,7 +255,7 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
     }
 }
 
-/// `MediaResolver` over the ingest lane's `MediaLocator`: an item id and one of the known
+/// `MediaResolver` over ingest's `MediaLocator`: an item id and one of the known
 /// variants, resolved inside the library package or not at all.
 public struct LibraryMediaResolver: MediaResolver {
     let locator: MediaLocator

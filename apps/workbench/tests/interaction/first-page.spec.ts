@@ -1,4 +1,4 @@
-// Lane FF1: the Mac app's window appears when the page says its first screen is drawn
+// The Mac app's window appears when the page says its first screen is drawn
 // (`HostServices.firstFrame`). For a library of several layout pages that is once the first page
 // is laid out and drawn, not after the last: the later pages here wait until the test lets them in.
 import { expect as baseExpect, type Page, test } from "@playwright/test";

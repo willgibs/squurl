@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
-// What agents did (R8-6) in the whole app on the mock core (App/Settings in app › Worked): Claude
+// What agents did in the whole app on the mock core (App/Settings in app › Worked): Claude
 // Desktop made a collection and filled it in one session, Cursor tagged items in another. The
 // mock's history is the truth checked after each undo.
 
@@ -234,7 +234,7 @@ test("an undo from the feed is the person's change: Cmd+Z, once Settings is clos
   );
   await page.keyboard.press("ControlOrMeta+,");
   await expect(settings(page)).toBeVisible();
-  // Settings opens on General the first time (R11-4); the feed is on Agents.
+  // Settings opens on General the first time; the feed is on Agents.
   await settings(page).getByRole("link", { name: "Agents" }).click();
   const session = recent(page).getByRole("listitem", { name: "Story agent" });
   await session.getByRole("button", { name: "Undo Session of Story agent" }).click();

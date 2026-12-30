@@ -1,4 +1,4 @@
-// The library's views (board R11-2, as chosen): the Inbox's line, and the bins pinned to the rail's foot.
+// The library's views (as chosen): the Inbox's line, and the bins pinned to the rail's foot.
 import type { CollectionID, ItemID, LayoutRow } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";

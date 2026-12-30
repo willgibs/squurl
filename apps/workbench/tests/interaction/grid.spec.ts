@@ -1,7 +1,7 @@
 // The grid's interaction tests, in WebKit and Chromium, against the grid mounted as the demo
 // mounts it (src/grid/GridDemo.stories.tsx: the demo's source and hooks). Positions come
 // from the grid's model through window.__grid, never from guessing the DOM. Moved from
-// packages/app/demo/e2e (lane FX1); the cases a gated test already covers were left out.
+// packages/app/demo/e2e; the cases a gated test already covers were left out.
 import { expect, type Page, test } from "@playwright/test";
 import type {} from "../../../../packages/app/demo/api.ts";
 import { POOL, renderArt } from "../../../../packages/app/sample/art.ts";
@@ -164,7 +164,7 @@ test("a drag from empty space lassos and autoscrolls; a drag from a card drags t
   expect(await page.evaluate(() => window.__grid.drags())).toBe(1);
   expect(await selected(page)).toBe(lassoSelection);
 
-  // After clearing, a drag from a card drags just that card and selects nothing (board R11-5).
+  // After clearing, a drag from a card drags just that card and selects nothing.
   await page.keyboard.press("Escape");
   const card = (await onScreen(page))[1];
   if (!card) throw new Error("no card");
@@ -245,7 +245,7 @@ test("column changes keep the first card in view in place and the focus ring rid
   const focused = await page.evaluate(() => window.__grid.ctl?.focusIdx ?? -1);
 
   for (const cols of [2, 8, 3]) {
-    // The card first in view (the lowest index on screen) keeps its place (lane GS1).
+    // The card first in view (the lowest index on screen) keeps its place.
     const anchor = await page.evaluate(() => {
       const c = window.__grid.ctl;
       if (!c) throw new Error("no controller");

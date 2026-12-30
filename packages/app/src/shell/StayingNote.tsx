@@ -15,11 +15,11 @@ export interface StayingNoteProps {
   /** Set while the rail, where the notes have their place, is not there, beside the page or over
    * it: the ones about the library are toasts then, and the others wait. */
   toasts: Toasts | null;
-  /** The app runs from a temporary place: the card that asks to move it (R11-4, w4). */
+  /** The app runs from a temporary place: the card that asks to move it. */
   place: boolean;
   /** The card's "Show in Finder"; absent where the host cannot show the app. */
   onShowApp: (() => void) | undefined;
-  /** The note when an update is ready or was not installed (round 18, R18-3 B). */
+  /** The note when an update is ready or was not installed. */
   update: UpdateNoteView | null;
   onSettings(page: "general"): void;
   announce(text: string): void;

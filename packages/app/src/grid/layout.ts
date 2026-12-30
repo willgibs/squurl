@@ -105,7 +105,7 @@ export const MAX_CARD_ASPECT = 100;
  * The size shown for an item the core has not measured yet (0 by 0 until ingest reads its
  * header and `media.ready` brings the real size), or any size the grid cannot use: 4 by 3, the
  * shape the core gives a note or a link, so a file nobody can measure is never a square nobody
- * chose (lane KC1).
+ * chose.
  */
 export const PLACEHOLDER_SIZE: Readonly<{ w: number; h: number }> = { w: 4, h: 3 };
 
@@ -116,7 +116,7 @@ export function naturalSize(width: number, height: number): { w: number; h: numb
 }
 
 /**
- * Cards with no picture to keep (lane CD1): an item without a natural size (a file nobody can
+ * Cards with no picture to keep: an item without a natural size (a file nobody can
  * draw, an item not measured yet) and every item `of` names (a save whose file is missing) is laid
  * out `height` px tall, the height its words need, in place of a ratio.
  */

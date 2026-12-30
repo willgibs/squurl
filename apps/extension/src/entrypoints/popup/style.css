@@ -1,8 +1,6 @@
 @import "../../panel-colors.css";
 
-/* Design round 12, board R12-3 option A, with radii --sq-radius-row and capsule. Round 17's rows:
-   board 1, option C.
-   Every sign stands centered 24 px from the panel's left edge, with its words at 42; everything at
+/* Every sign stands centered 24 px from the panel's left edge, with its words at 42; everything at
    the other side ends 14 px from that edge. */
 html,
 body {

@@ -36,7 +36,7 @@ interface Setup {
   /** "loading" never answers queries; "busy" refuses only the grid's page read (the error
    * state); "locked" refuses every call. */
   core?: "ok" | "loading" | "busy" | "locked" | "damaged";
-  /** The library did not open for this reason: the Mac app's sentence and host (lane LO2). */
+  /** The library did not open for this reason: the Mac app's sentence and host. */
   failure?: Reason;
   /** With `core: "damaged"`: the copy's action is pressed, so the question shows. */
   confirm?: boolean;
@@ -283,7 +283,7 @@ export const NoResults: Story = { args: { initial: { search: "zzzz" } } };
  */
 export const ErrorState: Story = { args: { core: "busy" } };
 /** The sample library, marked as such at the foot of the rail. */
-/** The library did not open (lane LO2): each failure's sentence and actions. */
+/** The library did not open: each failure's sentence and actions. */
 export const NotOpenLocked: Story = { args: { failure: "locked" } };
 export const NotOpenNewer: Story = { args: { failure: "newer" } };
 export const NotOpenLinkedFolder: Story = { args: { failure: "linked-folder" } };
@@ -293,7 +293,7 @@ export const NotOpenNotAllowed: Story = { args: { failure: "not-allowed" } };
 export const NotOpenDiskFull: Story = { args: { failure: "disk-full" } };
 export const NotOpenReadOnly: Story = { args: { failure: "read-only" } };
 export const NotOpenOther: Story = { args: { failure: "other" } };
-/** A damaged library whose newest good copy is offered (lane SN1). */
+/** A damaged library whose newest good copy is offered. */
 export const DamagedWithCopy: Story = {
   args: { core: "damaged" },
   tags: ["snap-day-2026-12-25"],

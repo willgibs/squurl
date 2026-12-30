@@ -745,7 +745,7 @@ describe("the core's order and times", () => {
       at,
       ...(read ? { read: { calls: 3, items: 12 } } : {}),
     });
-    // Listed by id, newest first; the read (a2) was merged into later, so its time is the newest.
+    // Listed by id, newest first; the read was merged into later, so its time is the newest.
     const activities = [
       a("act_3", "2026-11-13T21:45:00Z"),
       a("act_2", "2026-11-13T21:50:00Z", true),

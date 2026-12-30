@@ -115,7 +115,7 @@ function ShelfImpl(p: ShelfProps): ReactElement {
       className="sq-collection"
       data-index={p.index}
       data-id={c.id}
-      // A target for files dropped from outside the window (round 17, R17-2 a3).
+      // A target for files dropped from outside the window.
       data-drop={own ? `collection:${c.id}` : undefined}
       data-dragging={p.lifted === null ? undefined : ""}
       aria-setsize={p.count}

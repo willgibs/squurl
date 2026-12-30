@@ -1,4 +1,4 @@
-// Pictures that arrive from a watched folder or the iPhone (round 17, R17-2 c and d, A): one
+// Pictures that arrive from a watched folder or the iPhone: one
 // quiet toast per run, "3 pictures arrived from iPhone" with Show, counting up while more arrive.
 // An Undo toast of the person's own goes first; while the page is hidden the run gathers and is
 // said once when the page is seen. What arrived while Squurl was closed is the difference between

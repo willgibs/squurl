@@ -1,4 +1,4 @@
-// Which rows the card's menu holds, and in which groups (design round 17, R17-3 A). Kept apart
+// Which rows the card's menu holds, and in which groups. Kept apart
 // from the component so each case (a picture, a link, several, a browser) is a plain test.
 import { isPage } from "@squurl/api/page-card";
 import type { Collection, Item } from "@squurl/api/types";
@@ -41,7 +41,7 @@ export interface Row {
   id: RowId;
   text: string;
   shortcut?: string;
-  /** Dimmed, with `why` as its tooltip (lane MF1: the file it needs is missing). */
+  /** Dimmed, with `why` as its tooltip (the file it needs is missing). */
   disabled?: boolean;
   why?: string;
 }
@@ -118,7 +118,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   });
   let groups: Row[][];
   if (c.count > 1) {
-    // Each acts on the saves whose files are there; with none left, the row is dimmed (MF1).
+    // Each acts on the saves whose files are there; with none left, the row is dimmed.
     const missing = c.missing ?? 0;
     const gone = (row: Row, left: number | null): Row[] =>
       (left ?? 0) > 0 ? [row] : missing > 0 ? [{ ...row, disabled: true, why: FILES_MISSING }] : [];

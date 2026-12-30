@@ -105,7 +105,7 @@ function runShownKey(popup: HTMLElement, e: globalThis.KeyboardEvent, ran: { don
 }
 
 /**
- * A menu of actions (recipes §14): the overlay surface with 30 px rows like
+ * A menu of actions: the overlay surface with 30 px rows like
  * the rail, highlighted with the neutral current fill. Arrow keys move, Enter picks, typing
  * jumps to a matching item, Escape closes and returns focus to the trigger. A key a row shows
  * runs that row (`runShownKey`). Base UI's Root stands here, with what it opens; the trigger, in

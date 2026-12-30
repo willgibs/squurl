@@ -6,7 +6,7 @@ import { tagName } from "./labels.ts";
 import { FSI, PDI, plural } from "./messages.ts";
 import { VERSION_MAX } from "./partWords.ts";
 
-/** Settings → General, "Backups and history" (round 16, R16-3): the days are the contract's, not settings. */
+/** Settings → General, "Backups and history": the days are the contract's, not settings. */
 export const TRASH_KEPT_LINE = `Deleted ${TRASH_DAYS} days after they were moved there.`;
 
 export const ACTIVITY_KEPT_LINE = `Kept for ${ACTIVITY_KEEP_DAYS} days on the Activity page, for review and undo.`;
@@ -35,7 +35,7 @@ export function aboutVersion(version: string, build?: string): string | null {
   return `Version ${FSI}${v}${PDI}${b ? ` (${FSI}${b}${PDI})` : ""} · Squurl is free and stays on this Mac`;
 }
 
-// Settings → Tags (round 16, R16-2). A tag's name inside a sentence is cleaned and isolated
+// Settings → Tags. A tag's name inside a sentence is cleaned and isolated
 // (FSI ... PDI), as `deleteForeverTitle`, so its letters cannot reorder the sentence.
 const quoted = (text: string) => `“\u2068${cleanUntrustedText(text)}\u2069”`;
 

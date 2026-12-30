@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory } from "../helpers/story.ts";
 
-// Squurl's own updates (rounds 13, 16 and 18): Settings' Updates group, the note at the rail's
+// Squurl's own updates: Settings' Updates group, the note at the rail's
 // foot, the toast once after an update and About's list, with the fake host's update state
 // (src/shell/fakeHost.ts). Nothing here restarts anything: the fake host only records.
 

@@ -143,7 +143,7 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
   };
 }
 
-/** The popover (w6), inside the toolbar's popover root. */
+/** The popover, inside the toolbar's popover root. */
 export interface AgentsPanelProps {
   agents: AgentsAtWork;
   /** Settings, on one of the two pages about agents, or the items that a line speaks of. */
@@ -198,7 +198,7 @@ export function AgentsPanel({
             ? "Pausing…"
             : (idle?.action ?? (paused ? "Resume All" : "Pause All"))}
       </Button>
-      {/* Round 15: between the head and the foot, the apps and "Recent activity" scroll as one. */}
+      {/* Between the head and the foot, the apps and "Recent activity" scroll as one. */}
       <div className="sq-shell-agents-middle">
         {idle ? (
           <div id={said} className="sq-shell-agents-idle">

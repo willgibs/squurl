@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { ItemFilter, ItemID } from "@squurl/api/types";
 import { openStory } from "../helpers/story.ts";
 
-// More like this (round 14, R14-1 A) on the mock core: the card's menu and the Inspector ask,
+// More like this on the mock core: the card's menu and the Inspector ask,
 // the grid shows the nearest pictures under a "Like" chip, and every other chip narrows them.
 
 const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");

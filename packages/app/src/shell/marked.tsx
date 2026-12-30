@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The shown name with the typed text in bold where it first appears (round 10). */
+/** The shown name with the typed text in bold where it first appears. */
 export function marked(name: string, typed: string): ReactNode {
   const t = typed.trim().toLowerCase();
   const at = t ? name.toLowerCase().indexOf(t) : -1;

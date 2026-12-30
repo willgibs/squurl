@@ -19,7 +19,7 @@ export interface AgentCapsuleProps {
 }
 
 /**
- * The agent capsule (recipes §11): while an agent works, the agents button leaves the actions capsule
+ * The agent capsule: while an agent works, the agents button leaves the actions capsule
  * for its own glass capsule with the icon in Ember, the thin Ember edge, who and what, and Pause. It
  * crossfades in and out over `--sq-dur-crossfade` (Reduce Motion: no fade); nothing pulses.
  */

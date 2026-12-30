@@ -3,7 +3,7 @@ import { type ReactElement, useEffect, useRef } from "react";
 import { READ_ALL, readingDone, readingTitle } from "./messages.ts";
 
 /**
- * The note at the foot of the rail while many pictures wait to be read (board R12-2, w9). It is
+ * The note at the foot of the rail while many pictures wait to be read. It is
  * not a control: no role, no focus, nothing happens on a click.
  */
 export function ReadingNote({

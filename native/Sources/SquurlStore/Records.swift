@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 import SquurlModels
 
-/// What an item is. Stored as text so later lanes can add kinds without a migration.
+/// What an item is. Stored as text, so that a kind can be added without a migration.
 public enum ItemKind: String, Codable, Hashable, Sendable, CaseIterable {
     case image, gif, video, url, post, note, file
 }
@@ -367,7 +367,7 @@ public struct ActivityRecord: Hashable, Sendable, Identifiable {
     /// Why `undo` refuses it (`deleted_forever`, `needs_deleted_item`, `needs_deleted_board`), nil
     /// while it can be undone.
     public var cannotUndo: String? = nil
-    /// Set on a read (contract 0.14.0): how many calls were merged and how many items returned.
+    /// Set on a read: how many calls were merged and how many items returned.
     public var read: API.ActivityRead? = nil
 }
 

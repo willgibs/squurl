@@ -51,7 +51,7 @@ export function useClients(
   return { store, snap };
 }
 
-/** The activity store for a client while `active` (what agents did, R8-6). */
+/** The activity store for a client while `active` (what agents did). */
 export function useActivity(
   client: CoreClient,
   active: boolean,

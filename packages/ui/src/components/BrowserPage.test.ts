@@ -66,7 +66,7 @@ describe("browserLine", () => {
     expect(
       browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: seen }, blocked),
     ).toBe("Cannot connect while Squurl runs from a temporary place");
-    // w6 draws the browser that never connected (Tern) with its own line, not the reason.
+    // The browser that never connected (Tern) keeps its own line, not the reason.
     expect(browserLine({ ...chrome, enabled: true }, blocked)).toBe(
       "No extension found. Add it to this browser, then come back.",
     );

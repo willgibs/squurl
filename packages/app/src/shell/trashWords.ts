@@ -4,7 +4,7 @@ import { cleanUntrustedText } from "@squurl/ui";
 import { plural } from "./messages.ts";
 
 /**
- * The Delete Forever question's title (w4): by count, and for one item its title in quotation
+ * The Delete Forever question's title: by count, and for one item its title in quotation
  * marks, shortened as the built dialogs shorten a name and isolated (FSI ... PDI) so its letters
  * cannot reorder the sentence around it.
  */
@@ -17,7 +17,7 @@ export function deleteForeverTitle(count: number, title?: string): string {
 export const DELETE_FOREVER_TEXT =
   "They leave your library and this Mac, and every collection they were in.";
 
-/** The Empty Trash question's body (w5), with what the Trash holds. */
+/** The Empty Trash question's body, with what the Trash holds. */
 export function emptyTrashText(items: number, boards = 0): string {
   const all = [
     ...(items > 0 || boards === 0 ? [plural(items, "item")] : []),
@@ -37,7 +37,7 @@ export function deletingText(all: boolean, left = 0): string {
   return left > 0 ? `${what}: ${plural(left, "item")} left.` : `${what}.`;
 }
 
-/** The toast after a deletion forever (w9): it offers no Undo. */
+/** The toast after a deletion forever: it offers no Undo. */
 export function deletedForever(items: number, boards = 0): string {
   if (boards === 0) return `Deleted ${plural(items, "item")} forever`;
   const both = items > 0 ? `${plural(items, "item")} and ` : "";

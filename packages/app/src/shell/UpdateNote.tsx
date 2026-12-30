@@ -3,8 +3,8 @@ import { type ReactElement, useId } from "react";
 import type { UpdateNoteView } from "./updateNote.ts";
 
 /**
- * The note at the foot of the rail when an update is ready, or could not be installed (round 18,
- * R18-3 B, w2 and w6), and when backups fail: above Hidden and Trash, under the reading note when
+ * The note at the foot of the rail when an update is ready, or could not be installed,
+ * and when backups fail: above Hidden and Trash, under the reading note when
  * both show. It stays until one of its buttons is pressed. Built as the place card is: when it goes
  * while one of its buttons has focus, focus moves to the next control of the foot.
  */

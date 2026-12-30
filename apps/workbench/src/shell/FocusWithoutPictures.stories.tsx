@@ -1,4 +1,4 @@
-// A save without a picture opens as what it is (lane KC2, R10-4), set as type on the ground: a
+// A save without a picture opens as what it is, set as type on the ground: a
 // note's words, a link's address, a file's type and name. The stand-in host does what the
 // real core does: no address for a note or a link, one that fails to load for a file and for a
 // video with no frame. The newest saves are rewritten to these cases. Every picture is drawn here
@@ -32,7 +32,7 @@ interface Setup {
   toggle?: boolean;
   /** A browser's host: no Open in, no Show in Finder. */
   browser?: boolean;
-  /** The opened save's original is missing (MF1's panel wins). */
+  /** The opened save's original is missing: its panel wins. */
   missing?: boolean;
   /** Links have addresses a test answers as it likes (late, failing). */
   asked?: boolean;
@@ -367,7 +367,7 @@ export const FileLongName: Story = { args: { open: "fileLong" } };
 export const FileInBrowser: Story = { args: { open: "file", browser: true } };
 /** A picture that would take too much memory: the file it is, why it is not seen, and its way out. */
 export const TooLarge: Story = { args: { open: "large" } };
-/** A file whose original is missing: MF1's panel, not the file's page. */
+/** A file whose original is missing: that panel, not the file's page. */
 export const MissingFile: Story = { args: { open: "file", missing: true } };
 /** The window at its smallest (720 by 500), the Inspector hidden: the note fits the room. */
 export const Narrow: Story = { tags: ["snap-width-720", "snap-height-500"] };
@@ -376,7 +376,7 @@ export const InspectorNarrow: Story = {
   args: { open: "file", toggle: true },
   tags: ["snap-width-720"],
 };
-/** A video with no frame keeps FV1's panel (for the interaction test). */
+/** A video with no frame keeps the panel for a video that cannot be played (for the interaction test). */
 export const VideoNoFrame: Story = { args: { open: "video" }, tags: ["no-snap"] };
 /** Nothing opened: the interaction test opens what it needs. */
 export const Closed: Story = { args: { open: null }, tags: ["no-snap"] };

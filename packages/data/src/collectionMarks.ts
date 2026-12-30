@@ -1,5 +1,4 @@
-// Collections an agent app changed, for the rail's dot and the line inside a collection (round 12,
-// board 1, option A, w7 to w9). Only the `agent.activity` events this window receives feed it, and
+// Collections an agent app changed, for the rail's dot and the line inside a collection. Only the `agent.activity` events this window receives feed it, and
 // nothing is stored: after a restart no dot and no line remain.
 //
 // A change (its event says what it `touched`) by an agent or command-line app marks every
@@ -38,7 +37,7 @@ export interface CollectionMark {
   clientName: string;
 }
 
-/** The line inside a collection (w9): what one app's newest session added there. */
+/** The line inside a collection: what one app's newest session added there. */
 export interface CollectionLine {
   clientId: ClientID;
   /** Untrusted. */

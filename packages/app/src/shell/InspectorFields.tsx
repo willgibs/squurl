@@ -1,4 +1,4 @@
-// The two fields "+ Tag" and "+ Collection" turn into (round 10's matching and keys): typing
+// The two fields "+ Tag" and "+ Collection" turn into: typing
 // narrows the list under the field, Return takes the highlighted row, Escape gives the row of
 // offers back. A tag field stays open for the next tag; a collection chosen closes its own.
 import type { Collection, Item, Tag as TagRecord } from "@squurl/api/types";
@@ -93,7 +93,7 @@ export function TagField({
         rule: options.length > 0,
         choose: () => add(target),
       });
-    // Round 16 (R16-2): the way to the Tags page, last, under a rule. Focus goes back to the offer
+    // The way to the Tags page, last, under a rule. Focus goes back to the offer
     // first, so Settings returns it there when it closes.
     if (onManage && options.length > 0)
       options.push({

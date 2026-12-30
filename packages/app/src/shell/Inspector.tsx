@@ -59,11 +59,11 @@ export interface InspectorProps {
   onReveal?: ((id: ItemID) => Promise<void>) | undefined;
   /** Takes the item out of the Trash. */
   onRestore?: (() => Promise<unknown>) | undefined;
-  /** The item's file is missing (lane MF1): its line says so. */
+  /** The item's file is missing: its line says so. */
   fileMissing?: boolean | undefined;
   /** The shell's library, for the text read in its pictures. */
   library?: LibraryStore | null | undefined;
-  /** "More Like This" (round 14); absent: no section. */
+  /** "More Like This"; absent: no section. */
   similar?: SimilarSource | undefined;
   /** The boards it is on; absent: no section. */
   boards?: BoardsSource | undefined;
@@ -75,7 +75,7 @@ export interface InspectorProps {
   onShow(): void;
   /** What stands on the stage in place of a picture: what it says there is not said here again. */
   page?: FocusPage["kind"] | undefined;
-  /** A color's "Show Items of This Color" (round 14): the grid under that Color chip. */
+  /** A color's "Show Items of This Color": the grid under that Color chip. */
   onShowColor?: ((color: RGB24) => void) | undefined;
   /** Everything by the maker of what is shown. */
   onShowMaker?: ((name: string) => void) | undefined;
@@ -247,7 +247,7 @@ export function Inspector({
 /**
  * The title, edited in place as a field styled like the title. It wraps but stays one value: a line
  * break typed or pasted becomes a space, and Return commits. With no title of its own, the field
- * shows the name its card goes by (lane IN1); "Untitled" only when nothing names it.
+ * shows the name its card goes by; "Untitled" only when nothing names it.
  */
 function Title({
   item,

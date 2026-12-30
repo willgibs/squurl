@@ -181,7 +181,7 @@ enum ShellSmoke {
             NSApplication.shared.sendAction(action, to: item.target, from: item)
         }
         run("mode.collections")
-        // Go checks the page that shows and dims neither (FX3 decision 8).
+        // Go checks the page that shows and dims neither.
         let switched = await settle {
             actions.pageStates["mode.collections"]?.checked == true
                 && actions.pageStates["mode.library"]?.checked == false
@@ -707,7 +707,7 @@ enum ShellSmoke {
             begin("a window that stays closed")
             await checkClosedWindow(host, library, check)
 
-            // MF1: a file removed from the library while the page runs. The core notices it and
+            // A file removed from the library while the page runs. The core notices it and
             // says so; the card shows the mark without being opened or the page reloaded, and
             // loses it once the file is put back.
             begin("a file removed from the library while the page runs")
@@ -744,7 +744,7 @@ enum ShellSmoke {
                     "picture \(text(live["good"])); its original was not found to move")
             }
 
-            // FC1, last because it reloads the page: a file removed from the library before the
+            // Last because it reloads the page: a file removed from the library before the
             // page starts. Its card says the file is missing without being opened, from the real
             // core's answer.
             begin("a file removed from the library before the page starts")
@@ -839,7 +839,7 @@ enum ShellSmoke {
 
     /// The removed file's card once it is marked missing (`want` true) or once it is not (false):
     /// "missing" or "no mark", after how many `ms`, its picture's state, and whether the focused
-    /// view opened (it must not have). A missing card says so in its words (lane CD1: a plain card,
+    /// view opened (it must not have). A missing card says so in its words (a plain card,
     /// no picture); a picture card with no words would show the round mark instead.
     private static let missingMarkCheck = #"""
         const out = {};
@@ -940,7 +940,7 @@ enum ShellSmoke {
         const add = await rpc("items.add",
           { inputs: [{ kind: "file", path: image }, { kind: "file", path: impostor },
             { kind: "file", path: svg },
-            // Saves the core makes no picture for (lane KC1): a note, a link by its address and
+            // Saves the core makes no picture for: a note, a link by its address and
             // a file it cannot read. Each card must still say what it is (`cardsSay`).
             { kind: "note", text: "Kerning notes: tighten the wordmark at small sizes.",
               title: "Kerning notes" },
@@ -1253,7 +1253,7 @@ enum ShellSmoke {
             : `thumbnail ${thumb}, part ${part}, original ${refused} and ${whole} wide, pwned ${window.__pwned}`;
         }
         // Every card in the grid shows a loaded picture or visible words: a note, a link and a
-        // file with no picture are never a blank tile (lane KC1). Polled until it holds (the
+        // file with no picture are never a blank tile. Polled until it holds (the
         // file's picture must fail first); `ceiling` only bounds a failure.
         \#(cardShows)
         const cardFor = (id) => {
@@ -1262,7 +1262,7 @@ enum ShellSmoke {
           return idx < 0 ? null : document.querySelector(`.sq-grid [data-idx='${idx}']`);
         };
         // The impostor, when kept, is an image whose picture can never be made: an image keeps
-        // its ground and never shows words (KC1 decision 3), so it is the one card left out.
+        // its ground and never shows words, so it is the one card left out.
         const cardsShown = () => {
           const impostor = ids.bad ? cardFor(ids.bad) : null;
           return [...document.querySelectorAll(".sq-grid-card")].filter((c) => c !== impostor);

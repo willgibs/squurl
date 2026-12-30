@@ -242,7 +242,7 @@ export class ClientsStore {
   }
 
   /**
-   * Gives a paired app a name of the person's own (board R13-2 A); the list shows it once the core
+   * Gives a paired app a name of the person's own; the list shows it once the core
    * confirms. The app is not told.
    */
   rename(id: ClientID, name: string): Promise<void> {

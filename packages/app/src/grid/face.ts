@@ -1,4 +1,4 @@
-// What a card shows (lane KC1): its picture, or the save's own words on the card's ground. Kept
+// What a card shows: its picture, or the save's own words on the card's ground. Kept
 // apart from the component so the rule is tested without a DOM.
 import type { ReactNode } from "react";
 

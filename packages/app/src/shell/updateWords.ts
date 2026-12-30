@@ -6,7 +6,7 @@ import { squurl } from "./updateNote.ts";
 
 /** What Settings shows: the rows in order, the switch among them while updates can run. */
 export interface UpdatesWords {
-  /** The status row comes before the switch (an update waits: round 18). */
+  /** The status row comes before the switch (an update waits). */
   first: boolean;
   /** The switch row's state; absent while updates are off. */
   automatic: boolean | null;
@@ -32,7 +32,7 @@ const OFF_LINE: Record<NonNullable<UpdateState["reason"]>, string> = {
   "not-in-applications": "Squurl cannot update itself while it runs from a temporary place.",
 };
 
-/** What a page with no host updates shows: this build does not check (Fable's answer 14). */
+/** What a page with no host updates shows: this build does not check. */
 export function noUpdates(current: string): UpdateState {
   return {
     phase: "off",
@@ -64,7 +64,7 @@ export function checkedWhen(iso: string | null, now: number, timeZone?: string):
   return day(at) === day(now) ? `today at ${when}` : when;
 }
 
-/** Settings › General › Updates for a state (round 16, A; Fable's answers of 8 December). */
+/** Settings › General › Updates for a state. */
 export function updatesWords(s: UpdateState, now: number, timeZone?: string): UpdatesWords {
   const when = checkedWhen(s.lastChecked, now, timeZone);
   const checkNow: UpdateAction = { does: "check", label: "Check Now" };

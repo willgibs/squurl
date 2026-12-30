@@ -24,7 +24,7 @@ test("the same seed gives the same library, ids included", async () => {
   expect(cols.collections.some((x) => x.parentId)).toBe(true);
   const records = await a.items.get({ ids: pa.rows.slice(0, 20).map((r) => r[0]) });
   expect(records.items).toHaveLength(20);
-  // A record holds the contract's fields only, not the mock's own (its size is spread in, lane NS1).
+  // A record holds the contract's fields only, not the mock's own (its size is spread in).
   for (const item of records.items) {
     expect(Object.keys(item)).not.toContain("contentKey");
     expect(Object.keys(item)).not.toContain("ingest");

@@ -2,7 +2,7 @@ import { expect as baseExpect, type Locator, type Page, test } from "@playwright
 import { doubleClick, still } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
-// The Trash (board R11-1, A, as chosen): Delete Forever and Empty Trash ask first, send one
+// The Trash (as chosen): Delete Forever and Empty Trash ask first, send one
 // command, and say what went in a toast with no Undo. The story fills the Trash with 13 items.
 
 test.describe.configure({ timeout: 180_000 });
@@ -635,7 +635,7 @@ test("focus stays in the grid when Restore or Delete Forever take the focused ca
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Empty Trash", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
-  // The empty grid has nothing to show focus on (lane FC1).
+  // The empty grid has nothing to show focus on.
   await expect(page.locator(".sq-shell-rail a[href='#trash']")).toBeFocused();
 });
 

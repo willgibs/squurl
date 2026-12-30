@@ -1,4 +1,4 @@
-// Pictures of a color (contract 0.22.0): the distance, the shared list, the condition, the order
+// Pictures of a color: the distance, the shared list, the condition, the order
 // nearest_color and its paging, and library.colors, on palettes chosen through MockOptions.library.
 import { readFileSync } from "node:fs";
 import { oklab } from "@squurl/api/color-order";

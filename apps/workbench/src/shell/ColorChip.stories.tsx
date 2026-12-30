@@ -1,4 +1,4 @@
-// Color as a search condition (design round 14, R14-1 A): the Color chip, the popover behind it
+// Color as a search condition: the Color chip, the popover behind it
 // (the library's colors, Recent and "Pick a Color on Screen…"), the typed `color:` list, the row
 // that offers a color's plain name, and "Closest Color" in the View menu. "Pick a Color on Screen…"
 // is the fake host's; nothing here starts the Mac's sampler.
@@ -179,10 +179,10 @@ export const Unread: Story = { args: { unread: true }, tags: ["no-snap"] };
 /** A "Like" chip and a Color chip (for the tests). */
 export const LikeAndColor: Story = { args: { chip: true, like: true }, tags: ["no-snap"] };
 
-/** w7: the Color chip in the capsule; the pictures that hold it, nearest first. */
+/** The Color chip in the capsule; the pictures that hold it, nearest first. */
 export const Chip: Story = { args: { chip: true } };
 
-/** w8: the chip's click opens the popover: the library's colors, Recent and the sampler. */
+/** The chip's click opens the popover: the library's colors, Recent and the sampler. */
 export const Popover: Story = {
   args: { chip: true, recent: true, sampler: true, drive: "popover" },
 };

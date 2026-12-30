@@ -479,7 +479,7 @@ export const ItemMenu: Story = {
   },
 };
 
-/** The card's menu on one picture (R17-3 A). */
+/** The card's menu on one picture. */
 export const ItemMenuPicture: Story = {
   args: { mac: true, prepare: firstOf(["image"]), drive: openCardMenu },
 };

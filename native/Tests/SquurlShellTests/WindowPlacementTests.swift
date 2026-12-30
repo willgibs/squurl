@@ -77,7 +77,7 @@ import WebKit
         #expect(back.size == CGSize(width: 640, height: 452))
     }
 
-    /// The window never narrows past 720 by 500 (round 15): the toolbar is whole from there up.
+    /// The window never narrows past 720 by 500: the toolbar is whole from there up.
     @Test func theMinimumIs720By500() {
         #expect(ShellChrome.minimumContentSize == CGSize(width: 720, height: 500))
     }

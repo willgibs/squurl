@@ -1,5 +1,5 @@
 // A note's words as a field: the Inspector's Note on any other item, and a note's own page on the
-// stage (lane IN1), so a note's words show once. Edited in place, growing with its text, saved on
+// stage, so a note's words show once. Edited in place, growing with its text, saved on
 // leaving the field and on Cmd+Return; Escape puts back the text it opened with. A refused save
 // keeps the person's text in the field (the shell says why). The text is only ever a value.
 import { type ReactElement, useRef } from "react";

@@ -103,13 +103,13 @@ export interface ToastProviderProps {
   children?: ReactNode;
   /** How long before a toast leaves on its own (`--sq-toast-timeout`); 0 keeps it. */
   timeout?: number;
-  /** True while the selection bar is open: toasts then sit 8 px above it (recipes §14). */
+  /** True while the selection bar is open: toasts then sit 8 px above it. */
   aboveSelectionBar?: boolean;
   toastManager?: ToastManager;
 }
 
 /**
- * Toasts (recipes §14), drawn by `ToastStack` once its code is here. One raised before that waits
+ * Toasts, drawn by `ToastStack` once its code is here. One raised before that waits
  * for it; if it cannot be fetched, its words are said plainly for as long as the toast would stand.
  */
 export function ToastProvider({

@@ -824,7 +824,7 @@ extension LibraryStore {
     /// The size an item is laid out at, answered at read time rather than stored, because an
     /// item put back by undo or redo from an older activity log brings its stored size with it.
     ///
-    /// A link with no picture has no natural size (lane LS1): it is answered 0 x 0, as a file
+    /// A link with no picture has no natural size: it is answered 0 x 0, as a file
     /// nobody measured is, so the grid lays it out as a short plain card from the first read.
     /// Links saved before then hold the old 800 x 600 placeholder. A link kept as a file (an
     /// internet shortcut) has an original and its own measured size, and so does a link that
@@ -884,7 +884,7 @@ extension LibraryStore {
     }
 
     /// What a trash, restore, hide or unhide sets. Who trashed it goes with `trashed_at`, named as
-    /// this request's activity names its client (contract 0.16.0).
+    /// this request's activity names its client.
     static func stateColumns(
         _ column: String, _ on: Bool, _ tx: WriteTx, _ context: MutationContext
     ) throws -> SQLRow {

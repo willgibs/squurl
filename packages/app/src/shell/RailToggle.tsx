@@ -1,4 +1,4 @@
-// Round 15, R15-1: the rail hides by hand. Shown, its toggle is the rail top row's 28 px square
+// The rail hides by hand. Shown, its toggle is the rail top row's 28 px square
 // muted button; hidden, a 40 px glass circle after the window buttons' place, on the toolbar's
 // line. Both run the same toggle (⌃⌘S, View › Hide Sidebar, the palette's row).
 import { Icon, IconButton, Tooltip } from "@squurl/ui";

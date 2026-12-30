@@ -1,5 +1,5 @@
 /*
- * The shell (recipes §2 to §6, §12, §14). Values come from the tokens; anything the handoff does
+ * The shell. Values come from the tokens; anything the handoff does
  * not draw is marked DERIVED. Unlayered, so it restyles the grid's neutral defaults.
  */
 
@@ -35,7 +35,7 @@
 /* A board's picture (boards/still.ts) has no shell around it and may have a scheme of its own. */
 .sq-shell,
 .sq-still {
-  /* One card for every save without a picture (lane LF2), in the grid and on the focused view's
+  /* One card for every save without a picture, in the grid and on the focused view's
      stage: the raised surface (white in Light, a step over the ground in Dark), a hairline, no
      shadow, the grid card's radius. A missing file keeps the grey fill, so it alone reads as
      absent. */
@@ -56,7 +56,7 @@
   flex: 1;
   align-self: stretch;
 }
-/* Round 15, R15-1: the rail hidden by hand. The grid's first card at 16 (the selection bar and the
+/* The rail hidden by hand. The grid's first card at 16 (the selection bar and the
    palette follow --sq-grid-left), the toolbar after the toggle, and the window buttons' place, then the
    40 px glass toggle, on the toolbar's line. The strip across the window's top left of the
    toolbar drags the window, as the rail's top row did. */
@@ -122,7 +122,7 @@
     animation-name: sq-fade-out;
   }
 }
-/* Board R11-2: the list scrolls when collections are many and Hidden and Trash stay at the foot.
+/* The list scrolls when collections are many and Hidden and Trash stay at the foot.
    The list keeps 4 px of room on each side for a row's focus halo. */
 .sq-shell-rail > .sq-rail-nav {
   flex: 1;
@@ -147,9 +147,9 @@
   flex-direction: column;
   gap: 2px;
 }
-/* Board R11-4 (w4): the card while the app runs from a temporary place, above the reading note,
+/* The card while the app runs from a temporary place, above the reading note,
    Hidden and Trash. Neutral, as the reading note; its button sits on the raised surface. */
-/* Round 14, R14-2 w7: the sample library's note takes the same box; its Leave is the plain
+/* The sample library's note takes the same box; its Leave is the plain
    neutral button the board draws (not the place card's raised one). */
 .sq-shell-place,
 .sq-shell-sample-note {
@@ -174,7 +174,7 @@
 .sq-shell-place .sq-button[data-variant="neutral"]:hover {
   background: var(--sq-button-neutral-hover);
 }
-/* Round 18 (R18-3 B, w2 and w6): the note when an update is ready or was not installed, built as
+/* The note when an update is ready or was not installed, built as
    the place card, under the reading note; its two buttons stack as the board draws them. */
 .sq-shell-update-actions {
   display: flex;
@@ -182,7 +182,7 @@
   align-items: flex-start;
   gap: 6px;
 }
-/* Board R12-2 (w9): the note while many pictures wait to be read, above Hidden and Trash. The
+/* The note while many pictures wait to be read, above Hidden and Trash. The
    bar's track is the built video track (the board's own track has no token). The bar changes
    without animation. */
 .sq-shell-reading {
@@ -256,11 +256,11 @@
 .sq-shell-toolbar-wrap .sq-glass {
   pointer-events: auto;
 }
-/* The rail hidden by hand (R15-1): the toolbar after the toggle. */
+/* The rail hidden by hand: the toolbar after the toggle. */
 .sq-shell[data-rail-hidden] .sq-shell-toolbar-wrap {
   left: var(--sq-rail-toggle-end);
 }
-/* The tag the library is narrowed to, as a token in the search field (recipes §6, §8, §14). A
+/* The tag the library is narrowed to, as a token in the search field. A
    long name ends in an ellipsis and never pushes the text out of the capsule. */
 .sq-shell-tag-token {
   flex: 0 1 auto;
@@ -281,7 +281,7 @@
 .sq-shell-tag-token > .sq-tag-remove {
   flex: none;
 }
-/* Board R11-2, w6: the kind chip stops at 170 px; the kinds it lists end in an ellipsis. */
+/* The kind chip stops at 170 px; the kinds it lists end in an ellipsis. */
 .sq-shell-kind-chip {
   max-width: 170px;
 }
@@ -309,11 +309,11 @@
     outline-offset: -1.5px;
   }
 }
-/* Board R11-2, w4: the View menu's width. */
+/* The View menu's width. */
 .sq-shell-view-menu {
   min-width: 236px;
 }
-/* Round 12, board 1 (A): the agents button, the agent capsule beside the actions capsule, the popover. */
+/* The agents button, the agent capsule beside the actions capsule, the popover. */
 .sq-shell-toolbar-end {
   position: relative;
   display: flex;
@@ -333,13 +333,13 @@
   flex: none;
 }
 /* Too narrow for the capsule: it is laid out where nobody sees it, so that its width stays known,
-   and the agents button with its dot stands for it in the actions capsule (w4). */
+   and the agents button with its dot stands for it in the actions capsule. */
 .sq-shell-toolbar-end > .sq-agent-capsule[data-folded] {
   position: absolute;
   right: 0;
   visibility: hidden;
 }
-/* w1: while the agent capsule shows, the search keeps its left edge and narrows from 420 to 320
+/* While the agent capsule shows, the search keeps its left edge and narrows from 420 to 320
    px, or further where the capsule needs it, so that nothing overlaps; the first column keeps the
    share it has without the capsule. */
 .sq-shell-toolbar-wrap .sq-toolbar:has(.sq-agent-capsule:not([data-folded])) {
@@ -350,7 +350,7 @@
 .sq-shell-agents-button {
   position: relative;
 }
-/* w4: an app is connected. */
+/* An app is connected. */
 .sq-shell-agents-button-dot {
   position: absolute;
   right: 6px;
@@ -361,7 +361,7 @@
   background: var(--sq-text-primary);
   box-shadow: 0 0 0 1.5px var(--sq-ground);
 }
-/* w5: agents are paused. */
+/* Agents are paused. */
 .sq-shell-agents-button-paused {
   position: absolute;
   right: 3px;
@@ -381,7 +381,7 @@
   border-radius: 1px;
   background: var(--sq-text-primary);
 }
-/* w1, w3: the capsule's words open the popover; the icon and the tiles go with them. */
+/* The capsule's words open the popover; the icon and the tiles go with them. */
 .sq-shell-agent-words {
   display: flex;
   align-items: center;
@@ -427,7 +427,7 @@ button.sq-first-days-way:focus-visible {
 .sq-shell-agent-tiles > .sq-activity-tile + .sq-activity-tile {
   margin-left: -6px;
 }
-/* w6: the popover, on the menu's surface measures (14 px radius, 6 px padding). */
+/* The popover, on the menu's surface measures (14 px radius, 6 px padding). */
 .sq-shell-agents-pop {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -489,7 +489,7 @@ button.sq-first-days-way:focus-visible {
   border-radius: 3px;
   background: var(--sq-text-secondary);
 }
-/* Round 15: the popover never comes nearer than 24 px to the window's foot (it opens 8 px under
+/* The popover never comes nearer than 24 px to the window's foot (it opens 8 px under
    the toolbar); its head and foot stay and the middle scrolls. A grid of auto height does not
    shrink a row, so the middle is bounded by what the rest takes: 6 + 36 above it, 4 + 32.5 - 6 + 6
    below it (the foot's rule). */
@@ -595,7 +595,7 @@ button.sq-first-days-way:focus-visible {
   font-weight: 500;
   color: var(--sq-text-primary);
 }
-/* Board R11-2, w3: a view's line under the toolbar, in the room above the grid's first cards. */
+/* A view's line under the toolbar, in the room above the grid's first cards. */
 .sq-shell-view-line {
   position: absolute;
   top: 64px;
@@ -612,7 +612,7 @@ button.sq-first-days-way:focus-visible {
   /* Above the grid's scroller, which covers the area, so the line's action takes clicks. */
   z-index: 1;
 }
-/* Round 14 (R14-1 w4): the end of a "More like this" grid, 32 px under the last cards, inside
+/* The end of a "More like this" grid, 32 px under the last cards, inside
    the grid's scroller; its padding is the room under it. */
 .sq-shell-like-end {
   position: absolute;
@@ -900,12 +900,12 @@ button.sq-first-days-way:hover {
 .sq-shell-deleting {
   font-variant-numeric: var(--sq-numeric);
 }
-/* Round 14, R14-1 w10: a second action sits beside the first at the right, 12 px apart. */
+/* A second action sits beside the first at the right, 12 px apart. */
 .sq-shell-view-line > :where(.sq-button) + .sq-button {
   margin-left: var(--sq-space-3);
 }
 
-/* Round 12, board 1, w9: inside a collection an agent app added to, the app's line in ink. */
+/* Inside a collection an agent app added to, the app's line in ink. */
 .sq-shell-collection-line {
   display: flex;
   align-items: center;
@@ -922,8 +922,8 @@ button.sq-first-days-way:hover {
   white-space: nowrap;
 }
 
-/* Round 12, board 1, w7 and w8: a collection an agent app changed. The name gives way, the dot
-   stays at the row's end: Ember while the app works (§11), neutral until the collection is opened. */
+/* A collection an agent app changed. The name gives way, the dot
+   stays at the row's end: Ember while the app works, neutral until the collection is opened. */
 .sq-shell-rail .sq-rail-label:has(> .sq-shell-rail-name) {
   display: flex;
   flex: 1;
@@ -954,7 +954,7 @@ button.sq-first-days-way:hover {
   background: var(--sq-accent);
 }
 
-/* Board R11-1 w4, w5: the Trash's questions end in an ink line, as the built confirmations do. */
+/* The Trash's questions end in an ink line, as the built confirmations do. */
 .sq-shell-confirm .sq-dialog-title {
   overflow-wrap: anywhere;
 }
@@ -1158,7 +1158,7 @@ button.sq-first-days-way:hover {
   text-overflow: ellipsis;
 }
 
-/* Hover lifts the card (§4) with `translate`, which composes with the positioning transform. */
+/* Hover lifts the card with `translate`, which composes with the positioning transform. */
 .sq-shell .sq-grid-card:hover {
   translate: 0 var(--sq-lift-hover);
   box-shadow: var(--sq-card-shadow-hover);
@@ -1166,7 +1166,7 @@ button.sq-first-days-way:hover {
 }
 
 /* Selection ring (2 px, 2 px clear of the card, radius 14) and the keyboard focus ring share
-   the geometry (§4, §11, §14). Drawn on ::before so they ride every card animation. */
+   the geometry. Drawn on ::before so they ride every card animation. */
 .sq-shell .sq-grid-card::before {
   content: "";
   position: absolute;
@@ -1382,7 +1382,7 @@ button.sq-first-days-way:hover {
 
 .sq-shell .sq-morph {
   /* DERIVED: the focused view sits on the neutral ground, so the image reads true. */
-  /* Opaque once open (decision 9 of lane CD): nothing behind the stage takes attention from the
+  /* Opaque once open: nothing behind the stage takes attention from the
      item. The fade while the view opens and closes is the backdrop's opacity, as before. */
   --sq-morph-backdrop: var(--sq-ground);
   z-index: var(--sq-layer-modal);
@@ -1393,7 +1393,7 @@ button.sq-first-days-way:hover {
 /* ------------------------------------------------------------------ drop */
 
 /* DERIVED: a drop shows the scrim and one glass capsule; nothing in the grid moves. */
-/* Round 17, R17-2 a: the scrim covers the grid area only, so the rail stays lit as targets. */
+/* The scrim covers the grid area only, so the rail stays lit as targets. */
 .sq-shell-drop {
   position: absolute;
   inset: 0 0 0 calc(var(--sq-grid-left) - var(--sq-grid-gutter));
@@ -1417,7 +1417,7 @@ button.sq-first-days-way:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Round 14, R14-2 w4 (the board's .gdrop): over the empty library a drop draws the grid area's
+/* Over the empty library a drop draws the grid area's
    2 px ink edge on its own rounded box, with no scrim and no capsule. */
 .sq-shell-drop-edge {
   position: absolute;
@@ -1467,7 +1467,7 @@ button.sq-first-days-way:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A collection's card under a drop from outside rises above the scrim with DR1's ink edge. */
+/* A collection's card under a drop from outside rises above the scrim with an ink edge. */
 /* The words by the pointer stay above the scrim and the card that rose. */
 .sq-drag.sq-shell-drop-pointer {
   z-index: calc(var(--sq-layer-modal) + 2);
@@ -1481,7 +1481,7 @@ button.sq-first-days-way:hover {
 
 /* ------------------------------------------------------------------ drag */
 
-/* Board R11-5 (A and A): saves dragged onto the rail. What travels takes no pointer input. */
+/* Saves dragged onto the rail. What travels takes no pointer input. */
 .sq-drag {
   position: fixed;
   top: 0;
@@ -1489,7 +1489,7 @@ button.sq-first-days-way:hover {
   z-index: var(--sq-layer-popup);
   pointer-events: none;
 }
-/* w1: the picture itself, with the drag shadow; w2: the stack fans out as it appears. */
+/* The picture itself, with the drag shadow; a stack fans out as it appears. */
 .sq-drag-picture {
   position: absolute;
   overflow: hidden;
@@ -1509,7 +1509,7 @@ button.sq-first-days-way:hover {
     rotate: 0deg;
   }
 }
-/* w2: the ink badge with the count. */
+/* The ink badge with the count. */
 .sq-drag-count {
   position: absolute;
   display: flex;
@@ -1526,7 +1526,7 @@ button.sq-first-days-way:hover {
   font-weight: var(--sq-weight-semibold);
   font-variant-numeric: var(--sq-numeric);
 }
-/* w4, w8: the words by the pointer, at its height; over the rail, level with the stack's near edge. */
+/* The words by the pointer, at its height; over the rail, level with the stack's near edge. */
 .sq-drag-label {
   position: absolute;
   top: 0;
@@ -1538,7 +1538,7 @@ button.sq-first-days-way:hover {
   font: var(--sq-type-caption);
   white-space: nowrap;
 }
-/* Round 17, R17-2 a2: the same words for a drop from outside, cut inside the window. */
+/* The same words for a drop from outside, cut inside the window. */
 .sq-shell-drop-pointer .sq-drag-label {
   max-width: min(360px, calc(100vw - 16px));
   overflow: hidden;
@@ -1549,7 +1549,7 @@ button.sq-first-days-way:hover {
     animation: none;
   }
 }
-/* w1, w2: a dragged card stays as a faded place (its picture at 35 %); its ring and tick stay. */
+/* A dragged card stays as a faded place (its picture at 35 %); its ring and tick stay. */
 .sq-shell .sq-grid-card[data-held]::after {
   content: "";
   position: absolute;
@@ -1567,7 +1567,7 @@ button.sq-first-days-way:hover {
 .sq-shell:has(.sq-morph[data-carried]) .sq-drag {
   z-index: calc(var(--sq-layer-modal) + 2);
 }
-/* w4, w8: the row under the pointer takes the current row's fill and a 1.5 px ink edge. */
+/* The row under the pointer takes the current row's fill and a 1.5 px ink edge. */
 /* One that takes nothing stays as it was, also under the pointer that brings something. */
 .sq-shell-rail .sq-rail-row[data-drop-target][data-refuses]:not([aria-current]) {
   background: none;
@@ -1579,7 +1579,7 @@ button.sq-first-days-way:hover {
   box-shadow: inset 0 0 0 1.5px var(--sq-text-primary);
 }
 
-/* The focused view's stage (round 10, boards R10-1 and R10-4): the picture moves by a transform
+/* The focused view's stage: the picture moves by a transform
    only; the controls sit over the stage left of the Inspector and recede when the pointer rests. */
 .sq-shell .sq-morph-image[data-small] {
   /* An item smaller than the stage: square corners and a hairline at the file's edge. */
@@ -1608,7 +1608,7 @@ button.sq-first-days-way:hover {
 .sq-shell .sq-morph-image[data-pixels] {
   image-rendering: pixelated;
 }
-/* A save whose file is missing (lane MF1, R10-5 w2): the card's image, faded and gray. A filter,
+/* A save whose file is missing: the card's image, faded and gray. A filter,
  * so the morph's own opacity is left alone. */
 .sq-shell .sq-morph-image[data-missing] {
   filter: grayscale(1) opacity(0.35);
@@ -1815,7 +1815,7 @@ button.sq-focus-pages-sign:focus-visible,
   left: 24px;
 }
 /* The Mac app draws its window buttons over the focused view's top left: the counter starts after
-   them, where the hidden rail's toggle does (FX4 decision 12). */
+   them, where the hidden rail's toggle does. */
 .sq-shell[data-window-controls] .sq-focus-counter {
   left: var(--sq-window-controls-end);
 }
@@ -1856,7 +1856,7 @@ button.sq-focus-pages-sign:focus-visible,
   font-weight: var(--sq-weight-semibold);
   box-shadow: var(--sq-segment-on-shadow);
 }
-/* Zoom is off while a missing file's panel shows (R10-5 w2 draws the capsule dimmed). */
+/* Zoom is off while a missing file's panel shows: the capsule is dimmed. */
 .sq-focus-seg[aria-disabled="true"] {
   opacity: var(--sq-opacity-disabled);
   pointer-events: none;
@@ -1934,7 +1934,7 @@ button.sq-focus-pages-sign:focus-visible,
     inset 0 0 0 0.5px color-mix(in srgb, var(--sq-ref-grey-950) 60%, transparent);
   cursor: grab;
 }
-/* A video or an animated picture (board R10-2, option A): the media lies over the poster where
+/* A video or an animated picture: the media lies over the poster where
    the picture is drawn, and shows once the opening flight has landed. */
 .sq-focus-media-layer {
   display: contents;
@@ -2102,7 +2102,7 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-shell .sq-focus-controls[data-idle] > * {
   opacity: 0;
 }
-/* A video that cannot be played (lane FV1): R10-5 w2's panel, centered over the stage, with one
+/* A video that cannot be played: a panel, centered over the stage, with one
  * line and one button. It is a message, not a control: it stays when the controls recede. */
 .sq-shell .sq-focus-failed {
   position: absolute;
@@ -2144,7 +2144,7 @@ button.sq-focus-pages-sign:focus-visible,
   text-align: start;
   overflow-wrap: anywhere;
 }
-/* A save with no picture (lane KC2, R10-4): the morph's empty image never shows; its words are
+/* A save with no picture: the morph's empty image never shows; its words are
  * set as type on the ground, in the room beside the Inspector's label. */
 .sq-shell .sq-morph-image[data-page] {
   visibility: hidden;
@@ -2161,7 +2161,7 @@ button.sq-focus-pages-sign:focus-visible,
   container-type: inline-size;
   animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
 }
-/* One placement for every page (lane IN1), a picture's at Fit: centered in the room with 64 px
+/* One placement for every page, a picture's at Fit: centered in the room with 64 px
  * (zoom.ts MARGIN_TOP) clear at each end. A page taller than the room starts at the top clear and
  * scrolls, its end as clear (spacers, so the scroll keeps them). */
 .sq-focus-page-scroll::before,
@@ -2174,7 +2174,7 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-focus-page-scroll::after {
   height: max(64px, var(--sq-stage-foot, 0px));
 }
-/* A note is read, not looked at (LF2): it starts in the stage's top third, long or short, and a
+/* A note is read, not looked at: it starts in the stage's top third, long or short, and a
  * long one scrolls on from there. */
 .sq-focus-page-scroll[data-kind="note"]::before {
   height: max(80px, 19%);
@@ -2332,7 +2332,7 @@ button.sq-focus-pages-sign:focus-visible,
     letter-spacing: -0.2px;
   }
 }
-/* A missing file's message (LF2): on the grey fill, laid over the ground so a faded picture behind
+/* A missing file's message: on the grey fill, laid over the ground so a faded picture behind
  * it never shows through. */
 .sq-shell .sq-focus-card {
   padding: 32px;
@@ -2356,7 +2356,7 @@ button.sq-focus-pages-sign:focus-visible,
     transition: none;
   }
 }
-/* Round 11, board 3 (A): a search is words plus conditions, each a chip inside the capsule. */
+/* A search is words plus conditions, each a chip inside the capsule. */
 .sq-shell-search {
   position: relative;
   width: 100%;
@@ -2364,15 +2364,16 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-shell-search > .sq-search {
   width: 100%;
 }
-/* Decision 1: the capsule widens into the free space before the actions capsule when its chips need
-   it or its list is open, and its words stay where they were pressed; while the agent capsule shows, lane AE1's rule holds. */
+/* The capsule widens into the free space before the actions capsule when its chips need
+   it or its list is open, and its words stay where they were pressed; while the agent capsule shows, it narrows
+   instead (above). */
 .sq-shell-toolbar-wrap
   .sq-toolbar:has(.sq-shell-search-wide):not(:has(.sq-agent-capsule:not([data-folded]))) {
   grid-template-columns:
     minmax(max-content, calc((100% - 2 * var(--sq-space-3) - var(--sq-search-width)) / 2))
     minmax(200px, 1fr) max-content;
 }
-/* Round 15, option C: under the first fold point (the toolbar's own width, ShellToolbar.tsx) the
+/* Under the first fold point (the toolbar's own width, ShellToolbar.tsx) the
    search is a 40 px glass button 12 px before the actions capsule; opened, it lies across the
    toolbar from its left edge to the actions capsule, over the places. */
 /* Without a search (Collections) its column keeps no least width, so "New collection" fits. */
@@ -2470,13 +2471,13 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-shell-search-chip > .sq-icon {
   flex: none;
 }
-/* The "Like" chip's picture (round 14, w3): 18 px, shown whole on its own color; the img class
+/* The "Like" chip's picture: 18 px, shown whole on its own color; the img class
    also serves the Inspector's Similar pictures. */
 .sq-shell-search-chip:has(> .sq-shell-search-chip-thumb),
 .sq-shell-search-chip:has(> .sq-picture-mark) {
   padding-left: 4px;
 }
-/* Round 14, R14-1 A: the Color chip's swatch, 14 px with round corners. */
+/* The Color chip's swatch, 14 px with round corners. */
 .sq-shell-search-chip-swatch {
   flex: none;
   display: block;
@@ -2503,7 +2504,7 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-search > .sq-shell-kind-chip {
   flex: none;
 }
-/* Chips that do not fit wait out of sight, still measured, behind "+N" (decision 7). */
+/* Chips that do not fit wait out of sight, still measured, behind "+N". */
 .sq-shell-search-chip[data-collapsed],
 .sq-shell-search-chip-collapsed {
   position: absolute;
@@ -2526,7 +2527,7 @@ button.sq-focus-pages-sign:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The list under the capsule (w4 to w6): as wide as the capsule. */
+/* The list under the capsule: as wide as the capsule. */
 .sq-shell-suggest {
   position: absolute;
   top: calc(100% + var(--sq-space-2));
@@ -2570,7 +2571,7 @@ button.sq-focus-pages-sign:focus-visible,
   font: var(--sq-type-caption);
   color: var(--sq-text-secondary);
 }
-/* Round 13, board 1 (w4): each recent search's ×, on hover and on the highlighted row, and
+/* Each recent search's ×, on hover and on the highlighted row, and
    "Clear" at the right of "Recent". */
 .sq-shell-suggest-recent {
   justify-content: space-between;
@@ -2614,7 +2615,7 @@ button.sq-focus-pages-sign:focus-visible,
   box-shadow: var(--sq-focus-ring);
 }
 
-/* Round 13, board 1 (w1): the picker of chosen dates, in place of the list. While focus is in
+/* The picker of chosen dates, in place of the list. While focus is in
    it the capsule keeps its ring, as drawn. */
 .sq-shell-search:has(.sq-shell-dates:focus-within) .sq-search {
   box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
@@ -2747,11 +2748,11 @@ button.sq-focus-pages-sign:focus-visible,
   box-shadow: var(--sq-focus-ring);
 }
 
-/* Settings › General › Updates and About › What’s new (rounds 13 and 16), styled here with the
+/* Settings › General › Updates and About › What’s new, styled here with the
    lane that built them. In the same layer as @squurl/ui's Settings recipes, and after them, so
    they weigh exactly as they would there. */
 @layer components {
-  /* About's two groups (What's new; the site) sit apart as the board's boxes do (round 13). */
+  /* About's two groups (What's new; the site) sit apart as the board's boxes do. */
   .sq-settings-page .sq-agents-panel + .sq-agents-panel {
     margin-top: 22px;
   }
@@ -2781,7 +2782,7 @@ button.sq-focus-pages-sign:focus-visible,
       animation: none;
     }
   }
-  /* What's new (round 13, R13-3 A, w2): "‹ About", the newest version's notes in a box, earlier
+  /* What's new: "‹ About", the newest version's notes in a box, earlier
      versions as rows that unfold, and the site's page of every version at the foot. */
   .sq-whatsnew-back {
     display: inline-flex;
@@ -2848,7 +2849,7 @@ button.sq-focus-pages-sign:focus-visible,
     border-radius: var(--sq-radius-row);
     color: var(--sq-text-primary);
   }
-  /* Open-source licenses (round 13, R13-3 A, w3): a library's name with its version beside it; the
+  /* Open-source licenses: a library's name with its version beside it; the
      unfolded text in a monospace block that wraps inside the page. */
   .sq-licenses-name {
     display: flex;
@@ -2888,7 +2889,7 @@ button.sq-focus-pages-sign:focus-visible,
   }
 }
 
-/* Round 14, R14-1 A: the color popover in the same place (recipes §8, the board's sizes). The
+/* The color popover in the same place (the board's sizes). The
    chosen color's swatch is drawn at 72% inside its Ember ring (the accepted ring). */
 .sq-shell-search:has(.sq-shell-colors:focus-within) .sq-search {
   box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);

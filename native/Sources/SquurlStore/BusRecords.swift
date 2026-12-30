@@ -32,7 +32,7 @@ public enum NewItemContent: Sendable, Hashable {
     case file(URL)
     /// Inline bytes with their MIME type.
     case data(Data, mime: String, fileName: String?)
-    /// A web page. Nothing is fetched here; a later lane adds the fetch as a job.
+    /// A web page. Nothing is fetched here.
     case url(String)
     /// A text note.
     case note(String)

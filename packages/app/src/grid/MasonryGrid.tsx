@@ -88,14 +88,14 @@ export interface MasonryGridProps<Id, R> {
   captionOf?(record: R): string | null;
   captionIcon?: ReactNode;
   /**
-   * A first line over the caption, with `captionLeadIcon` before it (board R13-2 w1: the app that
+   * A first line over the caption, with `captionLeadIcon` before it (the app that
    * moved an item to the Trash). Shown only with a caption; null or "" draws none.
    */
   captionLeadOf?(record: R): string | null;
   captionLeadIcon?: ReactNode;
   /**
-   * A caption shown at rest, in the hover caption's place, which it replaces (round 11, board 3,
-   * w8: the search matched only the text read in the picture). Null draws none.
+   * A caption shown at rest, in the hover caption's place, which it replaces (the
+   * search matched only the text read in the picture). Null draws none.
    */
   noteOf?(id: Id): GridNote | null;
   /** "12 pages" for a PDF of several: the card stands on the edges of two more, which take no room,
@@ -108,15 +108,15 @@ export interface MasonryGridProps<Id, R> {
   /** The ids of the mounted cards, after each change: what the core is asked about. */
   onVisibleIds?(ids: readonly Id[]): void;
   /**
-   * The save's file is missing (lane MF1, board R14-3): the card's picture fades and goes gray,
+   * The save's file is missing: the card's picture fades and goes gray,
    * and `missingIcon` rests in a round glass mark at its bottom left. A card the host gives words
    * that always show says so in its words instead, and with `plainHeight` it is laid out plain
-   * (lane CD1).
+   *.
    */
   missingOf?: ((id: Id) => boolean) | undefined;
   missingIcon?: ReactNode;
   /**
-   * The height in px of a card with no picture to keep (lane CD1): an item the core gives no
+   * The height in px of a card with no picture to keep: an item the core gives no
    * natural size (a file with no picture) and, under `missingOf`, a save whose file is missing.
    * Undefined or 0 lays such items out at the 4 by 3 placeholder ratio, as before.
    */
@@ -130,7 +130,7 @@ export interface MasonryGridProps<Id, R> {
   /** How a saved page's card stands: its picture over a foot (`GridWords.foot`). */
   pageRule?: PageRule | undefined;
   /**
-   * The save's own words for a card without a picture (lane KC1): null for a record that never
+   * The save's own words for a card without a picture: null for a record that never
    * shows them. Shown when `always`, when `imageOf` gives no address, or when its image failed.
    */
   wordsOf?(record: R): GridWords | null;
@@ -176,7 +176,7 @@ export interface GridHandle<Id, R> {
   /** Host for FocusMorph. */
   morphHost(): MorphHost<Id>;
   /**
-   * The item's card shows its words, not a picture (KC1's rule, a failed load included). `now` is its
+   * The item's card shows its words, not a picture (a failed load included). `now` is its
    * record where that is newer than the grid's.
    */
   showsWords(id: Id, now?: R): boolean;
@@ -332,7 +332,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           {p.note.content}
         </span>
       ) : p.caption ? (
-        // The source chip (§4), revealed by grid.css on hover or focus.
+        // The source chip, revealed by grid.css on hover or focus.
         <span
           className="sq-glass sq-card-source sq-grid-caption"
           data-lines={p.captionLead ? "2" : undefined}
@@ -340,7 +340,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           aria-hidden="true"
         >
           {p.captionLead ? (
-            // Two lines (board R13-2 w1): who moved it, over the caption.
+            // Two lines: who moved it, over the caption.
             <>
               <span className="sq-grid-caption-line" data-lead="">
                 {p.captionLeadIcon}
@@ -361,13 +361,13 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       ) : null}
       {p.missing && !p.wordsCard ? (
         // After the caption, which hides it while shown (grid.css). A words card says it is
-        // missing in its words (lane CD1).
+        // missing in its words.
         <span className="sq-glass sq-grid-missing" data-material="chip" aria-hidden="true">
           {p.missingIcon}
         </span>
       ) : null}
       {p.selected ? (
-        // The selection tick (recipes §4); mounted only while selected.
+        // The selection tick; mounted only while selected.
         <span className="sq-grid-tick" aria-hidden="true">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
             <path

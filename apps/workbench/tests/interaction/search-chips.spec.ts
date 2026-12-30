@@ -1,4 +1,4 @@
-// A search with conditions (round 11, board 3, A): typed forms, chips and recent searches.
+// A search with conditions: typed forms, chips and recent searches.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { narrowUntil } from "../helpers/folds.ts";
 import { openStory } from "../helpers/story.ts";

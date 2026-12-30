@@ -11,7 +11,7 @@ import { type AgentAppView, AgentsPage } from "../components/AgentsPage.tsx";
 import type { BroughtIn } from "../components/activityWords.ts";
 import { SettingsSurface } from "../components/Settings.tsx";
 
-// What agents did (board R8-6), in states the mock cannot hold still: an undo on its way, a
+// What agents did, in states the mock cannot hold still: an undo on its way, a
 // refused undo (UNDRAWN: the page's own notice), a long and hostile summary, and the Activity page
 // filtered by app. The clock and time zone are pinned.
 
@@ -128,7 +128,7 @@ const cursorUndidItself: ActivitySessionView = {
   ],
 };
 
-/** Board R13-2 A (w4): the person undid one change of Claude Desktop's, at 9:50 PM. */
+/** The person undid one change of Claude Desktop's, at 9:50 PM. */
 const claudeOneUndone: ActivitySessionView = {
   ...claude(),
   changes: claude().changes.map((c, i) =>
@@ -265,7 +265,7 @@ const apps: AgentAppView[] = [
 ];
 const noop = () => {};
 
-/** Board R13-2 A (w6): Claude Code connected twice, each row with its pairing date. */
+/** Claude Code connected twice, each row with its pairing date. */
 const twinApps = (name = "Claude Code", count = 2): AgentAppView[] => [
   apps[0] as AgentAppView,
   ...[
@@ -311,7 +311,7 @@ interface Args {
   filter?: string;
   /** The page's filter, when not the three apps every story has. */
   filterApps?: { id: string; name: string }[];
-  /** Board R13-2 A: the history cannot be read. */
+  /** The history cannot be read. */
   unreadable?: boolean;
   /** The paired apps, when not the two every story has. */
   paired?: AgentAppView[];
@@ -416,9 +416,9 @@ export const Recent: S = { args: { sessions: [claude(), cursor, tool] } };
 export const SessionUndoing: S = {
   args: { page: true, sessions: [claude(), cursor], undoing: ["batch:bat_1"] },
 };
-/** R8-6 A after Undo session: the session stays, marked Undone. */
+/** After Undo Session: the session stays, marked Undone. */
 export const SessionUndone: S = { args: { page: true, sessions: [claude("you"), cursor, tool] } };
-/** R8-6 A: nothing yet, and how long activity is kept. */
+/** Nothing yet, and how long activity is kept. */
 export const Empty: S = { args: { sessions: [] } };
 /** UNDRAWN: a refused undo leaves the session as it was and a notice that stays. */
 export const Refused: S = {
@@ -432,12 +432,12 @@ export const HostileSummary: S = { args: { page: true, sessions: [hostile, blank
 /** An app undid one of its own changes: "Undone", not "Undone by you", and no Undo on it. */
 export const UndoneByApp: S = { args: { page: true, sessions: [cursorUndidItself, claude()] } };
 
-/** Board R13-2 A (w4): the person's undo on its change, an app's own undo as its own row. */
+/** The person's undo on its change, an app's own undo as its own row. */
 export const UndoByAppAndYou: S = {
   args: { page: true, sessions: [claudeOneUndone, cursorUndidItself] },
 };
 
-/** Board R13-2 A (w6): one app connected twice; the line under the rows, the menu with Rename…. */
+/** One app connected twice; the line under the rows, the menu with Rename…. */
 export const Twins: S = {
   args: {
     sessions: [twinSession(), claudeOneUndone],
@@ -446,7 +446,7 @@ export const Twins: S = {
   },
 };
 
-/** Board R13-2 A (w7): Rename… opens holding the current name, with its pairing date and access. */
+/** Rename… opens holding the current name, with its pairing date and access. */
 export const TwinsRename: S = {
   args: {
     sessions: [twinSession(), claudeOneUndone],
@@ -480,16 +480,16 @@ export const RenameRefused: S = {
 
 /** NOT DRAWN: an app's undo without the change's words, and without its command. */
 export const UndidWords: S = { args: { sessions: [cursorUndidWords] } };
-/** R8-6 B: every session, all apps. */
+/** Every session, all apps. */
 export const Page: S = { args: { page: true, sessions: [claude(), cursor, tool] } };
-/** R8-6 B filtered to one app. */
+/** The page filtered to one app. */
 export const PageOneApp: S = {
   args: { page: true, sessions: [claude(), cursor, tool], filter: "cli_2" },
 };
-/** R8-6 B with nothing yet (the column's empty state). */
+/** The page with nothing yet (the column's empty state). */
 export const PageEmpty: S = { args: { page: true, sessions: [] } };
 
-/** Board R13-2 A: the history cannot be read; one panel with Try again, and no "Show All". */
+/** The history cannot be read; one panel with Try again, and no "Show All". */
 export const Unreadable: S = { args: { sessions: [], unreadable: true } };
 
 /** NOT DRAWN: the Activity page shows the same panel under its header. */
@@ -505,11 +505,11 @@ export const PageFoldersNarrow: S = {
   tags: ["snap-width-720", "snap-height-820"],
 };
 
-/** R8-6 A: a session of reads only: "read only", no "Undo Session", its row without Undo. */
+/** A session of reads only: "read only", no "Undo Session", its row without Undo. */
 export const ReadOnly: S = { args: { page: true, sessions: [claude(), cursorRead, tool] } };
 /** A session with reads and changes: the header counts the changes; the read has no Undo. */
 export const ReadsAndChanges: S = { args: { page: true, sessions: [claudeMixed, cursor] } };
-/** R8-6 B: a removed app's session stays; the filter lists it after the paired apps. */
+/** A removed app's session stays; the filter lists it after the paired apps. */
 export const PageRemovedApp: S = {
   args: {
     page: true,

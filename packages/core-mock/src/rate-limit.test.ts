@@ -1,4 +1,4 @@
-// The app-level service's rate limit (README, "Conventions"; contract 0.18.0): one bucket per
+// The app-level service's rate limit (README, "Conventions"): one bucket per
 // agent or command-line client record, a burst of 120 refilled at 10 a second. Proven here with
 // the service's own clock; no conformance scenario repeats a call.
 import { expect, test } from "vitest";

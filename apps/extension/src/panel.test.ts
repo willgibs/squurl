@@ -1,4 +1,4 @@
-// Round 17's panel: the two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
+// The panel: the two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
 import { RequestEnvelope } from "@squurl/api";
 import { describe, expect, test } from "vitest";
 import { type CaptureFn, JPEG_QUALITY, MAX_BASE64, takePicture, validThumb } from "./capture.ts";

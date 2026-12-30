@@ -1,4 +1,4 @@
-// Choosing dates and forgetting recent searches (round 13, board 1, A): the picker behind
+// Choosing dates and forgetting recent searches: the picker behind
 // "Choose Dates…", the chip it makes, and the recent searches' × and Clear. The clock is pinned
 // to 9 March 2026 in New York, en-US, so the pictures do not change with the date.
 import { App, type HostPreferences, type HostServices, type InitialState } from "@squurl/app";
@@ -164,12 +164,12 @@ const range = (from?: string, to?: string): Condition => ({
   ...(to ? { to } : {}),
 });
 
-/** w1: "Choose Dates…" opened, nothing typed yet. */
+/** "Choose Dates…" opened, nothing typed yet. */
 export const PickerEmpty: Story = {
   args: { prepare: withPoster, drive: openPicker },
 };
 
-/** w1: Mar 9 to Mar 27, 2026, with To focused. */
+/** Mar 9 to Mar 27, 2026, with To focused. */
 export const PickerFilled: Story = {
   args: {
     prepare: withPoster,
@@ -198,7 +198,7 @@ export const PickerMistake: Story = {
 
 const chip = (c: Condition) => async (): Promise<Start> => ({ initial: { conditions: [c] } });
 
-/** w3: the chip afterwards, its tooltip shown by keyboard focus. */
+/** The chip afterwards, its tooltip shown by keyboard focus. */
 export const ChipSameMonth: Story = {
   args: {
     prepare: chip(range("2026-03-09", "2026-03-27")),
@@ -210,13 +210,13 @@ export const ChipSameMonth: Story = {
   },
 };
 
-/** w3: only From. */
+/** Only From. */
 export const ChipSince: Story = { args: { prepare: chip(range("2026-03-09")) } };
 
-/** w3: only To. */
+/** Only To. */
 export const ChipUntil: Story = { args: { prepare: chip(range(undefined, "2026-04-17")) } };
 
-/** w4: the recent searches, the highlighted one showing its ×. */
+/** The recent searches, the highlighted one showing its ×. */
 export const RecentForget: Story = {
   args: {
     prepare: async (client) => {
@@ -239,7 +239,7 @@ export const RecentForget: Story = {
   },
 };
 
-/** w5: after Clear, the list starts with "Add a condition". */
+/** After Clear, the list starts with "Add a condition". */
 export const RecentCleared: Story = {
   args: {
     prepare: async () => ({

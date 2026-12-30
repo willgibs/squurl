@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The focused view at its edges (lane FC1): an open asked for before the save's record or the
+// The focused view at its edges: an open asked for before the save's record or the
 // view's own part has arrived, and a link whose picture fails after it opened. The story is
 // "App/Focused view/Without pictures" (src/shell/FocusWithoutPictures.stories.tsx), whose
 // stand-in client can hold `items.get`, add a note as another app would and send `media.ready`.

@@ -1,7 +1,7 @@
-// A save without a picture is set as type (lane KC1, whole-app round 1): a note is its own words,
+// A save without a picture is set as type: a note is its own words,
 // large when they are few; a link is its address, the site in ink and the path quiet, or its title
 // over its site; a file or a frameless video leads with its extension. A save whose file is missing
-// is set as a file and says that it is missing (lane CD1).
+// is set as a file and says that it is missing.
 // Every outside text passes the shared cleaner first; the words are only ever text, never markup.
 import { isPage, PAGE_LOW, PAGE_TALL } from "@squurl/api/page-card";
 import type { Item, ItemKind } from "@squurl/api/types";
@@ -119,7 +119,7 @@ interface Type {
 }
 
 /**
- * A card's type by its size (lane LF2). Given to the words as custom properties, so the lines
+ * A card's type by its size. Given to the words as custom properties, so the lines
  * counted here are the lines drawn.
  */
 const TYPE: Record<CardSize, Type> = {
@@ -246,7 +246,7 @@ export function noteHeightOf(size: CardSize, clear: boolean): TextHeight {
 }
 
 /**
- * A note's words in a card `h` high (lane NS1): the whole `lines` that fit under `used` others, and
+ * A note's words in a card `h` high: the whole `lines` that fit under `used` others, and
  * the `fade` under them, in the card's bottom inset, where words past them go. A note that fits
  * ends above it, so only a longer one shows its next line fading, and none ends in an ellipsis.
  */
@@ -355,7 +355,7 @@ export function nameFor(name: string, w: number, size: CardSize): string {
 const LEAD_GAP = 9;
 
 /**
- * The height of a card with no picture and no text of its own to fit (lane CD1), the grid's
+ * The height of a card with no picture and no text of its own to fit, the grid's
  * `plainHeight`: a file's extension, its name in two lines and its size, with the bottom kept
  * clear where the view shows captions. A link takes the same.
  */
@@ -551,7 +551,7 @@ export const GETTING_PICTURE = "Getting its picture…";
 
 /**
  * The grid's words for a record at a card size: null for an image or a GIF. A save kept as a file
- * whose file is `missing` always shows its words, which say so (lane CD1): its card is plain. A link
+ * whose file is `missing` always shows its words, which say so: its card is plain. A link
  * that waits for its picture says that in place of its site.
  */
 export function cardWordsOf(

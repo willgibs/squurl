@@ -11,7 +11,7 @@ import {
   twinsLine,
 } from "./AgentsPage.tsx";
 
-// Board R13-2 A: one app connected twice. Friday 13 November 2026, 21:45 UTC.
+// One app connected twice. Friday 13 November 2026, 21:45 UTC.
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
 const at = (day: number, h: number, m: number) =>
   new Date(Date.UTC(2026, 10, day, h, m)).toISOString();

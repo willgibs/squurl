@@ -1,5 +1,5 @@
 @layer components {
-  /* §2 Mode switcher: links inside a glass capsule; the current one is a raised segment. */
+  /* Mode switcher: links inside a glass capsule; the current one is a raised segment. */
   .sq-mode {
     display: flex;
     gap: 2px;
@@ -45,7 +45,7 @@
     box-shadow: var(--sq-focus-ring);
   }
 
-  /* §10 Segmented control: graded choices on panels. */
+  /* Segmented control: graded choices on panels. */
   .sq-segmented {
     display: inline-flex;
     gap: 2px;
@@ -82,7 +82,7 @@
     opacity: var(--sq-opacity-disabled);
   }
 
-  /* §2 Search capsule. */
+  /* Search capsule. */
   .sq-search {
     display: flex;
     align-items: center;
@@ -148,7 +148,7 @@
     box-shadow: var(--sq-focus-ring);
   }
 
-  /* §9 Switch: a true on/off with consequence. */
+  /* Switch: a true on/off with consequence. */
   .sq-switch {
     position: relative;
     flex: none;
@@ -186,7 +186,7 @@
     opacity: var(--sq-opacity-disabled);
   }
 
-  /* Key labels: the 24 px hint in the search capsule (§2) and the key cap in lists (§14). */
+  /* Key labels: the 24 px hint in the search capsule and the key cap in lists. */
   .sq-kbd {
     display: inline-flex;
     flex: none;
@@ -217,7 +217,7 @@
     gap: 2px;
   }
 
-  /* §6 Tag; also the colour token inside the search field (§8). */
+  /* Tag; also the colour token inside the search field. */
   .sq-tag {
     display: inline-flex;
     flex: none;
@@ -254,7 +254,7 @@
     border-radius: 6px;
     box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
   }
-  /* The remove button inside a tag (§14). */
+  /* The remove button inside a tag. */
   .sq-tag-remove {
     display: inline-flex;
     align-items: center;
@@ -320,7 +320,7 @@
     stroke: currentColor;
   }
 
-  /* §6 and §8 Colour swatches. */
+  /* Colour swatches. */
   .sq-swatch {
     display: flex;
     flex-direction: column;

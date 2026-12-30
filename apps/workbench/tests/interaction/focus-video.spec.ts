@@ -3,7 +3,7 @@ import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.t
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// A video and a loop in the focused view (round 10, R10-2, option A), in WebKit and Chromium:
+// A video and a loop in the focused view, in WebKit and Chromium:
 // P, M and Shift-arrows; play and pause by click; scrubbing by pointer and by keyboard; sound;
 // the controls staying while paused and under focus; leaving stops playback; Space closes; and a
 // menu opened by keyboard inside the view keeps its keys.
@@ -576,7 +576,7 @@ test("the zoom capsule works on a video as on a picture: Fit and 100%", async ({
     .toBeCloseTo(fit?.width ?? 0, 0);
 });
 
-// ------------------------------------------------- a video that cannot be played (lane FV1)
+// ------------------------------------------------- a video that cannot be played
 
 const CANNOT = "This video cannot be played here.";
 const panel = (p: Page) => p.locator(".sq-focus-failed");

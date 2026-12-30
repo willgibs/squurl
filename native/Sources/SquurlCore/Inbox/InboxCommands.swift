@@ -9,7 +9,7 @@ public struct InboxCommandError: Error, Hashable, Sendable {
 }
 
 /// What `inbox.failed`, `inbox.retry` and `inbox.discard` do, in their contract shapes. The
-/// service layer's dispatcher (a later lane) answers those commands with these; only the
+/// service layer's dispatcher answers those commands with these; only the
 /// interface holds the settings scope they need.
 extension InboxImporter {
     /// `inbox.failed`: the failed entries, newest first, at most 1,000.

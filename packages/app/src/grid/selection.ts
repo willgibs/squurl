@@ -119,7 +119,7 @@ export function rangeIds<Id>(idsAt: IdsAt<Id>, a: number, b: number): Id[] {
 }
 
 /**
- * What a drag from a card carries (board R11-5): the whole selection when the card is part of it,
+ * What a drag from a card carries: the whole selection when the card is part of it,
  * else that card alone, `all` of it where it is a stack, and the selection stays as it is.
  */
 export function dragSelection<Id>(

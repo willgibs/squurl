@@ -1,5 +1,5 @@
 // Settings → Tags on the mock core: libraries given whole whose tags carry the board's counts
-// (round 16, R16-2, b2.py). Every tag is on real saves, so a delete and its Undo act on them.
+// (b2.py). Every tag is on real saves, so a delete and its Undo act on them.
 import type { GivenLibrary } from "@squurl/core-mock";
 
 /** The board's tags with how many saves carry each. */
@@ -28,7 +28,7 @@ const TY: [string, number][] = [
   ["type on photo", 4],
 ];
 
-/** Odd names (w11): punctuation, other scripts, marks, the longest and the shortest. */
+/** Odd names: punctuation, other scripts, marks, the longest and the shortest. */
 export const ODD_TAGS: [string, number][] = [
   ["C++ & “quotes” / 2026", 14],
   ["mid-century Scandinavian furniture showroom lighting references for the spring campaign", 11],
@@ -68,7 +68,7 @@ function libraryOf(tags: readonly [string, number][]): GivenLibrary {
   };
 }
 
-/** many: the board's list among 412; find: the same with what "ty" finds; odd: w11's names. */
+/** many: the board's list among 412; find: the same with what "ty" finds; odd: the names above. */
 export type TagsFixture = "many" | "find" | "odd" | "few";
 
 export function tagsLibrary(fixture: TagsFixture): GivenLibrary {

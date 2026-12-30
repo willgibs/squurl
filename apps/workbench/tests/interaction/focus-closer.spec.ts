@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
-// Looking closer in the focused view (round 10, R10-1 and R10-4) in WebKit and Chromium: the keys,
+// Looking closer in the focused view in WebKit and Chromium: the keys,
 // double-click, Cmd-scroll and pinch, moving and its limits, the overview, Escape's two steps,
 // J/K from a zoomed item, the receding controls, and the app's Cmd+1 not acting behind the view.
 
@@ -13,7 +13,7 @@ const STAGE_R = W - LABEL;
 /** The margins at a picture's sides and its foot (zoom.ts). */
 const SIDE = 24;
 const MARGIN = 48;
-/** The stage's top margin, clear of the view's controls (zoom.ts, lane CD1). */
+/** The stage's top margin, clear of the view's controls (zoom.ts). */
 const MARGIN_TOP = 64;
 
 test.use({ viewport: { width: W, height: H } });

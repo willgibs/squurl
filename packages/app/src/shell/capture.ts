@@ -1,4 +1,4 @@
-// What Settings → Capture says about each watched folder and the iPhone's (round 16, R16-1).
+// What Settings → Capture says about each watched folder and the iPhone's.
 import type { WatchedFolder } from "@squurl/api/types";
 import { addedAgo } from "./agentDid.ts";
 import { checkedWhen } from "./updateWords.ts";

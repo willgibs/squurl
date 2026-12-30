@@ -1,4 +1,4 @@
-// Round 15, R15-1: the rail hides by hand (its toggle, the 40 px toggle, ⌃⌘S, a menu bar item),
+// The rail hides by hand (its toggle, the 40 px toggle, ⌃⌘S, a menu bar item),
 // remembered as the card size is. A stand-in for the Mac host records what the page tells the
 // menu bar and the window buttons (`window.__menuMock`); the story's preferences are in memory.
 // Keys are the page's own (Playwright's), never a key posted to the Mac.

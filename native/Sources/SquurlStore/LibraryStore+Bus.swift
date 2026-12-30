@@ -324,7 +324,7 @@ extension LibraryStore {
                 row["url"] = .text(url)
                 if details.sourceURL == nil { row["source_url"] = .text(url) }
                 // No picture, so no natural size: 0 x 0, as a file nobody measured, and the grid
-                // lays it out as a short plain card (lane LS1; see `LibraryStore.layoutSize`).
+                // lays it out as a short plain card (see `LibraryStore.layoutSize`).
                 row["width"] = .int(0)
                 row["height"] = .int(0)
                 // In the journal too, so that undoing this add sees a picture given since.

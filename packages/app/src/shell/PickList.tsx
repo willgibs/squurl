@@ -1,5 +1,5 @@
-// The list the Inspector's tag and collection fields open (round 10): a combobox's
-// listbox in the menu's overlay recipe (§14). Focus stays in the field; arrows move the
+// The list the Inspector's tag and collection fields open: a combobox's
+// listbox in the menu's overlay recipe. Focus stays in the field; arrows move the
 // highlight, Return takes it, a pointer takes a row without taking focus from the field.
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 

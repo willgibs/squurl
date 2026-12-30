@@ -1,4 +1,4 @@
-// A search with conditions (round 11, board 3, A): chips in the search capsule, the typed forms,
+// A search with conditions: chips in the search capsule, the typed forms,
 // the list of an empty search and its recent searches.
 import type { ItemID } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
@@ -112,7 +112,7 @@ export default {
 } satisfies Meta<typeof ChipsStory>;
 type Story = StoryObj<typeof ChipsStory>;
 
-/** w1: a tag, a collection, a kind and a date range, with a word after them. */
+/** A tag, a collection, a kind and a date range, with a word after them. */
 export const Chips: Story = {
   args: {
     drive: "focus",
@@ -129,7 +129,7 @@ export const Chips: Story = {
   },
 };
 
-/** w3: long values stop at 170 px and the chips that do not fit go into "+2". */
+/** Long values stop at 170 px and the chips that do not fit go into "+2". */
 export const LongAndMany: Story = {
   args: {
     prepare: async (client) => {
@@ -151,12 +151,12 @@ export const LongAndMany: Story = {
   },
 };
 
-/** w4: clicking into an empty search, with no recent search yet. */
+/** Clicking into an empty search, with no recent search yet. */
 export const EmptyFirstTime: Story = {
   args: { drive: "click", prepare: async () => ({ initial: {} }) },
 };
 
-/** w4: clicking into an empty search: its recent searches, newest first. */
+/** Clicking into an empty search: its recent searches, newest first. */
 export const EmptyWithRecent: Story = {
   args: {
     drive: "click",
@@ -174,7 +174,7 @@ export const EmptyWithRecent: Story = {
   },
 };
 
-/** w5: typing `tag:` offers the tags that match, with their counts. */
+/** Typing `tag:` offers the tags that match, with their counts. */
 export const TypingTag: Story = {
   args: {
     drive: "focus",
@@ -191,12 +191,12 @@ export const TypingTag: Story = {
   },
 };
 
-/** w6: typing `added:` offers the date ranges. */
+/** Typing `added:` offers the date ranges. */
 export const TypingAdded: Story = {
   args: { drive: "focus", prepare: async () => ({ initial: { search: "added: " } }) },
 };
 
-/** w7: a search that starts in a collection starts with its chip. */
+/** A search that starts in a collection starts with its chip. */
 export const InCollection: Story = {
   args: {
     drive: "focus",
@@ -235,7 +235,7 @@ export const HostileInList: Story = {
   },
 };
 
-// Round 15: under the first fold point the search is a button; under the second, Add is its icon.
+// Under the first fold point the search is a button; under the second, Add is its icon.
 // Measured from the built toolbar (places 180, actions 156, gaps 12, the toolbar the window less
 // 260): the search folds under a window of about 820, Add under about 660, below the minimum.
 const nothing = async () => ({ initial: {} });

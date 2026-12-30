@@ -1,4 +1,4 @@
-// A search is words plus conditions (round 11, board 3, A). This module reads the typed forms
+// A search is words plus conditions. This module reads the typed forms
 // (`tag:`, `in:`, `kind:`, `added:`, `color:`, `untagged`), keeps the list of conditions and makes the
 // core's filter from it. Plain functions, no page and no React: the search capsule and the
 // command palette use the same ones. The core never sees a typed form, only the filter.
@@ -41,7 +41,7 @@ export const DATE_LABELS: Record<DateRange, string> = {
   beforeThisYear: "Before this year",
 };
 
-/** Chosen dates (round 13): local days, To included; either end may be left open. */
+/** Chosen dates: local days, To included; either end may be left open. */
 export type DateSpan = DaySpan;
 
 export type Condition =
@@ -52,15 +52,15 @@ export type Condition =
   | ({ type: "added" } & DateSpan)
   | { type: "untagged" }
   /**
-   * A color (round 14, R14-1 A): pictures that hold it, the nearest first. One at a time. `word` is
+   * A color: pictures that hold it, the nearest first. One at a time. `word` is
    * what it was asked for by, one of `COLOR_WORDS` or its six digits; absent for a color picked.
    */
   | { type: "color"; color: RGB24; word?: string }
-  /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
+  /** More like this: the pictures nearest to one, never typed. */
   | { type: "like"; id: ItemID }
   | PictureCondition
   /**
-   * "Show Only These" (round 14, R14-1 A): what one session of an app added or changed, by the
+   * "Show Only These": what one session of an app added or changed, by the
    * contract's `batchId`. Never typed, never kept; `clientName` is untrusted, `items` and `at`
    * (the store's clock) are the collection line's count and time, for the tooltip.
    */
@@ -518,7 +518,7 @@ export function rangeBounds(
   return spanBounds(rangeSpan(range, clock), clock);
 }
 
-/** The words of chosen dates (round 13): the chip's, or with `every` year the tooltip's. */
+/** The words of chosen dates: the chip's, or with `every` year the tooltip's. */
 function rangeText(
   span: DateSpan,
   clock: SearchClock,
@@ -588,7 +588,7 @@ export const RECENT_MAX = 5;
 
 /**
  * The recent searches with this one at the top: the same search again moves up. A search with a
- * "Like" chip is not kept (round 14 left it open; the brief chose the smallest), and of a picture
+ * "Like" chip is not kept, and of a picture
  * that is not saved nothing ever is.
  */
 export function remember(list: readonly Search[], search: Search): Search[] {
@@ -614,7 +614,7 @@ export function colorOf(list: readonly Condition[]): RGB24 | null {
   return c?.type === "color" ? c.color : null;
 }
 
-/** At most this many recent colors (round 14's board draws three). */
+/** At most this many recent colors. */
 export const RECENT_COLORS_MAX = 3;
 
 /** The recent colors with this one first: the same color again moves up. */

@@ -100,7 +100,7 @@ function condition(v: unknown): Condition | undefined {
     case "added": {
       const r = range(v.range);
       if (r !== undefined) return { type: "added", range: r };
-      // Chosen dates (round 13): local days, either end open, never both.
+      // Chosen dates: local days, either end open, never both.
       const from = v.from === undefined ? undefined : day(v.from);
       const to = v.to === undefined ? undefined : day(v.to);
       if ((v.from !== undefined && from === undefined) || (v.to !== undefined && to === undefined))
@@ -114,7 +114,7 @@ function condition(v: unknown): Condition | undefined {
     }
     case "untagged":
       return { type: "untagged" };
-    // A color (round 14, R14-1 A).
+    // A color.
     case "color": {
       const c = color(v.color);
       if (c === undefined) return undefined;
@@ -231,7 +231,7 @@ export const PREFERENCES = {
   /** The card size, as the View menu and the command palette offer it. */
   cardSize: entry<CardSize>("grid.cardSize", oneOf(CARD_SIZES), "medium"),
   /**
-   * The rail hidden by hand (round 15, R15-1: the toggle, ⌃⌘S, View › Hide Sidebar). A value a
+   * The rail hidden by hand (the toggle, ⌃⌘S, View › Hide Sidebar). A value a
    * newer build wrote shows the rail and is kept until the person toggles.
    */
   railHidden: entry<boolean>("rail.hidden", bool, false),
@@ -270,15 +270,15 @@ export const PREFERENCES = {
   firstDaysOver: entry<boolean>("notes.firstDaysOver", bool, false),
   /** Squurl from any app was offered: once, whatever became of it. */
   anyAppOffered: entry<boolean>("notes.anyAppOffered", bool, false),
-  /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
+  /** The line said once over a picture's text: true once it was closed. */
   imageTextSeen: entry<boolean>("notes.imageTextSeen", bool, false),
   /**
-   * A library's recent searches (round 11, board 3): words and chips by id, newest first. Kept
+   * A library's recent searches: words and chips by id, newest first. Kept
    * under one key per library: read and write it through `perLibrary`.
    */
   recentSearches: entry<Search[]>("search.recent", recentSearches, []),
   /**
-   * A library's recent colors (round 14, R14-1 A): those that became a Color chip, newest first,
+   * A library's recent colors: those that became a Color chip, newest first,
    * at most three. Per library, beside the recent searches: read and write it through `perLibrary`.
    */
   recentColors: entry<RGB24[]>("search.recentColors", recentColors, []),
@@ -300,7 +300,7 @@ export const PREFERENCES = {
    */
   sortLater: entry<ItemID[]>("inbox.sortLater", itemIds, []),
   /**
-   * Each watched folder's `added` at the last look (round 17, R17-2 d), so what arrived while
+   * Each watched folder's `added` at the last look, so what arrived while
    * Squurl was closed is said once; null before the first look. Per library: `perLibrary`.
    */
   arrivalsSeen: entry<Record<string, number> | null>("inbox.arrivalsSeen", seenCounts, null),

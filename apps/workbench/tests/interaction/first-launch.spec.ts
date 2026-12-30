@@ -432,7 +432,7 @@ async function seenFocused(page: Page): Promise<void> {
 
 /** Double clicks a card, sees the focused view, and Escape brings the grid back. */
 async function openAndClose(page: Page, nth = 0): Promise<void> {
-  // A picture's card: a note (a words card) opens as a page, without the flight (lane KC2).
+  // A picture's card: a note (a words card) opens as a page, without the flight.
   const card = page.locator(".sq-grid-card:not([data-words])").nth(nth);
   await card.dblclick();
   await seenFocused(page);

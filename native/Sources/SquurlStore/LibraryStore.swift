@@ -5,11 +5,8 @@ import SquurlModels
 import Synchronization
 
 /// One open library: its package on disk and its database. This facade is the only writer, and
-/// every mutation goes through `recordedWrite(_:_:summary:_:)`, which records change-feed rows, stamps `rev` and
-/// stores the activity with its inverse in the same transaction.
-///
-/// Later lanes (thumbnails, palettes, OCR, embeddings, the command bus) add methods in their
-/// own extensions; existing signatures do not need to change for them.
+/// every mutation goes through `recordedWrite(_:_:summary:_:)`, which records change-feed rows,
+/// stamps `rev` and stores the activity with its inverse in the same transaction.
 public final class LibraryStore: Sendable {
     /// Whose a library is that a person chose. What could do something in it keeps it closed either
     /// way; what is only broken is mended in their own.
@@ -707,7 +704,7 @@ public final class LibraryStore: Sendable {
                 try encoder.encode(tx.forward.packed(expecting: false)),
                 try encoder.encode(tx.inverse.packed(expecting: true))
             ) : (Data("[]".utf8), Data("[]".utf8))
-        // Who wrote it and what it touched, as they were now (contract 0.10.0).
+        // Who wrote it and what it touched, as they were now.
         let writer = try Self.writer(db, context)
         try countOnBoards(db, tx, keeps: forward.count + inverse.count, by: writer.kind)
         var deleted: (items: Int?, boards: Int?) = (nil, nil)

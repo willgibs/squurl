@@ -1,4 +1,4 @@
-// Saves that come in by hand (round 17, R17-2 a and b): what a paste or a drop from outside the
+// Saves that come in by hand: what a paste or a drop from outside the
 // window carries, which collection it goes into, and what the toasts then say. Kept apart from
 // the shell so the rules and the words are tested without a window.
 import type { Collection, CollectionID } from "@squurl/api/types";
@@ -106,7 +106,7 @@ const HIGHER = 28;
 
 /**
  * Where the words by the pointer stand: their left edge and their middle. Over the sidebar that is
- * beside the row (DR1's label). Anywhere else it is up and to the right of what is dragged, to its left
+ * beside the row. Anywhere else it is up and to the right of what is dragged, to its left
  * where the window ends, and over it where neither side has the room.
  */
 export function dropLabelAt(

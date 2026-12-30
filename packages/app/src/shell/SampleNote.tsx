@@ -1,4 +1,4 @@
-// Round 14, R14-2 w7: while the sample library is open at run time, the rail's quiet marker grows
+// While the sample library is open at run time, the rail's quiet marker grows
 // into a note in the reading note's form, with Leave (no confirmation: nothing there is kept).
 import { Button } from "@squurl/ui";
 import { type ReactElement, useId } from "react";

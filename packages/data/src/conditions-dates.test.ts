@@ -1,4 +1,4 @@
-// Chosen dates (round 13, board 1, A): the chip's words, the core's two bounds and typed days.
+// Chosen dates: the chip's words, the core's two bounds and typed days.
 import { englishFor } from "@squurl/api/date-locale";
 import { describe, expect, it } from "vitest";
 import {

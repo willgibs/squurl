@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabStaysInside } from "../helpers/focus.ts";
 import { openStory } from "../helpers/story.ts";
 
-// One app connected twice (board R13-2 A) in the whole app on the mock core (App/Settings in app ›
+// One app connected twice in the whole app on the mock core (App/Settings in app ›
 // Twins): Claude Code paired twice, ten days apart, beside Claude Desktop.
 
 const settings = (page: Page) => page.getByRole("dialog", { name: "Settings" });

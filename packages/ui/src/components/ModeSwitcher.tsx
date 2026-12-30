@@ -23,7 +23,7 @@ export interface ModeSwitcherProps {
 const LEFT_AND_RIGHT = along("ArrowLeft", "ArrowRight", true);
 
 /**
- * The toolbar's mode switcher (recipes §2): real links in a glass capsule. They are one stop of Tab,
+ * The toolbar's mode switcher: real links in a glass capsule. They are one stop of Tab,
  * on the mode that shows; Left and Right arrows (and Home, End) move between them.
  */
 export function ModeSwitcher({

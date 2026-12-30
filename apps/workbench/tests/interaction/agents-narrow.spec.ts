@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The Agents and Activity pages in a narrow window (lane AG1), every paired app's name and line on
-// one line; since round 21 (SG1) one column at every width, as every Settings page is.
+// The Agents and Activity pages in a narrow window, every paired app's name and line on
+// one line, in one column at every width, as every Settings page is.
 
 const box = async (l: Locator) => {
   const b = await l.boundingBox();
@@ -62,7 +62,7 @@ test("at 720 the Agents page is one column and each app's name and line are one 
   expect(twin).toHaveLength(2);
   for (const s of twin) expect(s.cut, s.text).toBe(false);
 
-  // Decision 3: beside the control the working app's name would keep under 120 px here, so the
+  // Beside the control the working app's name would keep under 120 px here, so the
   // control goes under the name and its line, left aligned with them; More stays at the right.
   const row = rows.filter({ hasText: "Moodboard" });
   const stack = await box(row.locator(".sq-agents-grow"));

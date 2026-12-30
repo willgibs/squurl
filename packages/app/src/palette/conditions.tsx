@@ -1,4 +1,4 @@
-// Round 11, board 3, w9: the palette carries the toolbar's search over (its place, words and
+// The palette carries the toolbar's search over (its place, words and
 // chips), takes the same typed forms through `@squurl/data`'s conditions, and its first row runs
 // the search in the grid. Nothing here reaches the toolbar until a row is chosen.
 import type { ItemKind } from "@squurl/api/types";

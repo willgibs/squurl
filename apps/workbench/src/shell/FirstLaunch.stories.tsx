@@ -1,4 +1,4 @@
-// The first launch (round 14, R14-2, A, A and A): the empty library's start with its three ways
+// The first launch: the empty library's start with its three ways
 // in, the drop over it, and the sample library opened and left at run time. The host here stands
 // in for the Mac app's: the person's library is one mock core and `sampleLibrary` makes a fresh
 // second one each time, as the Mac app makes a fresh worker. Drags and pastes are the page's own
@@ -270,7 +270,7 @@ export default {
 } satisfies Meta<typeof FirstLaunchStory>;
 type Story = StoryObj<typeof FirstLaunchStory>;
 
-/** w1: the empty library, Squurl's mark and the three ways in. */
+/** The empty library, Squurl's mark and the three ways in. */
 export const Empty: Story = {};
 
 /** The same over the samples' real pictures, as the Mac app shows it (no baselines: SamplesMuseum). */
@@ -291,7 +291,7 @@ export const EmptyWithCollection: Story = { args: { collection: true } };
 /** The smallest window: the words, both ways and the button in view. */
 export const EmptySmallest: Story = { tags: ["snap-width-720", "snap-height-500"] };
 
-/** w4: files held over the empty library: the grid area's ink edge and the words by the pointer. */
+/** Files held over the empty library: the grid area's ink edge and the words by the pointer. */
 export const DropOverEmpty: Story = {
   args: {
     drive: async () => {
@@ -312,13 +312,13 @@ export const DropOverEmpty: Story = {
   },
 };
 
-/** w7: the samples open, the rail's marker grown into a note with Leave. */
+/** The samples open, the rail's marker grown into a note with Leave. */
 export const SamplesOpen: Story = { args: { drive: trySamples } };
 
 /** The sample note above the update note, which stays at the very foot. */
 export const SamplesWithUpdate: Story = { args: { update: true, drive: trySamples } };
 
-/** w9: a picture pasted while the samples are open went to the person's own library. */
+/** A picture pasted while the samples are open went to the person's own library. */
 export const SamplesAdded: Story = {
   args: {
     drive: async () => {

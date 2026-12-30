@@ -1,4 +1,4 @@
-// About's list with earlier versions (round 13, R13-3 A): no board draws the unfolded row, so this
+// About's list with earlier versions: no board draws the unfolded row, so this
 // story has no picture; it is here for the interaction test that unfolds a row in place.
 import "@squurl/app/styles.css";
 import { WhatsNewPage } from "@squurl/ui";

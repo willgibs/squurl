@@ -138,7 +138,7 @@ public struct SocketLocation: Sendable, Hashable {
 
     /// Creates `path` with mode 0700 if missing, then checks it without following links: a
     /// real directory owned by this user. A wrong mode is reset to 0700; a link or a foreign
-    /// owner is an error. Phase 2 uses the same check for `credentials/`.
+    /// owner is an error.
     public static func preparePrivateFolder(_ path: String) throws(SocketSetupError) {
         if mkdir(path, 0o700) != 0 && errno != EEXIST {
             throw .system(SystemCallError("mkdir"), path: path)

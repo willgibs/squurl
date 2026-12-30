@@ -24,7 +24,7 @@ export interface CollectionActs {
   rename(c: Collection, name: string): Promise<void>;
   setColor(c: Collection, hex: HexColor | null): Promise<void>;
   setCover(c: Collection, item: ItemID | null): Promise<void>;
-  /** Moves `c` into `parent` (one level only), or to the top level for null (R17-3 d9). */
+  /** Moves `c` into `parent` (one level only), or to the top level for null. */
   nest(c: Collection, parent: Collection | null): Promise<void>;
   /** Moves `c` to `toIndex` in `shown` (the order on screen). */
   move(c: Collection, shown: readonly Collection[], toIndex: number): Promise<void>;

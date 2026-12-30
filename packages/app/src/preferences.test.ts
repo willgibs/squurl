@@ -80,7 +80,7 @@ describe("the table", () => {
     expect(readPreference(PREFERENCES.inspector, '"docked"')).toBeNull();
     expect(readPreference(PREFERENCES.sortLater, '["itm_1","itm_2"]')).toEqual(["itm_1", "itm_2"]);
     expect(readPreference(PREFERENCES.sortLater, '["itm_1",2]')).toEqual([]);
-    // Round 17, R17-2 d: each folder's count at the last look, per library; null before it.
+    // Each folder's count at the last look, per library; null before it.
     expect(PREFERENCES.arrivalsSeen.fallback).toBeNull();
     expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":3}')).toEqual({ wf_1: 3 });
     expect(readPreference(PREFERENCES.arrivalsSeen, '{"wf_1":"3"}')).toBeNull();
@@ -90,7 +90,7 @@ describe("the table", () => {
       day: "2026-11-13",
       of: 7,
     });
-    // Decision 5: the key is `search.recent:` and the library's id from library.info, unchanged.
+    // The key is `search.recent:` and the library's id from library.info, unchanged.
     const key = perLibrary(PREFERENCES.recentSearches, "lib_01JD7Z0000000000000000000A").key;
     expect(key).toBe("search.recent:lib_01JD7Z0000000000000000000A");
     expect(key).toMatch(/^[a-z][A-Za-z0-9._:-]*$/);
@@ -98,7 +98,7 @@ describe("the table", () => {
     // A search of 5,000 characters is within the store's limit and reads back whole.
     const long = [{ words: "x".repeat(5000), conditions: [] }];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(long))).toEqual(long);
-    // Chosen dates (round 13) are kept as their local days, next to a preset.
+    // Chosen dates are kept as their local days, next to a preset.
     const dates = [
       { words: "", conditions: [{ type: "added", from: "2026-03-09", to: "2026-03-27" }] },
       { words: "", conditions: [{ type: "added", to: "2026-04-17" }] },
@@ -118,7 +118,7 @@ describe("the table", () => {
       const kept = JSON.stringify([{ words: "", conditions: [bad] }]);
       expect(readPreference(PREFERENCES.recentSearches, kept), JSON.stringify(bad)).toEqual([]);
     }
-    // A color chip (round 14) is kept and read back with the others.
+    // A color chip is kept and read back with the others.
     const colored = [
       { words: "red", conditions: [{ type: "color", color: 0xf05a28 }] },
       { words: "", conditions: [{ type: "color", color: 0x2f7d4f, word: "2F7D4F" }] },

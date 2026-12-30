@@ -411,7 +411,7 @@ struct DropLink: Equatable {
     }
 }
 
-/// What a drop on the window carried (round 17, R17-2), in this order: file URLs, else a
+/// What a drop on the window carried, in this order: file URLs, else a
 /// browser's promised files, else PNG, JPEG or TIFF data. The http or https address beside a
 /// picture is its `source`; with no picture, every address is a link to save. Each address is
 /// checked as an address the page asks the shell to open is (`HostInput.address`).

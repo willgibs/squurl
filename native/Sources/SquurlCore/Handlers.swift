@@ -93,7 +93,7 @@ enum Routes {
 
     /// Core commands in the contract that this core does not answer yet. They get UNKNOWN_COMMAND
     /// "unknown command <name>", as the service answers a service command it does not route yet
-    /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
+    ///. The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
     static let notYet: Set<String> = []
@@ -821,7 +821,7 @@ enum Handlers {
         let page = try await call.store.activities(
             batch: params.batchId, client: params.clientId, before: params.before,
             changesOnly: params.changes ?? false, limit: params.limit ?? 50, for: call.seer)
-        // Who undid an activity and when, from the undo's own row (contract 0.16.0).
+        // Who undid an activity and when, from the undo's own row.
         let undos = try await call.store.undoRecords(of: page.activities)
         // An activity keeps its client's name; one written before 0.10.0 takes the name now.
         let names = try await call.store.clientNames(

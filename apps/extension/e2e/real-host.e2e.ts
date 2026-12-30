@@ -491,7 +491,7 @@ test("(a) an image, a page and a link saved while the service runs are in the li
 });
 
 // A link saved from a page keeps both addresses: its own as `url`, the page it was found on as
-// `sourceUrl` (contract 0.5.0).
+// `sourceUrl`.
 /** The popup's own page, opened as the icon opens it (it tells the worker it opened). */
 const openPopup = async () => {
   const page = await context.newPage();

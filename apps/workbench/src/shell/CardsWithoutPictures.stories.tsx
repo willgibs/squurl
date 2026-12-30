@@ -1,4 +1,4 @@
-// A save without a picture shows what it is (lane KC1). The real core sends no picture for a
+// A save without a picture shows what it is. The real core sends no picture for a
 // note or a link and none for a file it cannot read or a video it cannot make a frame from; this
 // stand-in host does the same: no address for a note or a link, an address that fails to load for
 // the file and the video. The newest six saves are rewritten to the cases the real core makes
@@ -230,7 +230,7 @@ async function drive(show: Show, ids: Record<Case, ItemID>): Promise<void> {
     window.__squurlShell?.grid?.controller.setSelection(Selection.of([ids.link, ids.file]));
     await until(() => cardOf(ids.link)?.querySelector(".sq-grid-tick"));
   }
-  // A missing file says so in its words, with no mark (lane CD1).
+  // A missing file says so in its words, with no mark.
   if (show === "missing")
     await until(() => cardOf(ids.file)?.matches("[data-missing][data-words]"));
   if (show === "trash") {

@@ -26,7 +26,7 @@ import Testing
         #expect(all.fastest < 2.0 && text.fastest < 2.0)
     }
 
-    /// Words in every script (contract 0.21.0): a phrase of characters written without spaces
+    /// Words in every script: a phrase of characters written without spaces
     /// against 50,000 Japanese titles, and the time the migration takes to rebuild the index of
     /// those items. Printed; the guard is against a gross regression only, as above.
     @Test func aPhraseWithoutSpacesOnFiftyThousandItems() async throws {
@@ -48,7 +48,7 @@ import Testing
         #expect(phrase.fastest < 2.0)
     }
 
-    /// An agent's search is recorded (contract 0.14.0): the same first page, 50 timed calls each
+    /// An agent's search is recorded: the same first page, 50 timed calls each
     /// after 3 untimed, by an agent (each call writes its read: the first a new activity, every
     /// later one merged into it) and by the app (not recorded). Printed; the guard is against a
     /// gross regression only, as above.
@@ -67,7 +67,7 @@ import Testing
         #expect(recorded.fastest < 2.0)
     }
 
-    /// Several tags at once (contract 0.11.0): three tags and a word, beside one tag and the same
+    /// Several tags at once: three tags and a word, beside one tag and the same
     /// word, one tag alone and three tags alone. Printed; the guard is on the fastest runs, as
     /// above: a word in a tag stays near the tag alone, which is quick (`QueryWorkTests` counts the
     /// steps), and three tags within twice one tag with the same word.

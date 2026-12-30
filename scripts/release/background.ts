@@ -1,4 +1,4 @@
-// Draws the disk image's window picture (round 18, R18-2 option B) from the tokens' own CSS:
+// Draws the disk image's window picture from the tokens' own CSS:
 // 660 by 344 points (the window below its 28-point title bar), at 1x and 2x, as
 // scripts/release/background.png and background@2x.png, which dmgbuild merges into one picture.
 // Finder draws the two icons and their names on it; the picture holds the arrow and the line.

@@ -1,4 +1,4 @@
-// A collection an agent app changed (round 12, board 1, option A, w7 to w9): the dot on its rail
+// A collection an agent app changed: the dot on its rail
 // row (Ember while the app works, neutral until the person opens it) and, inside, one line that
 // says what the app's newest session added there, with Undo (CollectionLine.tsx). The facts are the
 // events this window receives (CollectionMarks, in memory only); who works is the toolbar's rule

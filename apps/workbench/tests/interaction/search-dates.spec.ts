@@ -1,4 +1,4 @@
-// Choosing dates and forgetting recent searches (round 13, board 1, A).
+// Choosing dates and forgetting recent searches.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
@@ -48,7 +48,7 @@ test("Choose dates… by keyboard: arrows, Page Up and Down, Return on a day, Es
   await input(page).press("Enter");
   await expect(from(page)).toBeFocused();
   await expect(page.getByText("Added: choose dates")).toBeVisible();
-  // The capsule keeps its ring while focus is in the picker, as drawn (w1).
+  // The capsule keeps its ring while focus is in the picker, as drawn.
   await expect.poll(ring).toBe(focusedRing);
   // The month's one Tab stop is today; WebKit does not Tab to buttons, so focus it.
   const stop = picker(page).locator(".sq-shell-dates-grid [tabindex='0']");

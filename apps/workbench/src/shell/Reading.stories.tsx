@@ -1,4 +1,4 @@
-// The note at the foot of the rail while many pictures wait to be read (board R12-2, w9).
+// The note at the foot of the rail while many pictures wait to be read.
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -106,7 +106,7 @@ export default {
 } satisfies Meta<typeof ReadingStory>;
 type Story = StoryObj<typeof ReadingStory>;
 
-/** 1,240 pictures to read, 312 of them done (board R12-2, w9). */
+/** 1,240 pictures to read, 312 of them done. */
 export const Counting: Story = {
   args: {
     pending: 1240,

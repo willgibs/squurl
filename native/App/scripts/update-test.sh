@@ -2,7 +2,7 @@
 # One whole update of the Debug app, unattended and unseen: `just update-test` (which builds the
 # Debug app first). Not part of `just verify`.
 #
-# INTERFACE (another lane, the release rehearsal, runs it as it is): no arguments. It uses the
+# INTERFACE (the release rehearsal runs it as it is): no arguments. It uses the
 # Debug app `just build-debug` made, makes two copies of it (the second with higher version
 # values), signs them ad hoc, signs the second's archive and a feed with a throwaway Ed25519 key,
 # serves them on 127.0.0.1, runs the first copy off screen until its update is ready, quits it

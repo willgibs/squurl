@@ -55,7 +55,7 @@ export function browserName(name: string): string {
 }
 
 /**
- * What a browser's row says (R11-4, w2 and w6), from what the core knows and nothing more: the
+ * What a browser's row says, from what the core knows and nothing more: the
  * app cannot tell whether the extension is installed in a browser it has never heard from.
  */
 export function browserLine(
@@ -74,7 +74,7 @@ export function browserLine(
   if (!b.extensionSeenAt) {
     return "No extension found. Add it to this browser, then come back.";
   }
-  // w6: the connected browser says why it cannot connect; one never seen keeps its own line.
+  // The connected browser says why it cannot connect; one never seen keeps its own line.
   if (blocked) return "Cannot connect while Squurl runs from a temporary place";
   if (!b.lastSaveAt) return "Extension connected";
   const at = Date.parse(b.lastSaveAt);
@@ -86,13 +86,13 @@ export function browserLine(
   return `Extension connected · last saved ${today ? `today at ${when}` : when}`;
 }
 
-/** Off and never seen: the line that names the browser, whose name is set apart (R13-3 A). */
+/** Off and never seen: the line that names the browser, whose name is set apart. */
 function offNeverSeen(b: BrowserView): boolean {
   return !b.enabled && !b.extensionSeenAt;
 }
 
 /**
- * Settings → Browser (board R11-4, w2 and w6): one row per browser the core finds, each with the
+ * Settings → Browser: one row per browser the core finds, each with the
  * extension's switch. A switch shows a change only once the core confirms it, is still while the
  * change is on its way, and a refusal leaves it as it was (the host adds a notice). NOT BUILT:
  * "How to install" (there is no page to send a person to yet).
@@ -252,7 +252,7 @@ function BrowserRow({
   );
 }
 
-/** The temporary place, where it bites (w6): the rail card's words, leading the page. */
+/** The temporary place, where it bites: the rail card's words, leading the page. */
 function PlaceNote({
   title,
   text,
@@ -293,7 +293,7 @@ function PlaceNote({
   );
 }
 
-/** No browser found (R13-3 A): one panel in place of the list, with the way forward. */
+/** No browser found: one panel in place of the list, with the way forward. */
 function NoBrowser({
   onLookAgain,
 }: {

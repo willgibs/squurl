@@ -33,8 +33,8 @@ function Connect({ toasts }: { toasts: ToastManager }): null {
 }
 
 /**
- * The toasts as drawn (recipes §14). One glass capsule at the bottom centre that rises and drops like the
- * selection bar (§5); a newer toast replaces the older one, and the timer pauses while hovered.
+ * The toasts as drawn. One glass capsule at the bottom centre that rises and drops like the
+ * selection bar; a newer toast replaces the older one, and the timer pauses while hovered.
  * The region is announced politely; F6 moves focus to its action, or its close button without one.
  * Both are real buttons, on which a double click counts once (`ownPresses`). Toasts stack above dialogs and
  * sheets.

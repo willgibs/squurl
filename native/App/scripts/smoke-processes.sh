@@ -1,6 +1,6 @@
 # Sourced by smoke.sh. Every process a smoke run starts is a child of its own shell (smoke.sh's
 # release app and watchdog, smoke-debug.sh's Debug copies), so `pgrep -P $$` names exactly what
-# this run started: another lane's copy of the app, even one started from the same path, is never
+# this run started: another session's copy of the app, even one started from the same path, is never
 # counted and never stopped. (Not `jobs`: macOS's bash 3.2 lists none inside `$(...)` once EXIT,
 # INT and TERM all have traps.) A leftover app has failed every later gate on the machine.
 # Tested by scripts/smoke-processes.test.ts.

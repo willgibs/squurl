@@ -1,7 +1,7 @@
 // After Reset paired apps (Settings › Agents) every watched folder and the iPhone's entry has lost
 // its client, so nothing they find is saved, though `inbox.folders` still lists them as watching.
-// The page stops watching each one, so the Capture page lists only what saves (FX1, Fable's (a),
-// 13 December). After 1.0 the core does this itself.
+// The page stops watching each one, so the Capture page lists only what saves.
+// The core could do this itself.
 import type { WatchedFolder } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 

@@ -191,7 +191,7 @@ describe("the section", () => {
   });
 });
 
-// Text from outside, and tags from a core that does not keep to the contract (review of lane CB3).
+// Text from outside, and tags from a core that does not keep to the contract.
 describe("hostile text and tags", () => {
   const done = (text: string) => item({ analysis: "done", imageTextLength: text.length });
   it("leaves the section out when nothing is left to show once cleaned", async () => {

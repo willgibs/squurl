@@ -1,6 +1,6 @@
-// The mock's stand-in for picture analysis (contract 0.7.0, "Picture analysis"): a palette worked
+// The mock's stand-in for picture analysis ("Picture analysis"): a palette worked
 // out from the item's colour by a fixed rule, and text taken from a PNG's "Squurl text" tEXt chunk
-// or from the invented texts of a few sample items, and labels (contract 0.19.0) taken from a
+// or from the invented texts of a few sample items, and labels taken from a
 // "Squurl labels" chunk or written by hand for those sample items. Nothing here looks at pixels:
 // the sample labels illustrate, they are not claimed to be true of the generated pictures.
 

@@ -1,6 +1,6 @@
-// Dragging saves onto the rail (board R11-5, A and A). Each story holds the drag at its moment:
-// one card in the air (w1), twelve as a stack (w2), over a collection (w4) and over the Trash (w8)
-// with the words by the pointer, and after the drop with the toast (w6). The drag is driven with
+// Dragging saves onto the rail. Each story holds the drag at its moment:
+// one card in the air, twelve as a stack, over a collection and over the Trash
+// with the words by the pointer, and after the drop with the toast. The drag is driven with
 // the pointer events the grid listens to, so everything on screen is the real shell's.
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -182,31 +182,31 @@ export default {
 } satisfies Meta<typeof DragStory>;
 type Story = StoryObj<typeof DragStory>;
 
-/** w1: one card in the air, its own picture at 150 px with the drag shadow; its place fades. */
+/** One card in the air, its own picture at 150 px with the drag shadow; its place fades. */
 export const OneCard: Story = { args: { drive: () => carry({ x: 640, y: 300 }) } };
 
-/** w2: twelve selected travel as a fanned stack of three with the count; the twelve fade. */
+/** Twelve selected travel as a fanned stack of three with the count; the twelve fade. */
 export const Twelve: Story = {
   args: { initial: { select: 12 }, drive: () => carry({ x: 640, y: 300 }) },
 };
 
-/** w4: over a collection, the row takes the current fill and an ink edge; the words say it. */
+/** Over a collection, the row takes the current fill and an ink edge; the words say it. */
 export const OverCollection: Story = {
   args: { initial: { select: 12 }, drive: () => carry(onRow("Interiors", 0.55)) },
 };
 
-/** w8: over the Trash at the rail's foot. */
+/** Over the Trash at the rail's foot. */
 export const OverTrash: Story = {
   args: { initial: { select: 3 }, drive: () => carry(onRow("Trash", 0.45)) },
 };
 
-/** w6: after the drop, the toast with Undo; the selection stays. */
+/** After the drop, the toast with Undo; the selection stays. */
 export const AfterDrop: Story = {
   args: { initial: { select: 12 }, drive: () => carry(onRow("Interiors", 0.55), true) },
 };
 
 /**
- * FX1's point C: a picture dropped from a browser whose promised file never arrived. The built
+ * A picture dropped from a browser whose promised file never arrived. The built
  * failure toast says it in the add's own words: "Could not add 1 file: the file could not be read".
  */
 export const PromisedFileMissing: Story = { args: { missing: 1, drive: dropPromise } };

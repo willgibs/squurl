@@ -1,5 +1,5 @@
-// A save whose file went missing (lane MF1; board R14-3 for the card, R10-5 w2 for the focused
-// view). The Mac host's core says so through `items.media`; here a stand-in wraps the mock's
+// A save whose file went missing, on its card and in the focused
+// view. The Mac host's core says so through `items.media`; here a stand-in wraps the mock's
 // client and answers it with chosen saves in `missing`. Every picture is drawn here in code from
 // the save's own color (SVG); no image file is used.
 import { App, type HostServices } from "@squurl/app";
@@ -20,7 +20,7 @@ declare global {
   interface Window {
     /** The stand-in's state: the ids it calls missing, the ids whose pictures fail to load from
      * now on, each `items.media` ask, and `ready`, which sends a `media.ready` for ids (with
-     * `original`, as MF0 does when a file is put back, unless other variants are named). */
+     * `original`, as the core does when a file is put back, unless other variants are named). */
     __missingFiles?: {
       ids: Set<ItemID>;
       broken: Set<ItemID>;
@@ -101,7 +101,7 @@ async function until<T>(get: () => T | null | undefined | false): Promise<T> {
   }
 }
 // A canceled animation's promise rejects (a missing card turning plain lays the grid out again
-// while it still moves: lane CD1); the story still settles.
+// while it still moves); the story still settles.
 const animationsDone = () =>
   Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
 const settled = () =>
@@ -128,7 +128,7 @@ function chosen(library: MockLibrary, show: Show): ItemID[] {
 async function drive(show: Show, ids: ItemID[]): Promise<void> {
   await until(settled);
   await until(() => document.querySelectorAll(".sq-grid-card[data-missing]").length > 0);
-  // Missing cards turn plain and the grid re-packs (lane CD1): a card that came into view is asked
+  // Missing cards turn plain and the grid re-packs: a card that came into view is asked
   // about once its record arrives, a frame later (useMissingFiles). Settle after that ask.
   await until(() => {
     const ctl = window.__squurlShell?.grid?.controller;
@@ -136,7 +136,7 @@ async function drive(show: Show, ids: ItemID[]): Promise<void> {
   });
   await frame();
   await new Promise((r) => setTimeout(r, 0));
-  // A missing save is a plain card with no picture (lane CD1): a view of missing saves alone
+  // A missing save is a plain card with no picture: a view of missing saves alone
   // (every file missing, a search found by picture text, the Trash) shows none.
   if (show !== "every" && show !== "chip" && show !== "caption")
     await until(() => [...document.querySelectorAll(".sq-grid-card > img")].length > 0);
@@ -236,11 +236,11 @@ export default {
 } satisfies Meta<typeof MissingStory>;
 type Story = StoryObj<typeof MissingStory>;
 
-/** Three saves whose files are missing among many: faded and gray, with the mark (R14-3). */
+/** Three saves whose files are missing among many: faded and gray, with the mark. */
 export const ThreeMissing: Story = { args: { show: "three" } };
 /** `originals/` moved: every file-carrying card faded; links and notes as built. */
 export const EveryFileMissing: Story = { args: { show: "every" } };
-/** The focused view of a missing picture: faded, with one panel and Move to Trash (R10-5 w2). */
+/** The focused view of a missing picture: faded, with one panel and Move to Trash. */
 export const FocusedPicture: Story = { args: { show: "focus" } };
 /** A missing video: its poster faded, and this panel, never "cannot be played". */
 export const FocusedVideo: Story = { args: { show: "video" } };

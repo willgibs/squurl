@@ -112,7 +112,7 @@ export function isChromeVersion(version: string): boolean {
 
 /**
  * The extension's version from the text of native/Sources/SquurlModels/AppVersion.swift: the
- * app's version (`public static let current = "<x>"`, VS1's form) written as three numbers, so
+ * app's version (`public static let current = "<x>"`) written as three numbers, so
  * "0.9" is "0.9.0" and "1.0.1" stays. The native host's floor reads three numbers only.
  */
 export function extensionVersion(appVersionSwift: string): string {

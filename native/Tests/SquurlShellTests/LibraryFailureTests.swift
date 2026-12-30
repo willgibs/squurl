@@ -182,7 +182,7 @@ import Testing
         Self.expectPlain(message, .other, root: root)
     }
 
-    /// Answer 3's sorting, one case per code; and lane CE1's two cases.
+    /// How each failure is sorted, one case per code.
     @Test func eachErrorHasItsReason() {
         let posix = { (code: Int32) in NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
         let cases: [(any Error, Reason)] = [

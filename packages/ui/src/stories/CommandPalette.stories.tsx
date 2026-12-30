@@ -25,7 +25,7 @@ import { cleanUntrustedText } from "../components/untrusted.ts";
 import { Icon } from "../components/util.tsx";
 import { ArtGrid, Fields } from "./art.tsx";
 
-// Recipes §7 and the board "Palette": the palette over a library-like grid, open and static, so
+// The palette over a library-like grid, open and static, so
 // the matrix catches any drift. The app's wiring is tested in the workbench (App/Palette).
 
 const command = (

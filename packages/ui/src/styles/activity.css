@@ -1,5 +1,5 @@
 /*
- * What agents did (board R8-6): the last session on the Agents page and all of them on the Activity
+ * What agents did: the last session on the Agents page and all of them on the Activity
  * page, drawn alike: the app's name with its time under it, and a change with its note under it, so
  * that both hold in a narrow window. Values the board introduces stay literal: app tile 20 px /
  * radius 5, rows inset 4 px with radius 8, time 36 px (66 px on a 12-hour clock, which "12:59 AM"
@@ -136,7 +136,7 @@
   .sq-activity-row[data-undone] .sq-activity-words {
     color: var(--sq-text-secondary);
   }
-  /* An app's own undo (board R13-2 A): the undo glyph before "Undid “…”". */
+  /* An app's own undo: the undo glyph before "Undid “…”". */
   .sq-activity-undid {
     display: inline-block;
     margin-right: 6px;

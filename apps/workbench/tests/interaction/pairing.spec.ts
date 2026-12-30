@@ -213,7 +213,7 @@ test("a name an active app already has adds one line under the caption; a new na
   await expect(line(page)).toHaveCount(0);
   await decline(page).click();
   await expect(panel(page)).toHaveCount(0);
-  // Board R8-4 A: an app paired under another label already has the name.
+  // An app paired under another label already has the name.
   await page.evaluate(() => {
     window.__pairingMock?.library
       .connect({ kind: "agent", name: "Cursor", label: "cursor-old" })

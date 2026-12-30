@@ -160,8 +160,8 @@ final class QuietDriver: NSObject, SPUUserDriver {
 }
 
 extension AppUpdates {
-    /// Why the app's updater must not start, or nil: no update key in the bundle (decision 4), or
-    /// the app runs from a place that will vanish (`AppPlace.transient`, decision 5).
+    /// Why the app's updater must not start, or nil: no update key in the bundle, or
+    /// the app runs from a place that will vanish (`AppPlace.transient`).
     static func offReason(
         publicKey: String?, appURL: URL,
         readOnly: (URL) -> Bool = {

@@ -1,4 +1,4 @@
-// What the toolbar's agents button knows about agent apps (round 12, board 1, option A): the apps
+// What the toolbar's agents button knows about agent apps: the apps
 // connected now, who works, and whether agents are paused. What the popover a click on it opens
 // says besides, what they did and its Undo, is the popover's own (AgentsPanel.tsx), with its part.
 //

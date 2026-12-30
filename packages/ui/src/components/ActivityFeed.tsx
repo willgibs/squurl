@@ -19,12 +19,12 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { useRowsInView } from "./useRowsInView.ts";
 import { dayAndTime, shortDate, timeOfDay } from "./when.ts";
 
-// What agents did (board R8-6): the last session on the Agents page (option A) and the Activity page
-// behind "All Activity" (option B). Sessions sit under a small app tile with a header (app, when,
+// What agents did: the last session on the Agents page and the Activity page
+// behind "All Activity". Sessions sit under a small app tile with a header (app, when,
 // count) and "Undo Session"; a change shows "Undo" only while its row is hovered or holds keyboard
 // focus. An undone session stays, marked "Undone", and its rows say "Undone by you" (or "Undone"
 // when the app undid the change itself). A history that could not be read shows one panel in place
-// of the list (board R13-2, A), never "Nothing yet", which would be false.
+// of the list, never "Nothing yet", which would be false.
 // Folders that were brought in are one row and one Undo, whoever brought them: the head has it, always
 // in sight, since there is no smaller piece to choose. The person's own stand under "You".
 // A read is a row without Undo ("Reading changes nothing"); a session of reads only says "read
@@ -45,7 +45,7 @@ export interface ActivityChangeView {
   undoneByName?: string | undefined;
   /** When it was undone, given with the stamp of who did (absent before contract 0.16.0). */
   undoneAt?: string | undefined;
-  /** An app's own undo: what it reversed (board R13-2 A). It has no Undo of its own. */
+  /** An app's own undo: what it reversed. It has no Undo of its own. */
   undid?: { command?: string | undefined; summary?: string | undefined } | undefined;
   /** A read: it changed nothing, so it has no Undo. */
   read?: { calls: number; items: number } | undefined;
@@ -106,7 +106,7 @@ const time = (iso: string, timeZone?: string, locale?: string) =>
   timeOfDay(Date.parse(iso), timeZone, locale);
 
 /**
- * An app's own undo in words (board R13-2 A): "Undid “<the change>”", the change as the undo
+ * An app's own undo in words: "Undid “<the change>”", the change as the undo
  * recorded it (cleaned and cut as `changeWords` cuts a summary), else its command's words, else
  * "Undid a change". The core's own sentence for an undo is not shown: it would hide the change.
  */
@@ -117,7 +117,7 @@ export function undidWords(undid: NonNullable<ActivityChangeView["undid"]>): str
 }
 
 /**
- * Who undid a change and when (board R13-2 A), as the words before the name, the name (untrusted,
+ * Who undid a change and when, as the words before the name, the name (untrusted,
  * null when none is shown) and the words after it: "Undone by you at 9:50 PM", "Undone by Cursor
  * at 2:09 PM". Without a stamp, the built "Undone by you" or "Undone"; without a time, no " at …".
  */
@@ -136,7 +136,7 @@ export function undoneWords(
  * "Today, 9:38 PM · 3 changes", "Tuesday, 2:05 PM · read only", "Nov 2, 9:12 AM · 2 changes" (in
  * the person's locale): a session counts its changes, never its reads, and says no number of folders
  * that were brought in, which are all there is of it. While its app's name reads the same as
- * another's, the pairing date follows: "· paired Nov 12" (board R13-2 A).
+ * another's, the pairing date follows: "· paired Nov 12".
  */
 export function sessionWhen(
   s: ActivitySessionView,
@@ -486,8 +486,8 @@ function List(
 }
 
 /**
- * Board R13-2 A: the history cannot be read. One panel in place of the list, in the form of the
- * Agents page's own (R8-5): what happened, that the library is fine, what it costs, Try again.
+ * The history cannot be read. One panel in place of the list, in the form of the
+ * Agents page's own: what happened, that the library is fine, what it costs, Try again.
  */
 function Unreadable({
   level,
@@ -608,7 +608,7 @@ export interface ActivityPageProps extends ActivityFeedProps {
   onDismissNotice?: ((id: string) => void) | undefined;
 }
 
-/** The Activity page in the Settings rail (R8-6 B): every session, filtered by app. */
+/** The Activity page in the Settings rail: every session, filtered by app. */
 export function ActivityPage(props: ActivityPageProps): ReactElement {
   const id = useId();
   const end = useRef<HTMLDivElement>(null);

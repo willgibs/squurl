@@ -11,7 +11,7 @@ import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText } from "./untrusted.ts";
 
-// "Connect an App" (board R8-3 B): pick one of the four agent apps, see exactly the text the core
+// "Connect an App": pick one of the four agent apps, see exactly the text the core
 // gives for it (`clients.setupText`) and where it goes, and copy it. Squurl writes no other app's
 // settings; the person pastes the text or runs the command, and the app then asks to connect.
 

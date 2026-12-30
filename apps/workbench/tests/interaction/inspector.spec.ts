@@ -63,7 +63,7 @@ test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async (
   await expect(field).toBeFocused();
   // A new tag.
   await field.pressSequentially("harbor");
-  // ArrowDown reaches "Manage Tags…", last (R16-2); ArrowUp comes back to the new tag.
+  // ArrowDown reaches "Manage Tags…", last; ArrowUp comes back to the new tag.
   await field.press("ArrowDown");
   await expect(list.getByRole("option", { name: "Manage Tags…" })).toHaveAttribute(
     "aria-selected",
@@ -332,7 +332,7 @@ test("a slow save keeps the text; another item never takes a draft", async ({ pa
   await mock(page, { refuse: null });
   await page.keyboard.press("j");
   // The next item is a note with no title: its words are its page's field, not the Inspector's
-  // (lane IN1), which offers it a title in place of one.
+  //, which offers it a title in place of one.
   await expect(panel(page).getByRole("button", { name: "Add a Title" })).toBeVisible();
   await expect(title).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Note" })).not.toHaveValue(/Unsaved/);
@@ -420,7 +420,7 @@ test("the title by the rename rule: leaving saves a change, Escape puts back, em
   await page.keyboard.press("Tab");
   await expect.poll(async () => (await stored(page)).title ?? null).toBeNull();
   await expect(title).toHaveValue("");
-  // With no title, the name it goes by everywhere: the page it came from (lane IN1).
+  // With no title, the name it goes by everywhere: the page it came from.
   await expect(title).toHaveAttribute("placeholder", "Notes on poster type");
   await expect(title).toHaveAttribute("data-named", "");
 });

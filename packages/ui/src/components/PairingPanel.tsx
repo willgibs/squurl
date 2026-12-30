@@ -19,7 +19,7 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 /** What a paired app may do. Each level includes the ones before it. */
 export type PairingLevel = "read" | "add" | "organize";
 
-// Copy exactly as drawn on board R4-Pairing, option B (recipes §15).
+// The words exactly as drawn.
 const LEVELS: readonly { level: PairingLevel; name: string; desc: string }[] = [
   { level: "read", name: "Read", desc: "See items, collections, tags and boards" },
   { level: "add", name: "Add", desc: "Also save new items to your Inbox" },
@@ -48,7 +48,7 @@ export interface PairingPanelProps {
   icon?: string | undefined;
   /**
    * An active app already has a name that reads the same (the request's `nameInUse`): one ink
-   * line under the caption says so (board R8-4 A).
+   * line under the caption says so.
    */
   nameInUse?: boolean;
   level: PairingLevel;
@@ -98,7 +98,7 @@ function ArmClock({
 }
 
 /**
- * The pairing panel (recipes §15, option B): an agent app asks to connect and the person picks
+ * The pairing panel: an agent app asks to connect and the person picks
  * what it may do, then allows or declines. A modal alert dialog over a scrim. Focus starts on
  * the chosen level and never on Allow; Return and Space allow only from the Allow button itself,
  * and neither button takes input for the first 500 ms, so typing that was meant for something
@@ -350,7 +350,7 @@ export function PairingPanel({
 export const PAIRING_UNKNOWN_FILE = "Unknown file";
 
 /**
- * The file that is asking (recipes §15a): its path in monospace, cut in the middle to fit, and a
+ * The file that is asking: its path in monospace, cut in the middle to fit, and a
  * fixed caption. The path is plain, selectable text; the full path is its tooltip and what
  * assistive technology reads.
  */

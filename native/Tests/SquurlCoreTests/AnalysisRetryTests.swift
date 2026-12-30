@@ -9,7 +9,7 @@ import Testing
 @testable import SquurlStore
 
 /// A reading that failed or ran out of time is not one that found nothing: it is tried again,
-/// at most once per launch (items 6 and 7 of lane CE2).
+/// at most once per launch.
 @Suite struct AnalysisRetryTests {
     /// The labels row of `id`: nil when there is none, the stored text when there is.
     static func labelsRow(_ store: LibraryStore, _ id: String) async throws -> String? {

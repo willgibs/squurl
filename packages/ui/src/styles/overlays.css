@@ -1,5 +1,5 @@
 /*
- * Floating surfaces. Popovers and menus follow the palette recipe (§7, §8): the 97% overlay,
+ * Floating surfaces. Popovers and menus follow the palette recipe: the 97% overlay,
  * scale from .98 and fade, in --sq-dur-palette-in, out --sq-dur-palette-out. Inside them,
  * secondary text is --sq-text-secondary, never tertiary.
  */
@@ -43,7 +43,7 @@
     outline: none;
   }
 
-  /* §8 Popover. */
+  /* Popover. */
   .sq-popover {
     display: flex;
     flex-direction: column;
@@ -61,7 +61,7 @@
     color: var(--sq-text-secondary);
   }
 
-  /* Menu (§14): overlay surface, 14 px radius with 6 px padding so 8 px rows nest. */
+  /* Menu: overlay surface, 14 px radius with 6 px padding so 8 px rows nest. */
   .sq-menu {
     box-sizing: border-box;
     min-width: 200px;
@@ -160,7 +160,7 @@
     color: var(--sq-text-secondary);
   }
 
-  /* Tooltip (§14): a small overlay label that crossfades. */
+  /* Tooltip: a small overlay label that crossfades. */
   .sq-tooltip {
     box-sizing: border-box;
     max-width: 240px;
@@ -183,7 +183,7 @@
     margin-left: 6px;
   }
 
-  /* §7 Scrim: a neutral dim, so the library keeps its true colour. */
+  /* Scrim: a neutral dim, so the library keeps its true colour. */
   .sq-scrim {
     position: fixed;
     inset: 0;
@@ -199,7 +199,7 @@
     transition-duration: var(--sq-dur-palette-out);
   }
 
-  /* Dialog (§14): the overlay recipe, 420 px wide, over the scrim. */
+  /* Dialog: the overlay recipe, 420 px wide, over the scrim. */
   .sq-dialog-viewport {
     position: fixed;
     inset: 0;
@@ -238,7 +238,7 @@
     margin-top: var(--sq-space-3);
   }
 
-  /* The inspector recipe (§6): its head and its sections. */
+  /* The inspector recipe: its head and its sections. */
   .sq-sheet-header {
     display: flex;
     align-items: flex-start;
@@ -260,9 +260,9 @@
     color: var(--sq-text-on-glass-muted);
   }
 
-  /* Toast (§14): one glass capsule that rises like the selection bar (§5). */
+  /* Toast: one glass capsule that rises like the selection bar. */
   .sq-toast-viewport {
-    --toast-foot: 24px; /* the selection bar's bottom inset (§5) */
+    --toast-foot: 24px; /* the selection bar's bottom inset */
     position: fixed;
     left: 0;
     right: 0;

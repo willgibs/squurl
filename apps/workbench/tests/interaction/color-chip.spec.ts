@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-// Color as a search condition (round 14, R14-1 A) on the mock core: the popover's ways in, the
+// Color as a search condition on the mock core: the popover's ways in, the
 // chip, Recent, the typed form, the sampler through a fake host only, and "Closest Color".
 
 const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");

@@ -249,7 +249,7 @@ test("the menu's Copy gives the focus back to the swatch", async ({ page }) => {
   await expect(swatch(page, "#D9C7A3")).toBeFocused();
 });
 
-// The focused view's keys leave a menu inside it alone (round 10, decision 10): Escape closes the
+// The focused view's keys leave a menu inside it alone: Escape closes the
 // menu first and the view only on the next press.
 test("Escape closes the menu and leaves the focused view open", async ({ page }) => {
   await openStory(page, "app-inspector--edit");

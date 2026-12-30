@@ -143,7 +143,7 @@ function message(error: unknown): string {
 
 /**
  * The browsers store while the Browser page is open: it reads the list when the page opens, after
- * each change and when the extension connects or goes away (R11-4).
+ * each change and when the extension connects or goes away.
  */
 function useBrowsers(
   client: CoreClient,
@@ -170,7 +170,7 @@ function useBrowsers(
 
 /**
  * The watched folders while the Capture page is open: read when it opens, after each of its own
- * commands and on `inbox.arrived`, never on a timer (R16-1).
+ * commands and on `inbox.arrived`, never on a timer.
  */
 function useFolders(
   client: CoreClient,
@@ -401,10 +401,10 @@ export function Settings({
   const [page, setPage] = useState<SettingsPage>(initialPage);
   // The line of Activity to start at, back from its items.
   const [line, setLine] = useState<string | null>(null);
-  // About's list of what changed, open in place (round 13, R13-3 A).
+  // About's list of what changed, open in place.
   const [whatsNew, setWhatsNew] = useState(initialWhatsNew);
   const whatsNewRow = useRef<HTMLButtonElement>(null);
-  // About's open-source licenses, open in place (R13-3 A); read through the host when opened.
+  // About's open-source licenses, open in place; read through the host when opened.
   const [licensesOpen, setLicensesOpen] = useState(initialLicenses);
   const licensesRow = useRef<HTMLButtonElement>(null);
   const [licenses, setLicenses] = useState<readonly LicenseView[] | "refused" | null>(null);
@@ -418,7 +418,7 @@ export function Settings({
   const sending = useRef(new Set<string>());
   // A page chosen in the rail: focus starts at its heading, as when Settings opens.
   const turned = useRef(false);
-  // The shell's toasts (Settings sits inside its ToastProvider): "Removed <app>" (R8-2 A).
+  // The shell's toasts (Settings sits inside its ToastProvider): "Removed <app>".
   const toasts = useToast();
   // A library of theirs that was to be opened again and is damaged, with a copy of it that is whole.
   const [damaged, setDamaged] = useState<{ why: string; copy: OfferedCopy } | null>(null);
@@ -432,7 +432,7 @@ export function Settings({
     } else toasts.add({ title: why });
   };
 
-  // Opens on the page asked for, else on the one open last (R11-4).
+  // Opens on the page asked for, else on the one open last.
   const show = useCallback((asked?: SettingsPage, at?: string) => {
     if (modalOpen("consent")) return;
     setLine(at ?? null);
@@ -510,7 +510,7 @@ export function Settings({
   // Deleted tags leave the list at once, before the store reads the list again; a refusal or an
   // undo (from the toast, or by Cmd+Z once this page has closed) brings them back.
   const [tagsGone, setTagsGone] = useState<ReadonlySet<string>>(new Set());
-  // The iPhone's code shown again (Show Code); it folds by itself at each arrival (R16-1, 6).
+  // The iPhone's code shown again (Show Code); it folds by itself at each arrival (6).
   const [phoneCode, setPhoneCode] = useState(false);
   const phoneArrived = folders.snap?.phone?.lastArrivedAt;
   // biome-ignore lint/correctness/useExhaustiveDependencies: folds when a save arrives.
@@ -556,7 +556,7 @@ export function Settings({
       live = false;
     };
   }, [licensesOpen, readLicenses]);
-  // Connect an app (R8-3 B): the core's text, shown and copied as it is.
+  // Connect an app: the core's text, shown and copied as it is.
   const connect = useMemo(
     () => ({
       load: (app: Parameters<typeof setupText>[1]) => setupText(client, app),
@@ -636,7 +636,7 @@ export function Settings({
         }
       : {}),
     brought,
-    // Board R13-2: Try again on the panel that says the history cannot be read.
+    // Try again on the panel that says the history cannot be read.
     onRetry: () => activity.store?.refresh(),
     ...(now === undefined ? {} : { now }),
     timeZone,
@@ -653,7 +653,7 @@ export function Settings({
     setWhatsNew(false);
     setLicensesOpen(false);
   };
-  // Updates (round 16, A): the host's state; with no host for updates, this build does not check.
+  // Updates: the host's state; with no host for updates, this build does not check.
   const updatesGroup = ((): UpdatesGroupView | undefined => {
     const state = host.updates ? update : noUpdates(facts.info?.version ?? "");
     if (!state) return undefined;
@@ -705,7 +705,7 @@ export function Settings({
     choose(pick, (path) => folders.store?.add(path) ?? Promise.resolve());
   const locateFolder = (pick: () => Promise<string | null>, id: string) =>
     choose(pick, (path) => folders.store?.locate(id as WatchedFolderID, path) ?? Promise.resolve());
-  // Tags (round 16, R16-2 A): the library store's tags, found and ordered on the page.
+  // Tags: the library store's tags, found and ordered on the page.
   const allTags = tagList.tags.filter((t) => !tagsGone.has(t.id));
   const shownTags = orderTags(findTags(allTags, tagQuery), tagOrder);
   // The sentence is already cleaned and its names isolated.

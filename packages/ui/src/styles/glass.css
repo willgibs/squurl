@@ -1,4 +1,4 @@
-/* §1 Glass (base material). Nothing about glass animates. */
+/* Glass (base material). Nothing about glass animates. */
 @layer components {
   .sq-glass {
     background: var(--sq-glass-tint);

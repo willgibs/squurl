@@ -246,7 +246,7 @@ test("/iphone with an address: the QR code wide, the button on a phone", async (
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Add the Shortcut" })).toBeHidden();
   // The drawn modules are exactly qrcode-generator's code for the address (decoded once by
-  // Vision during lane SW3; this keeps the drawing tied to the matrix).
+  // Vision; this keeps the drawing tied to the matrix).
   expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(qrMatrix(FIXTURE_SHORTCUT_URL)));
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(qr).toBeHidden();

@@ -1,4 +1,4 @@
-// The line in a collection an agent app added to (w9), under the collection's name: what its newest
+// The line in a collection an agent app added to, under the collection's name: what its newest
 // session added, Show Only These, and Undo. Whether it stands there is CollectionMark.tsx's.
 //
 // The Undo is the Agents page feed's own (one `history.undo` per activity counted), on the shell's

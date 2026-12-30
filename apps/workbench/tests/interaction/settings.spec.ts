@@ -512,7 +512,7 @@ test("hostile names are plain text and never break the layout", async ({ page })
   }
 });
 
-// Round 8 (boards R8-1 B, R8-2 A, R8-5 A): one app paused on its own, Remove on a revoked row,
+// One app paused on its own, Remove on a revoked row,
 // and the list of paired apps that cannot be read.
 
 const service = (page: Page, set: { agentsPaused?: boolean; registryUnavailable?: boolean }) =>
@@ -816,7 +816,7 @@ test("a reset from elsewhere closes an open pairing panel", async ({ page }) => 
   expect((await list(page))?.pending).toEqual([]);
 });
 
-// Connect an app (R8-3 B). Copy goes through the app's copy helper (shell/clipboard.ts): the
+// Connect an app. Copy goes through the app's copy helper (shell/clipboard.ts): the
 // page's `navigator.clipboard` is replaced before the app loads by a recorder or a refusal, and the
 // older copy command the helper falls back to is recorded (or refused) too.
 const connectPanel = (page: Page) => page.getByRole("dialog", { name: "Connect an App" });

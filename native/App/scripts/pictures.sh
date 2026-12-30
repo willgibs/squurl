@@ -201,7 +201,7 @@ json.dump({
     "collections": [{"name": wanted[0]}, {"name": outer}, {"name": inner["name"], "parent": outer}],
     "note": "Looking for a warmer red for the spring poster: somewhere between brick and vermilion. "
             "The woodblock prints have it; try those before the swatch book.",
-    # Notes of three more lengths (lane NS1), so the grid shows a note's card by its length.
+    # Notes of three more lengths, so the grid shows a note's card by its length.
     "noteShort": "Try the brick red from the woodblock prints.",
     "noteParagraph": "Spacing for the catalogue: keep the captions at the body size and in the "
                      "lighter weight, so the pictures carry the page. Margins wider at the foot "

@@ -17,7 +17,7 @@ export function storageAgainMs(asked: number, known: boolean): number | null {
 }
 
 /**
- * The Size row's value, never nothing (round 21, SG1): the size once measured, "Measuring…" while
+ * The Size row's value, never nothing: the size once measured, "Measuring…" while
  * the service measures (or before its first answer), "Unknown" when the app could not say.
  */
 export function sizeWords(storage: LibraryStorageResult | null | undefined): string {

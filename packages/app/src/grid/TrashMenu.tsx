@@ -1,4 +1,4 @@
-// A card's menu in the Trash (board R11-1, A, w6): Restore, Delete Forever…, then Open and, for one
+// A card's menu in the Trash: Restore, Delete Forever…, then Open and, for one
 // item with an address, Copy link address. Nothing else that changes an item is offered here. It
 // opens as the library's card menu does (collections/cardMenu.ts).
 import type { ItemID } from "@squurl/api/types";

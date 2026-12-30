@@ -56,7 +56,7 @@ function Library({ library }: { library: LicenseView }): ReactElement {
 }
 
 /**
- * Settings → About → Open-source licenses (board R13-3 A, w3): the libraries Squurl is built
+ * Settings → About → Open-source licenses: the libraries Squurl is built
  * with, one row each; a row unfolds to the full text, shown as plain text. In place inside
  * About with "‹ About" to go back (Escape too).
  */

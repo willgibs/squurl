@@ -16,7 +16,7 @@ export const RELEASES = "https://github.com/willgibs/squurl-releases/releases/do
 /** A refusal: its sentence is printed on stderr and the command exits 1. */
 export class Refusal extends Error {}
 
-/** UP1's number: major × 10000 + minor × 100 + patch ("1.0" is 10000), or null. */
+/** The build number: major × 10000 + minor × 100 + patch ("1.0" is 10000), or null. */
 export function buildNumber(version: string): number | null {
   const m = /^(\d{1,4})\.(\d{1,2})(?:\.(\d{1,2}))?$/.exec(version);
   if (!m) return null;

@@ -70,7 +70,7 @@ export interface ItemMenuActions {
     of(items: Iterable<Item>): Item[];
     get(links: readonly Item[]): void;
   };
-  /** The save's file is missing (lane MF1): the rows that need it are dimmed or leave it out. */
+  /** The save's file is missing: the rows that need it are dimmed or leave it out. */
   isMissing?(id: ItemID): boolean;
 }
 

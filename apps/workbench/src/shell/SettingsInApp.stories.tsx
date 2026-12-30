@@ -44,7 +44,7 @@ declare global {
       history(): Promise<{ command: string; client: string; undone: boolean }[]>;
       /** The person renames a collection in the app (an edit made after an agent's change). */
       rename(from: string, to: string): Promise<void>;
-      /** Tags the first `count` saves with `name`, as another client would (Tags, R16-2). */
+      /** Tags the first `count` saves with `name`, as another client would (Tags). */
       tag(name: string, count: number): Promise<void>;
       /** Deletes every tag, as another client would: the library starts with none. */
       untagAll(): Promise<void>;
@@ -100,9 +100,9 @@ function SettingsInAppStory({
    * its session; after them, Cursor read items in a session of its own.
    */
   reads?: boolean;
-  /** Cursor then undid its own tagging, in the same session (board R13-2 A). */
+  /** Cursor then undid its own tagging, in the same session. */
   undid?: boolean;
-  /** Claude Code paired twice, ten days apart, under one name (board R13-2 A). */
+  /** Claude Code paired twice, ten days apart, under one name. */
   twins?: boolean;
   /** Settings opens on General the first time, as in the app; otherwise these stories start on Agents. */
   general?: boolean;
@@ -343,11 +343,11 @@ type Story = StoryObj<typeof SettingsInAppStory>;
 export const Fresh: Story = { args: {} };
 /** Agents on, with two paired apps at Read. */
 export const Paired: Story = { args: { access: true, apps: ["Claude Desktop", "Cursor"] } };
-/** Agents on, and two apps that changed things in two sessions (R8-6). */
+/** Agents on, and two apps that changed things in two sessions. */
 export const Worked: Story = { args: { access: true, activity: true } };
-/** Claude Code paired twice under one name, beside Claude Desktop (board R13-2 A). */
+/** Claude Code paired twice under one name, beside Claude Desktop. */
 export const Twins: Story = { args: { access: true, apps: ["Claude Desktop"], twins: true } };
-/** Worked, and Cursor undid its own tagging (board R13-2 A). */
+/** Worked, and Cursor undid its own tagging. */
 export const WorkedAndUndid: Story = { args: { access: true, activity: true, undid: true } };
 /** Worked, with reads and with the history of an app the person removed. */
 export const ReadsAndRemoved: Story = { args: { access: true, activity: true, reads: true } };

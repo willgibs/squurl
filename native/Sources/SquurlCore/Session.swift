@@ -320,7 +320,7 @@ struct Route: Sendable {
     }
 }
 
-/// The reads the activity record keeps (contract 0.14.0; packages/api/README.md, "Reads"), each
+/// The reads the activity record keeps (packages/api/README.md, "Reads"), each
 /// with how many items its result returned.
 protocol RecordedRead {
     var readItems: Int { get }

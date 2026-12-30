@@ -648,7 +648,7 @@ describe("replaceRows", () => {
     expect(ctl.focusIdx).toBeGreaterThanOrEqual(0);
   });
 
-  // Lane GS1: the grid keeps its place when the card size changes and when new saves arrive.
+  // The grid keeps its place when the card size changes and when new saves arrive.
   async function keptGrid() {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 300);

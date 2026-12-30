@@ -1,7 +1,7 @@
-// /download, design round 19 (R19-2, option C): the button with its facts, round 18's three
+// /download: the button with its facts, the three
 // first-open steps under it, "Prefer Terminal?" once the install script exists, and "Save from
 // Chrome". Before the first release (release/release.json is null) the button and its facts give
-// way to one sentence. Every word is the round's.
+// way to one sentence.
 import type { ReactElement } from "react";
 import { formatSize, type Release } from "../build/release.ts";
 import { CHROME_STORE_URL } from "../site.config.ts";
@@ -39,8 +39,7 @@ function Terminal(): ReactElement {
       </h2>
       <p className="doc-p">
         One line downloads Squurl, checks it against the signature published here and puts it in
-        Applications.{" "}
-        {/* WAITING: UP0, RE1 (round 19, R19-2, mine (3)): true only once they show it is. */}
+        Applications. {/* WAITING: true only once a release has shown that it is. */}
         Squurl then opens without the steps above.
       </p>
       <div className="code-line">

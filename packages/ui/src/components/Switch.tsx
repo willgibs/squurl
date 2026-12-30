@@ -18,7 +18,7 @@ export interface SwitchProps {
 }
 
 /**
- * A true on/off with consequence (recipes §9), such as Allow agents. On is Ember. A real
+ * A true on/off with consequence, such as Allow agents. On is Ember. A real
  * `<button role="switch">`; Space and Enter toggle it. The caller names it.
  */
 export function Switch({

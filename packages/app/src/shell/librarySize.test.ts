@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { sizeWords, storageAgainMs } from "./librarySize.ts";
 
-// Settings → General's Size row (round 21, SG1): in the real app the first ask starts the
+// Settings → General's Size row: in the real app the first ask starts the
 // measurement and answers without a size, so the row showed no value until the next ask, 10 s
 // later; the first picture of General (Light, the narrowest) caught it so.
 

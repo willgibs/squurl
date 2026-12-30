@@ -1,11 +1,11 @@
-// About › What's new (round 13, R13-3 A; round 19, R19-2): the notes that come with the app, made
+// About › What's new: the notes that come with the app, made
 // from the one file the site's page and the update feed's notes are made from too. Bundled at
 // build, so reading them needs no connection.
 import { dateLocale } from "@squurl/api/date-locale";
 import type { ReleaseNotesView } from "@squurl/ui";
 import changes from "../../../../release/changes.json";
 
-/** One entry of `release/changes.json`, newest first (lane SW2 fixed the shape). */
+/** One entry of `release/changes.json`, newest first. */
 export interface ReleaseEntry {
   version: string;
   /** "YYYY-MM-DD", or null until the release. */
@@ -41,7 +41,7 @@ export function releaseNotes(
 export const RELEASE_ENTRIES: readonly ReleaseEntry[] = changes;
 export const RELEASE_NOTES: readonly ReleaseNotesView[] = releaseNotes(RELEASE_ENTRIES);
 
-/** The site's page of every version, at the entry for `version` (round 19: `/changes#v<version>`). */
+/** The site's page of every version, at the entry for `version` (`/changes#v<version>`). */
 export function allVersionsUrl(version: string | undefined): string {
   const base = "https://squurl.com/changes";
   return version && /^[0-9A-Za-z.-]{1,32}$/.test(version) ? `${base}#v${version}` : base;

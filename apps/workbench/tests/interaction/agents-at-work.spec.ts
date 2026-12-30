@@ -3,7 +3,7 @@ import { pauseAhead } from "../helpers/clock.ts";
 import { narrowUntil } from "../helpers/folds.ts";
 import { atRest, openStory } from "../helpers/story.ts";
 
-// An agent at work, seen from the main window (round 12, board 1, option A), on the mock core
+// An agent at work, seen from the main window, on the mock core
 // (App/Agents at work › Live): agent apps connect and act through `__agentsMock.app(name)`.
 
 const LIVE = "app-agents-at-work--live";
@@ -202,7 +202,7 @@ test("a read is a row in the history's words with no Undo, also when it comes wh
   await page.locator("#sq-agents-capsule").click();
   await page.clock.resume();
   await expect(popover(page)).toBeVisible();
-  // The library recorded the search (contract 0.14.0): the Agents page feed's words, no Undo.
+  // The library recorded the search: the Agents page feed's words, no Undo.
   const read = popover(page).getByRole("listitem").filter({ hasText: "Searched the library" });
   await expect(read).toContainText(`${named("Cursor")} · now`);
   await expect(read.getByRole("button")).toHaveCount(0);
@@ -380,7 +380,7 @@ const parts = (page: Page) =>
     return {
       bar: one(".sq-toolbar"),
       start: one(".sq-toolbar > :first-child"),
-      // Under the fold point (round 15) the search is its button.
+      // Under the fold point the search is its button.
       search: one(".sq-toolbar .sq-shell-search-button") ?? one(".sq-toolbar .sq-search"),
       actions: one(".sq-toolbar .sq-toolbar-actions"),
       capsule: box(cap ?? null),
@@ -426,7 +426,7 @@ test("as the window narrows the search gives way, then the name, then the capsul
       expect(at.actions.right, where).toBeLessThanOrEqual(was.actions.right + 0.01);
       shows.set(w, [...(shows.get(w) ?? []), !!at.capsule]);
       if (!at.capsule) {
-        // Folded: the agents button with its dot (w4) stands for the capsule.
+        // Folded: the agents button with its dot stands for the capsule.
         expect(at.dot, where).toBe(true);
         continue;
       }

@@ -1,4 +1,4 @@
-// /changes, What's new (round 19, R19-2): every version that is out, newest first. Before the
+// /changes, What's new: every version that is out, newest first. Before the
 // first release one sentence stands in, as on /download.
 // The entry the address points at (/changes#v1.0, from the app's About) sits on the band with
 // "Your version": CSS only, the page has no script.

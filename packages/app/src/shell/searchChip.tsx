@@ -30,7 +30,7 @@ export interface ChipContext {
    * shows a chip for it, and finds nothing until it is taken away.
    */
   gone?: ReadonlyMap<string, string | undefined> | undefined;
-  /** The picture a "Like" chip stands for (round 14): its title and its card image. */
+  /** The picture a "Like" chip stands for: its title and its card image. */
   like?: { title: string | null; src: string | undefined; color: string } | null | undefined;
 }
 

@@ -1,7 +1,7 @@
 import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Dragging saves onto the rail (board R11-5, A and A) with the real mouse, in WebKit and
+// Dragging saves onto the rail with the real mouse, in WebKit and
 // Chromium: onto a collection, onto the Trash, Escape, a drop on All, one command per drop, a card
 // beside the selection, Hidden from Hidden, no drag in the Trash, and the list scrolling at its edge.
 

@@ -1,4 +1,4 @@
-// More like this (design round 14, R14-1 A): the pictures nearest to one, as the grid's list.
+// More like this: the pictures nearest to one, as the grid's list.
 // `items.similar` answers at most 200 rows in one call, nearest first, with no cursor, so the
 // list is one call; "Show 50 More" asks again with a larger limit. The other conditions are the
 // call's filter. Another order re-sorts the same set by the records' fields. A picture that is not

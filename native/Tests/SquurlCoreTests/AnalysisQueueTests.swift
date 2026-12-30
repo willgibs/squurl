@@ -352,7 +352,7 @@ extension Harness {
         await h.core.stop()
     }
 
-    /// Decision 10 on the Swift core: a pure black and a pure white picture each have one
+    /// A pure black and a pure white picture each have one
     /// palette entry, the whole picture.
     @Test func aFlatPictureHasOnePaletteEntry() async throws {
         let h = try Harness()

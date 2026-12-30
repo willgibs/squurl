@@ -220,7 +220,7 @@ function useFolds(root: RefObject<HTMLElement | null>, says: string): number {
 }
 
 /**
- * The floating selection bar (recipes §5): count, Clear, then what can be done to the selection.
+ * The floating selection bar: count, Clear, then what can be done to the selection.
  * It rises when the first item is selected (`useBarStands` says when) and drops when the selection
  * clears. Hide is in the card's menu, the palette and the menu bar.
  */
@@ -281,7 +281,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
             >
               Restore
             </Button>
-            {/* Board R11-1 w3: no Hide, Tag or Add to collection here. */}
+            {/* No Hide, Tag or Add to collection here. */}
             <Button
               variant="quiet"
               icon={<Icon icon={Trash2} />}

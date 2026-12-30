@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// Settings → About (round 13, R13-3 A): Credits with the open-source licenses in place, and
+// Settings → About: Credits with the open-source licenses in place, and
 // Details with Copy details. The host is the recording stand-in (src/shell/fakeHost.ts); the
 // page's clipboard is replaced before the app loads by a recorder or a refusal, so nothing here
 // touches the real pasteboard.
