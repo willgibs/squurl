@@ -764,9 +764,8 @@
     display: block;
     width: fit-content;
   }
-  /* Browser: a row is the board's 60 px, built as an app's on the Agents
-     page: the letter tile beside the name and the state line; the note leads the page while the app
-     runs from a temporary place. */
+  /* Browser: a row is 60 px, built as an app's on the Agents page: the letter tile beside the name
+     and the state line; the note leads the page while the app runs from a temporary place. */
   .sq-browser-row {
     min-height: 60px;
     padding: 8px 16px;

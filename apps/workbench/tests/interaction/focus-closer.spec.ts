@@ -344,7 +344,7 @@ test("a 32 px icon opens at 800%, sharp, and Escape goes to Fit before closing",
   expect(Math.round((await box(page)).width)).toBe(32);
 });
 
-// Review (lane CA): next and previous, focus when a control goes, a double click, odd sizes.
+// Next and previous, focus when a control goes, a double click, odd sizes.
 
 const titleField = (p: Page) =>
   p.getByRole("complementary", { name: "Inspector" }).getByLabel("Title");
