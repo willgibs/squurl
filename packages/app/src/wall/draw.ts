@@ -1,7 +1,8 @@
 // The wall's drawing: one call for every thing on it, so that fifty thousand cost what fifty do. Each
 // is a rectangle in its own color, over which its small picture comes when it is there. The canvas
 // draws when it is asked to and is otherwise at rest.
-import type { Wall } from "./layout.ts";
+import { FLIGHT, flown, IN_FLIGHT } from "./flight.ts";
+import type { Box, Wall } from "./layout.ts";
 import { cellOf, type Sheets } from "./sheets.ts";
 
 /** How long a picture takes to come over its color, in seconds. */
@@ -36,12 +37,18 @@ layout(location=0) in vec4 place;
 layout(location=1) in vec4 color;
 layout(location=2) in vec4 state;
 layout(location=3) in float which;
+layout(location=4) in vec4 before;
 uniform vec2 room;
 uniform vec3 look;
 uniform vec2 pack;
 uniform float now;
 uniform float bend;
 uniform float turn;
+// How far the way from one order to another is gone, 1 at its end; what it goes through, and whether
+// it began in the air.
+uniform float gone;
+uniform vec2 box;
+uniform bool inAir;
 out vec2 at;
 out vec2 cell;
 flat out vec3 tile;
@@ -50,10 +57,12 @@ flat out float come;
 flat out float lit;
 flat out vec2 half_;
 flat out float curve;
+${IN_FLIGHT}
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vec2 size = place.zw * look.x;
-  vec2 p = place.xy * look.x + look.yz + corner * size;
+  vec4 stands = gone < 1. ? inFlight(before, place, box, gone, inAir) : place;
+  vec2 size = stands.zw * look.x;
+  vec2 p = stands.xy * look.x + look.yz + corner * size;
   gl_Position = vec4(p.x / room.x * 2. - 1., 1. - p.y / room.y * 2., 0., 1.);
   float on = mod(which, pack.x * pack.x);
   tile = vec3(mod(on, pack.x), floor(on / pack.x), floor(which / (pack.x * pack.x)));
@@ -104,6 +113,8 @@ void main() {
  */
 const STATE = 4;
 const [SINCE, WAS, IS, AWAY] = [0, 1, 2, 3];
+/** The buffer of the places everything flies from. */
+const FROM = 8;
 
 export class WallDrawing {
   private readonly gl: WebGL2RenderingContext;
@@ -124,6 +135,19 @@ export class WallDrawing {
   private radius = 0;
   /** When what is lit last changed. */
   private turned = Number.NEGATIVE_INFINITY;
+  /** The way from one order to another, while it is gone: `t` from 0 to 1, and when it last moved. */
+  private flight: {
+    from: Float32Array;
+    to: Float32Array;
+    box: Box;
+    inAir: boolean;
+    t: number;
+    /** How many times as fast as others. */
+    fast: number;
+    last: number;
+    took: number;
+    landed(): void;
+  } | null = null;
   /** Until when a picture is still coming in, in seconds. */
   private busyUntil = 0;
   private readonly t0 = performance.now();
@@ -159,9 +183,21 @@ export class WallDrawing {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
       throw new Error(`the wall cannot be drawn: ${gl.getProgramInfoLog(program)}`);
     this.program = program;
-    for (const name of ["room", "look", "pack", "now", "bend", "shows", "turn", "density"])
+    for (const name of [
+      "room",
+      "look",
+      "pack",
+      "now",
+      "bend",
+      "shows",
+      "turn",
+      "density",
+      "gone",
+      "box",
+      "inAir",
+    ])
       this.uniforms[name] = gl.getUniformLocation(program, name);
-    for (let i = 0; i < 8; i++) this.buffers.push(gl.createBuffer() as WebGLBuffer);
+    for (let i = 0; i < 9; i++) this.buffers.push(gl.createBuffer() as WebGLBuffer);
   }
 
   private get now(): number {
@@ -207,6 +243,49 @@ export class WallDrawing {
     }
     this.turned = Number.NEGATIVE_INFINITY;
     this.fill(2, this.states, gl.DYNAMIC_DRAW);
+  }
+
+  // ---- from one order to another
+
+  /**
+   * Everything flies to where it was just laid, from the places it had: x, y, w, h of each. `inAir`
+   * where those are places on a way that is not over. `landed` is called once all are there.
+   */
+  fly(from: Float32Array<ArrayBuffer>, wall: Wall, inAir: boolean, landed: () => void): void {
+    this.flight?.landed();
+    this.fill(FROM, from, this.gl.STATIC_DRAW);
+    const { rects: to, box } = wall;
+    this.flight = { from, to, box, inAir, t: 0, fast: 1, last: 0, took: 0, landed };
+  }
+
+  /** Where everything is now, while it flies; null while it stands. */
+  get inTheAir(): Float32Array | null {
+    const { flight } = this;
+    return flight && flown(flight.from, flight.to, flight.box, flight.t, flight.inAir);
+  }
+
+  /** They come down several times as fast: somebody wants to go on. */
+  hurry(): void {
+    if (this.flight) this.flight.fast = 4;
+  }
+
+  /** Everything is where it goes, at once. */
+  land(): void {
+    const { flight } = this;
+    this.flight = null;
+    flight?.landed();
+  }
+
+  /** One frame on its way. One that comes late moves it by one that did not, so it never jumps. */
+  private onward(now: number): number {
+    const { flight } = this;
+    if (!flight) return 1;
+    const took = flight.last ? Math.max(0.001, now - flight.last) : 1 / 60;
+    flight.t += (Math.min(took, Math.max(0.034, flight.took)) * flight.fast) / FLIGHT;
+    [flight.last, flight.took] = [now, took];
+    if (flight.t < 1) return flight.t;
+    this.land();
+    return 1;
   }
 
   /** A cell has no picture any more. */
@@ -350,16 +429,24 @@ export class WallDrawing {
     gl.uniform1f(u.density as WebGLUniformLocation, density);
     const turn = this.turn(now);
     gl.uniform1f(u.turn as WebGLUniformLocation, turn);
-    if (look.shows > 0) this.things(0, this.count, look, this.radius);
+    const gone = this.onward(now);
+    if (gone < 1 && this.flight) {
+      const { box, inAir } = this.flight;
+      gl.uniform2f(u.box as WebGLUniformLocation, box.w, box.h);
+      gl.uniform1i(u.inAir as WebGLUniformLocation, inAir ? 1 : 0);
+    }
+    gl.uniform1f(u.gone as WebGLUniformLocation, gone);
+    if (look.shows > 0) this.things(0, this.count, look, this.radius, gone < 1);
+    gl.uniform1f(u.gone as WebGLUniformLocation, 1);
     if (flying && flying.things.length > 0) {
-      this.fly(flying);
+      this.lift(flying);
       this.things(4, flying.things.length, { ...AT_REST }, flying.radius);
     }
-    return now < this.busyUntil || turn < 1;
+    return now < this.busyUntil || turn < 1 || gone < 1;
   }
 
   /** What flies, in buffers of its own: a few dozen, written anew for every frame. */
-  private fly({ things, places }: Flying): void {
+  private lift({ things, places }: Flying): void {
     const { gl } = this;
     const colors = new Uint8Array(things.length * 4);
     // Lit, whatever a search has found meanwhile.
@@ -380,7 +467,7 @@ export class WallDrawing {
   }
 
   /** Draws `count` things from the four buffers that begin at `from`. */
-  private things(from: number, count: number, look: Look, radius: number): void {
+  private things(from: number, count: number, look: Look, radius: number, flies = false): void {
     const { gl, uniforms: u } = this;
     const parts = [
       [4, gl.FLOAT, false],
@@ -394,6 +481,12 @@ export class WallDrawing {
       gl.vertexAttribPointer(i, size, type, share, 0, 0);
       gl.vertexAttribDivisor(i, 1);
     });
+    if (flies) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[FROM] as WebGLBuffer);
+      gl.enableVertexAttribArray(4);
+      gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(4, 1);
+    } else gl.disableVertexAttribArray(4);
     gl.uniform3f(u.look as WebGLUniformLocation, look.k, look.dx, look.dy);
     gl.uniform1f(u.bend as WebGLUniformLocation, radius);
     gl.uniform1f(u.shows as WebGLUniformLocation, look.shows);
@@ -401,6 +494,7 @@ export class WallDrawing {
   }
 
   dispose(): void {
+    this.land();
     // The memory goes at once, not when the canvas is collected.
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }

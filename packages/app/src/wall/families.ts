@@ -76,7 +76,7 @@ export function askFamilies(
 
 /** What stands for a thing with no color of its own. */
 const GRAY = 0x808080;
-const numberOf = (c: GridColor): number =>
+export const shownColor = (c: GridColor): number =>
   typeof c === "number"
     ? c
     : typeof c === "string" && /^#[\da-f]{6}$/i.test(c)
@@ -122,7 +122,7 @@ export function wallThings(
   for (let i = 0; i < count; i++) {
     const row = rows[i] as LayoutRow<ItemID>;
     while (family < NONE && i >= (starts[family + 1] as number)) family++;
-    const color = oklab(numberOf(row[3]));
+    const color = oklab(shownColor(row[3]));
     aspect[i] = aspectOf(row);
     light[i] = color.l;
     across[i] = family + placeIn(family, color) * 0.999;

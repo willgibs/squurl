@@ -27,6 +27,7 @@ import {
 import { EverythingIcon } from "../shell/everythingIcon.ts";
 import { searchIn } from "../shell/labels.ts";
 import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/startWords.ts";
+import type { EverythingChoice } from "../shell/useEverything.ts";
 import {
   CARD_SIZE_LABELS,
   CARD_SIZES,
@@ -36,8 +37,17 @@ import {
   MODES,
   type Mode,
   SEE_EVERYTHING,
+  WALL_ORDER_LABELS,
+  WALL_ORDERS,
+  type WallOrder,
 } from "../shell/views.ts";
 import { type PaletteCommand, usePaletteCommands } from "./registry.ts";
+
+const ORDER_KEYWORDS: Record<WallOrder, string[]> = {
+  color: ["wall", "rainbow", "hue"],
+  likeness: ["wall", "alike", "similar", "neighbors", "map"],
+  time: ["wall", "timeline", "years", "months", "date"],
+};
 
 export interface ShellCommandActions {
   /** The page that shows; null while a board is open over it. */
@@ -46,7 +56,7 @@ export interface ShellCommandActions {
   showView(view: FixedView): void;
   setSize(size: CardSize): void;
   /** Everything in the view at once; absent where this view cannot be seen so. */
-  everything?: { on: boolean; toggle(): void } | undefined;
+  everything?: EverythingChoice | undefined;
   /** Opens the panel of its picture; absent unless everything stands there. */
   keepAsPicture?: (() => void) | undefined;
   add(): void;
@@ -227,6 +237,18 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       run: () => a.everything?.toggle(),
       order: 79,
     },
+    ...WALL_ORDERS.map(
+      (order): PaletteCommand => ({
+        id: `everything.${order}`,
+        label: `${SEE_EVERYTHING} by ${WALL_ORDER_LABELS[order]}`,
+        keywords: ORDER_KEYWORDS[order],
+        icon: EverythingIcon,
+        available: () => a.everything !== undefined,
+        checked: () => a.everything?.on === true && a.everything.order === order,
+        run: () => a.everything?.see(order),
+        order: 79.1,
+      }),
+    ),
     {
       id: "everything.keep",
       label: KEEP_AS_PICTURE,

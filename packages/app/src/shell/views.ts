@@ -90,6 +90,20 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number] | SearchOrder, string>
   by_color: "By Color",
 };
 
+/** The orders everything at once can stand in (See Everything), and what the core is asked for each. */
+export const WALL_ORDERS = ["color", "likeness", "time"] as const;
+export type WallOrder = (typeof WALL_ORDERS)[number];
+export const WALL_ORDER_LABELS: Record<WallOrder, string> = {
+  color: "Color",
+  likeness: "Likeness",
+  time: "Time",
+};
+export const WALL_SORTS = {
+  color: "by_color",
+  likeness: "by_likeness",
+  time: "oldest",
+} as const satisfies Record<WallOrder, ItemSort>;
+
 /**
  * The window's own orders where a "Like" chip rules. Its few pictures are put in another order
  * here, by what their records say, and a place by color is the core's to give.

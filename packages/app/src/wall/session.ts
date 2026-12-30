@@ -9,6 +9,7 @@ import type { GridController } from "../grid/controller.ts";
 import type { LayoutRow, Rect } from "../grid/layout.ts";
 import { RecordCache } from "../grid/source.ts";
 import { isTextField } from "../shell/keys.ts";
+import { WALL_SORTS, type WallOrder } from "../shell/views.ts";
 import { FAINT, WallDrawing } from "./draw.ts";
 import { askFamilies, familyStarts, wallThings } from "./families.ts";
 import { keepWhole } from "./keep.ts";
@@ -25,8 +26,10 @@ import {
   wallOrder,
   wallRect,
 } from "./layout.ts";
+import { byLikeness, byTime } from "./orders.ts";
 import type { CellMaker } from "./pictures.ts";
 import { type End, Ride } from "./ride.ts";
+import { askWhen, type Stretch, stretchesOf, yearEnds } from "./times.ts";
 import { type Room, WallView } from "./view.ts";
 import { wholeSize } from "./whole.ts";
 import { letGo, pinched } from "./zoom.ts";
@@ -49,8 +52,10 @@ export interface Pointed {
 
 export interface SessionHost {
   client: CoreClient;
-  /** Everything of the view by color, whatever is searched for in it: what stands here. */
-  whole: ViewQuery;
+  /** Everything of the view in an order, whatever is searched for in it: what stands here. */
+  whole(order: WallOrder): ViewQuery;
+  /** The order it is opened in. */
+  order: WallOrder;
   /** The list the grid shows, in its own order and narrowed by a search. */
   items(): ItemQuery | null;
   /** What a search found, null without one: that stays lit. */
@@ -69,8 +74,12 @@ export interface SessionHost {
   get(ids: readonly ItemID[]): Promise<readonly Item[]>;
   urlOf(item: Item, side: number): string | undefined;
   reducedMotion(): boolean;
-  /** The grid is to keep the order by color while this view is looked at, or no longer. */
-  visit(on: boolean): void;
+  /** The grid is to keep this order while the view is looked at, or null for its own again. */
+  visit(order: WallOrder | null): void;
+  /** Another order is being made ready; null once that is over, with the one that stands. */
+  turns(to: WallOrder | null, stands: WallOrder): void;
+  /** What stands here in the order by time, for the names over it; null in any other. */
+  times(at: Times | null): void;
   /** It is open or closed from now on; the way there may still be going. */
   turned(open: boolean): void;
   /** It stands there, and takes the keys. */
@@ -82,6 +91,27 @@ export interface SessionHost {
   pointed(at: Pointed | null): void;
   /** It has gone for good. */
   gone(): void;
+}
+
+/** Where everything stands by time, and when what stands there was saved. */
+export interface Times {
+  wall: Wall;
+  by: "day" | "month";
+  stretches: readonly Stretch[];
+}
+/** The room for their names over the columns, in points. */
+export const TIMES_HIGH = 24;
+
+/** What one order goes by: its rows, and what was asked about them. */
+interface Reading {
+  query: ItemQuery;
+  /** Where each family of color begins in them. */
+  starts?: Int32Array;
+  /** When they were saved. */
+  times?: { by: "day" | "month"; stretches: Stretch[] };
+  /** They changed since that was asked. */
+  changed: boolean;
+  deaf(): void;
 }
 
 /** A note, or a link without a picture: about the shape of its card. */
@@ -110,13 +140,13 @@ function sameThings(a: ReadonlySet<number> | null, b: ReadonlySet<number> | null
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 export class WallSession {
-  private readonly query: ItemQuery;
-  /** The rows are here already. */
-  private readonly here: boolean;
+  /** The order that stands here, and what it goes by; the others that were looked at wait beside it. */
+  private order: WallOrder;
+  private readonly readings = new Map<WallOrder, Reading>();
   /** What a search found, null without one; and the things one can go to, in reading order. */
   private lit: ReadonlySet<ItemID> | null = null;
-  private order: Int32Array = new Int32Array(0);
-  private readonly records: RecordCache<ItemID, Item>;
+  private stops: Int32Array = new Int32Array(0);
+  private records: RecordCache<ItemID, Item>;
   private readonly over = new AbortController();
   private view: WallView | null = null;
   private rows: readonly LayoutRow<ItemID>[] = [];
@@ -136,34 +166,69 @@ export class WallSession {
   private visits = false;
 
   constructor(private readonly host: SessionHost) {
-    const grid = host.items();
+    this.order = host.order;
+    this.records = new RecordCache(this.reading(host.order).query, () => this.say());
+    const deaf = host.changes((change) => {
+      const { query } = this;
+      // Nothing is read for what nobody looks at: it is made anew when it is wanted.
+      if (this.asleep !== null) {
+        if (change.truncated || query.affectedBy(change.entities)) this.end();
+        return;
+      }
+      for (const [order, one] of this.readings)
+        if (order !== this.order && one.query.affectedBy(change.entities)) this.forget(order);
+      query.changed(change);
+      this.records.invalidate(change.truncated ? "all" : change.itemIds);
+      if (change.media) this.askAgain(change.itemIds, change.truncated);
+    });
+    this.signal.addEventListener("abort", deaf);
+    this.ready = this.make();
+  }
+
+  private get query(): ItemQuery {
+    return (this.readings.get(this.order) as Reading).query;
+  }
+
+  /** The rows in an order, which may be still to be read. */
+  private reading(order: WallOrder): Reading {
+    const known = this.readings.get(order);
+    if (known) return known;
+    const whole = this.host.whole(order);
     // What the grid holds is not read again where it is the same.
-    const same = JSON.stringify(grid?.query) === JSON.stringify(host.whole);
-    const copy = same ? (grid as ItemQuery).copy() : null;
-    this.here = copy !== null;
-    this.query = copy ?? new ItemQuery(host.client, host.whole);
-    this.records = new RecordCache(this.query, () => this.say());
-    const deaf = [
-      this.query.subscribe(() => {
+    const grid = this.host.items();
+    const same = JSON.stringify(grid?.query) === JSON.stringify(whole);
+    const query = (same ? grid?.copy() : null) ?? new ItemQuery(this.host.client, whole);
+    const made: Reading = {
+      query,
+      changed: false,
+      deaf: query.subscribe(() => {
+        made.changed = true;
+        if (order !== this.order) return;
         this.stale = true;
-        this.changed = true;
         void this.renew();
       }),
-      host.changes((change) => {
-        // Nothing is read for what nobody looks at: it is made anew when it is wanted.
-        if (this.asleep !== null) {
-          if (change.truncated || this.query.affectedBy(change.entities)) this.end();
-          return;
-        }
-        this.query.changed(change);
-        this.records.invalidate(change.truncated ? "all" : change.itemIds);
-        if (change.media) this.askAgain(change.itemIds, change.truncated);
-      }),
-    ];
-    this.signal.addEventListener("abort", () => {
-      for (const stop of deaf) stop();
-    });
-    this.ready = this.make();
+    };
+    this.readings.set(order, made);
+    return made;
+  }
+
+  private forget(order: WallOrder): void {
+    const one = this.readings.get(order);
+    this.readings.delete(order);
+    one?.deaf();
+    one?.query.dispose();
+  }
+
+  /** Reads all rows of an order; false where there are more than are drawn. */
+  private async read(order: WallOrder): Promise<boolean> {
+    const { query } = this.reading(order);
+    if (query.complete) return true;
+    for (let cursor: string | null = null; ; ) {
+      const page = await query.page(cursor, this.signal);
+      if (page.total > this.host.most) return false;
+      cursor = page.nextCursor;
+      if (cursor === null) return true;
+    }
   }
 
   /** Whose pictures became ready, for the next time that is asked: with many saves they come in runs. */
@@ -196,13 +261,7 @@ export class WallSession {
   /** Reads the rows, and draws them where nobody sees it yet. */
   private async make(): Promise<boolean> {
     try {
-      if (!this.here)
-        for (let cursor: string | null = null; ; ) {
-          const page = await this.query.page(cursor, this.signal);
-          if (page.total > this.host.most) return false;
-          cursor = page.nextCursor;
-          if (cursor === null) break;
-        }
+      if (!(await this.read(this.order))) return false;
       const drawing = WallDrawing.on(this.host.canvas);
       if (!drawing || this.signal.aborted) return false;
       this.view = new WallView(drawing, this.host.make, screenPixels);
@@ -217,23 +276,41 @@ export class WallSession {
     }
   }
 
-  /** Where each family of color begins in the rows; and whether these changed since that was asked. */
-  private starts: Int32Array | null = null;
-  private changed = false;
-
-  /** Lays out the rows as they are now. */
-  private async lay(): Promise<void> {
-    this.stale = false;
-    const rows = this.query.rows();
-    if (this.changed) this.starts = null;
-    this.changed = false;
+  /** The rows of an order and where they belong, with what has to be asked about them. */
+  private async placed(
+    order: WallOrder,
+  ): Promise<{ rows: readonly LayoutRow<ItemID>[]; things: WallThings } | null> {
+    const one = this.reading(order);
+    const rows = one.query.rows();
+    if (one.changed) {
+      delete one.starts;
+      delete one.times;
+    }
+    one.changed = false;
     const idAt = (r: number) => (rows[r] as LayoutRow<ItemID>)[0];
-    const starts =
-      this.starts ?? (await familyStarts(rows.length, askFamilies(idAt, this.host.get)));
-    if (this.signal.aborted || !this.view) return;
-    this.starts = starts;
+    const aspectOf = (row: LayoutRow<ItemID>) => shapeOf(row) || WORDS_SHAPE;
+    if (order === "likeness")
+      return { rows, things: byLikeness(rows, (row) => shapeOf(row) > 0, aspectOf) };
+    if (order === "time") {
+      one.times ??= await stretchesOf(rows.length, askWhen(idAt, this.host.get));
+      if (this.signal.aborted) return null;
+      return { rows, things: byTime(rows, yearEnds(one.times.stretches, rows.length), aspectOf) };
+    }
+    one.starts ??= await familyStarts(rows.length, askFamilies(idAt, this.host.get));
+    return this.signal.aborted ? null : { rows, things: wallThings(rows, one.starts, aspectOf) };
+  }
+
+  /** Lays out the rows as they are now; `flies` where they go there from another order. */
+  private async lay(
+    flies = false,
+    given?: Awaited<ReturnType<WallSession["placed"]>>,
+  ): Promise<void> {
+    this.stale = false;
+    const order = this.order;
+    const placed = given ?? (await this.placed(order));
+    if (!placed || !this.view || order !== this.order) return;
+    const { rows, things } = placed;
     this.rows = rows;
-    const things = wallThings(rows, starts, (row) => shapeOf(row) || WORDS_SHAPE);
     this.things = things;
     this.host.pictured(rows.some((row) => shapeOf(row) > 0));
     const { words, radius } = this.host.look();
@@ -242,8 +319,58 @@ export class WallSession {
       grounds: { words },
       radius,
       first: this.inGrid(),
+      top: order === "time" ? TIMES_HIGH : 0,
+      // What changes while they fly turns them in the air.
+      flies: flies || this.view.isFlying,
     });
+    const { times } = this.reading(order);
+    this.host.times(order === "time" && times ? { wall: this.wall, ...times } : null);
     this.arrange();
+  }
+
+  // ---- from one order to another
+
+  /** The order asked for last, while it is made ready. */
+  private wanted: WallOrder | null = null;
+
+  /** Everything goes to its place in another order, also from halfway to one. */
+  async turnTo(order: WallOrder): Promise<void> {
+    if (order === (this.wanted ?? this.order)) return;
+    if (order === this.order) {
+      this.want(null);
+      return;
+    }
+    this.want(order);
+    try {
+      if (!(await this.ready) || !(await this.read(order))) return;
+      // What has to be asked is asked while the old order still stands.
+      const placed = await this.placed(order);
+      if (!placed || this.wanted !== order || this.signal.aborted) return;
+      const id = this.on?.id;
+      const byKey = this.on?.byKey ?? false;
+      this.point(-1);
+      this.order = order;
+      this.records.dispose();
+      this.records = new RecordCache(this.query, () => this.say());
+      const still = this.host.reducedMotion() || !this.stands;
+      await this.lay(!still, placed);
+      if (still && this.stands) this.fadeIn();
+      // What the keys were on is still theirs, wherever it is now.
+      if (byKey) {
+        await this.view?.landed();
+        const thing = this.order === order ? this.rows.findIndex((row) => row[0] === id) : -1;
+        if (thing >= 0 && !this.on && !this.ride) this.point(thing, true);
+      }
+    } catch (error) {
+      if (!this.signal.aborted) throw error;
+    } finally {
+      if (this.wanted === order) this.want(null);
+    }
+  }
+
+  private want(order: WallOrder | null): void {
+    this.wanted = order;
+    this.host.turns(order, this.order);
   }
 
   /** The search goes on, or has ended: what it found is lit, and the rest falls back. */
@@ -263,8 +390,8 @@ export class WallSession {
     const lit = this.host.found();
     this.lit = lit;
     const things = lit && new Set(this.rows.flatMap((row, i) => (lit.has(row[0]) ? [i] : [])));
-    this.order = wallOrder(this.wall, things);
-    this.host.counts(this.order.length);
+    this.stops = wallOrder(this.wall, things);
+    this.host.counts(this.stops.length);
     const { was } = this;
     if (was.wall === this.wall && sameThings(was.things, things)) return;
     this.was = { wall: this.wall, things };
@@ -280,7 +407,7 @@ export class WallSession {
 
   /** From 1; 0 for what cannot be gone to. */
   private placeOf(thing: number): number {
-    return this.order.indexOf(thing) + 1;
+    return this.stops.indexOf(thing) + 1;
   }
 
   private still: ReturnType<typeof setTimeout> | undefined;
@@ -351,7 +478,10 @@ export class WallSession {
   }
 
   /** From the wall back to the grid as it was left. */
-  back(): void {
+  async back(): Promise<void> {
+    this.want(null);
+    // Those in the air come down at once, for it is from their places that the way back begins.
+    await this.view?.landed(true);
     const grid = this.host.grid();
     if (!grid || !this.view) {
       this.end();
@@ -362,7 +492,7 @@ export class WallSession {
     if (!this.ride && this.visits && this.left) {
       // It was gone into and out again: the grid is put back as it was first.
       this.visits = false;
-      this.host.visit(false);
+      this.host.visit(null);
       void this.putBack(grid, this.left);
       return;
     }
@@ -382,13 +512,15 @@ export class WallSession {
     await this.host.items()?.refresh();
     if (this.signal.aborted) return;
     grid.bringTo(grid.rows.indexOf(left.id), left.y);
-    this.back();
+    void this.back();
   }
 
   /** Into the grid at a thing: it comes there in this order, at this place. */
   async goIn(thing: number, byHand = false): Promise<void> {
     if (this.ride || this.goes) return;
     this.goes = true;
+    this.want(null);
+    await this.view?.landed(true);
     const there = await this.bring(thing);
     this.goes = false;
     if (!there || this.ride) return;
@@ -408,10 +540,10 @@ export class WallSession {
     const row = this.rows[thing];
     if (!grid || !row || !this.view) return false;
     const items = this.host.items();
-    if (items && items.query.sort !== "by_color") {
+    if (items && items.query.sort !== WALL_SORTS[this.order]) {
       // At once where these are the same; else the page reads them, as it does for any other order.
       items.takeOrder(this.query);
-      this.host.visit(true);
+      this.host.visit(this.order);
       this.visits = true;
     }
     // The grid takes the rows as it can: not while it is still loading.
@@ -518,10 +650,12 @@ export class WallSession {
 
   /** The way without motion: one shows in place of the other. */
   private fade(end: End): void {
-    const { canvas, area } = this.host;
-    const shown = end === 0 ? canvas : area;
-    shown.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: "ease-out" });
+    this.fadeIn(end === 0 ? this.host.canvas : this.host.area);
     this.arrive(end);
+  }
+
+  private fadeIn(shown: HTMLElement = this.host.canvas): void {
+    shown.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: "ease-out" });
   }
 
   private show(what: "zooming" | "everything" | null): void {
@@ -596,23 +730,24 @@ export class WallSession {
 
   /** The thing at a point of the wall, in its own points. */
   thingAt(x: number, y: number): number {
-    const thing = this.view?.wall ? wallAt(this.wall, x, y) : -1;
+    // Nothing is under the pointer that flies past it.
+    const thing = this.view?.wall && !this.view.isFlying ? wallAt(this.wall, x, y) : -1;
     if (this.view) this.view.near = { x, y };
     return this.isLit(thing) ? thing : -1;
   }
 
   move(way: WallMove): void {
-    if (!this.view?.wall || this.ride) return;
+    if (!this.view?.wall || this.ride || this.view.isFlying) return;
     const from = this.on?.thing ?? this.anchor;
     const to = this.lit
-      ? litMove(this.wall, this.order, from, way)
+      ? litMove(this.wall, this.stops, from, way)
       : wallMove(this.wall, from, way);
     this.point(to, true);
   }
 
   /** The thing at a point of the wall, or under a search the nearest that it found. */
   private under(x: number, y: number): number {
-    return this.lit ? litNear(this.wall, this.order, x, y) : wallAt(this.wall, x, y);
+    return this.lit ? litNear(this.wall, this.stops, x, y) : wallAt(this.wall, x, y);
   }
 
   private isLit(thing: number): boolean {
@@ -715,7 +850,8 @@ export class WallSession {
     this.view?.dispose();
     this.view = null;
     this.records.dispose();
-    this.query.dispose();
+    for (const order of [...this.readings.keys()]) this.forget(order);
+    this.host.times(null);
     this.host.pointed(null);
     this.turn(false);
     this.host.gone();

@@ -1,12 +1,21 @@
 // Whether everything in the view is seen at once (../wall), and where the way there is offered: not
-// for what is out of sight on purpose, nor where there is an order of its own that color would undo.
+// for what is out of sight on purpose, nor where there is an order of its own that these would undo.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { ViewQuery } from "@squurl/data";
 import { type RefObject, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { GridHandle } from "../grid/index.ts";
+import { PREFERENCES, usePreference } from "../preferences.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
-import { CARD_SIZES, type CardSize, queryFor, searchOf, type ViewId } from "./views.ts";
+import {
+  CARD_SIZES,
+  type CardSize,
+  queryFor,
+  searchOf,
+  type ViewId,
+  WALL_SORTS,
+  type WallOrder,
+} from "./views.ts";
 
 /** What it is known to draw without a hitch. */
 export const EVERYTHING_MOST = 50_000;
@@ -14,14 +23,20 @@ export const EVERYTHING_MOST = 50_000;
 export interface EverythingChoice {
   on: boolean;
   toggle(): void;
+  order: WallOrder;
+  /** Opens it in an order, or turns it to that where it is open. */
+  see(order: WallOrder): void;
 }
 
 export interface EverythingState {
   open: boolean;
   setOpen(open: boolean): void;
   offered: boolean;
-  /** Everything of the view by color, without what is searched for in it; null outside the library. */
-  whole: ViewQuery | null;
+  /** Everything of the view in an order, without what is searched for in it; null outside the library. */
+  whole: ((order: WallOrder) => ViewQuery) | null;
+  /** The order it stands in, which is there again the next time. */
+  order: WallOrder;
+  setOrder(order: WallOrder): void;
   /** For the menus and the palette; undefined where it is not offered. */
   choice: EverythingChoice | undefined;
   /** For the toolbar: only where the view holds more than the window shows. */
@@ -50,16 +65,18 @@ export function useEverything(o: {
   const { view: at, rows, size, onSize } = o;
   // It belongs to the visit it was opened on: going anywhere leaves it. A search does not.
   const [visit, setVisit] = useState<{ on: number; view: ViewId } | null>(null);
+  const [order, setOrder] = usePreference(PREFERENCES.wallOrder);
   const setOpen = (to: boolean) => setVisit(to ? { on: at.visits, view: at.view } : null);
   const { state, total } = rows.status;
   const inSight = at.mode === "library" && at.view !== "hidden" && at.view !== "trash";
   const whole = useMemo(
-    () => (inSight ? queryFor(at.view, "", "by_color") : null),
+    () => (inSight ? (order: WallOrder) => queryFor(at.view, "", WALL_SORTS[order]) : null),
     [inSight, at.view],
   );
   // By what the rows answer, not by the search field, which is ahead of them.
   const asked = rows.items?.query.filter;
-  const all = asked !== undefined && JSON.stringify(asked) === JSON.stringify(whole?.filter);
+  const all =
+    asked !== undefined && JSON.stringify(asked) === JSON.stringify(whole?.("color").filter);
   // A kept search's page is the library with that search in it, and has the button it has there.
   const place = searchOf(at.view) ? "all" : at.view;
   // The inside of a stack says nothing of the view.
@@ -72,14 +89,21 @@ export function useEverything(o: {
     () => ({
       on: open,
       toggle: () => setVisit(open ? null : { on: at.visits, view: at.view }),
+      order,
+      see: (order) => {
+        setOrder(order);
+        setVisit({ on: at.visits, view: at.view });
+      },
     }),
-    [open, at.visits, at.view],
+    [open, at.visits, at.view, order, setOrder],
   );
   return {
     open,
     setOpen,
     offered,
     whole,
+    order,
+    setOrder,
     choice: offered ? choice : undefined,
     // It stands for the view: a search that finds little does not take it away.
     button: inSight && offered && (known?.more || open) ? choice : null,

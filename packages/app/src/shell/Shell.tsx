@@ -184,6 +184,8 @@ import {
   tagOf,
   tagView,
   type ViewId,
+  WALL_SORTS,
+  type WallOrder,
 } from "./views.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
@@ -1232,8 +1234,8 @@ export function Shell({
     onSize: setSize,
   });
   const { visitOrder } = at;
-  const visitByColor = useCallback(
-    (on: boolean) => visitOrder(on ? "by_color" : null),
+  const visitAsWall = useCallback(
+    (order: WallOrder | null) => visitOrder(order && WALL_SORTS[order]),
     [visitOrder],
   );
   const EverythingPart = usePart(everythingPart, partsHere || everything.open);
@@ -1568,7 +1570,10 @@ export function Shell({
     if (samples.session) samples.leave();
     // Everything by color, where this Mac can draw it; else the grid in that order.
     const { itemCount = 0 } = snap?.info ?? {};
-    if (everythingDraws(itemCount)) everything.openNext("all");
+    if (everythingDraws(itemCount)) {
+      everything.setOrder("color");
+      everything.openNext("all");
+    }
     go({ view: "all", search: NO_SEARCH });
     if (!everythingDraws(itemCount)) at.setOrder("by_color");
   });
@@ -1816,7 +1821,9 @@ export function Shell({
                   offered={everything.offered}
                   open={everything.open}
                   onOpen={everything.setOpen}
-                  onVisit={visitByColor}
+                  order={everything.order}
+                  onOrder={everything.setOrder}
+                  onVisit={visitAsWall}
                   onPictured={setPictured}
                   size={size}
                   onSize={setSize}

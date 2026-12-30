@@ -3,6 +3,7 @@
 import { tileOf } from "@squurl/data";
 import { wholeOn } from "../grid/tile.ts";
 import { shownPart } from "./sheets.ts";
+import { drawWords, type TileWords } from "./words.ts";
 
 export interface RowAsk {
   /** Undefined for a thing without a picture, or one that is not to be read here. */
@@ -16,12 +17,17 @@ export interface RowAsk {
   grounds: readonly number[];
   /** A cell's side in pixels. */
   cell: number;
+  /** What is said in the place of a picture, and how high each thing stands on the wall, in points. */
+  words?: readonly (TileWords | null)[];
+  heights?: readonly number[];
 }
 
 export interface CellRow {
   picture: ImageBitmap;
-  /** Which of the things have a picture. */
+  /** Which of the things have something to show: a picture, or words in its place. */
   there: readonly boolean[];
+  /** Which of those have words; absent where none has. */
+  worded?: readonly boolean[];
 }
 
 /** A picture by its address; null for one that is not there. */
@@ -110,17 +116,37 @@ async function laySmall({ small, aspects, cell }: RowAsk): Promise<CellRow> {
 
 export async function layRow(ask: RowAsk): Promise<CellRow> {
   if (ask.small) return laySmall(ask);
-  const { urls, aspects, grounds, cell } = ask;
+  const { urls, aspects, grounds, cell, words, heights } = ask;
   const pictures = await Promise.all(urls.map(readPicture));
   const canvas = new OffscreenCanvas(urls.length * cell, cell);
   const at = canvas.getContext("2d");
   if (!at) throw new Error("no canvas to lay pictures out on");
   at.imageSmoothingQuality = "high";
+  const says = pictures.map((picture, i) => (picture ? null : (words?.[i] ?? null)));
+  says.forEach((tile, i) => {
+    if (!tile) return;
+    // A cell is square and is drawn in the thing's shape: the type is set in that, so it comes out true.
+    const h = heights?.[i] ?? cell;
+    const w = h * (aspects[i] as number);
+    at.save();
+    at.beginPath();
+    at.rect(i * cell, 0, cell, cell);
+    at.clip();
+    at.translate(i * cell, 0);
+    at.scale(cell / w, cell / h);
+    drawWords(at, tile, w, h);
+    at.restore();
+  });
   pictures.forEach((picture, i) => {
     if (!picture) return;
     const place = { x: i * cell, y: 0, w: cell, h: cell };
     drawThing(at, picture, grounds[i] as number, place, aspects[i] as number);
     picture.close();
   });
-  return { picture: canvas.transferToImageBitmap(), there: pictures.map((p) => p !== null) };
+  const worded = says.map((tile) => tile !== null);
+  return {
+    picture: canvas.transferToImageBitmap(),
+    there: pictures.map((p, i) => p !== null || (worded[i] as boolean)),
+    ...(worded.includes(true) ? { worded } : {}),
+  };
 }

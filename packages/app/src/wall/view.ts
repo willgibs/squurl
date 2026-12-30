@@ -85,13 +85,24 @@ export class WallView {
     rows: readonly LayoutRow<ItemID>[],
     things: WallThings,
     room: Room,
-    o: { grounds: Grounds; radius: number; first?: readonly number[] },
+    o: {
+      grounds: Grounds;
+      radius: number;
+      first?: readonly number[];
+      /** Kept free above everything. */
+      top?: number;
+      /** Everything flies there from where it stands. */
+      flies?: boolean;
+    },
   ): void {
     this.arrive();
+    const from = o.flies ? this.placesOf(rows) : null;
+    const inAir = this.drawing.inTheAir !== null;
+    this.drawing.land();
     this.rows = rows;
     this.places = null;
     this.room = room;
-    this.wall = layWall(things, room);
+    this.wall = layWall(things, room, o.top);
     const count = Math.max(1, things.count);
     const area = (room.w * room.h) / count;
     // Some room to spare, so that what is saved meanwhile finds a cell.
@@ -116,6 +127,14 @@ export class WallView {
       this.litThings(),
       given.gone,
     );
+    if (from) {
+      this.flies = true;
+      this.drawing.fly(from(this.wall), this.wall, inAir, () => {
+        this.flies = false;
+        for (const tell of this.landings.splice(0)) tell();
+      });
+      this.soon();
+    }
     this.draw();
     // What was on its way when the rows changed is asked for again.
     const wants = [...given.fresh, ...this.missing()];
@@ -123,6 +142,43 @@ export class WallView {
     this.load(wants, given.cells, new Set(o.first));
   }
   private given = new Float32Array(0);
+
+  // ---- from one order to another
+
+  private flies = false;
+  get isFlying(): boolean {
+    return this.flies;
+  }
+  private readonly landings: (() => void)[] = [];
+
+  /** Resolves once nothing flies any more; at once where nothing does. `soon`: they hurry. */
+  landed(soon = false): Promise<void> {
+    if (soon) this.drawing.hurry();
+    return this.flies ? new Promise((r) => this.landings.push(r)) : Promise.resolve();
+  }
+
+  /**
+   * Where each of the rows stands now, or is in the air, as the places they fly from. One that was not
+   * here comes up where it goes.
+   */
+  private placesOf(
+    rows: readonly LayoutRow<ItemID>[],
+  ): ((to: Wall) => Float32Array<ArrayBuffer>) | null {
+    const { wall } = this;
+    if (!wall) return null;
+    const at = this.drawing.inTheAir ?? wall.rects;
+    const were = rows.map((row) => this.indexOf(row[0]));
+    return (to) => {
+      const from = new Float32Array(rows.length * 4);
+      were.forEach((was, i) => {
+        const { x, y, w, h } = wallRect(to, i);
+        const own = was < 0 ? [x + w / 2, y + h / 2, 0, 0] : at.subarray(was * 4, was * 4 + 4);
+        from.set(own, i * 4);
+      });
+      return from;
+    };
+  }
+
   /** Those that were asked for and had none. */
   private bare = new Set<ItemID>();
 
@@ -195,12 +251,14 @@ export class WallView {
         const [, w, h] = rows[i] as LayoutRow<ItemID>;
         return w > 0 && h > 0 ? w / h : 0;
       },
+      heightAt: (i) => wallRect(this.wall as Wall, i).h,
       make: this.make.row,
-      bring: (run, { picture, there }) => {
+      bring: (run, { picture, there, worded }) => {
         this.drawing.bring(run, picture, there);
         run.forEach((i, k) => {
           this.waited.delete(idAt(i));
-          if (there[k]) this.bare.delete(idAt(i));
+          // One with words may have a picture yet.
+          if (there[k] && !worded?.[k]) this.bare.delete(idAt(i));
           else this.bare.add(idAt(i));
         });
         picture.close();
@@ -276,7 +334,7 @@ export class WallView {
   asleep = false;
   /** A zoom that is held still is as good a time for pictures as any. */
   private async calm(): Promise<void> {
-    while (this.asleep || (this.way && performance.now() - this.moved < 120)) {
+    while (this.asleep || this.flies || (this.way && performance.now() - this.moved < 120)) {
       if (this.loading?.signal.aborted) return;
       await new Promise((r) => setTimeout(r, this.asleep ? 250 : 50));
     }

@@ -47,6 +47,8 @@ import {
   COLLECTION_SORT_IDS,
   type CollectionSort,
   ORDERS,
+  WALL_ORDERS,
+  type WallOrder,
 } from "./shell/views.ts";
 
 /**
@@ -246,6 +248,8 @@ export const PREFERENCES = {
   ),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
   order: entry<ItemSort>("library.order", oneOf(ORDERS), "newest"),
+  /** The order everything at once stands in (the switch at its foot). */
+  wallOrder: entry<WallOrder>("everything.order", oneOf(WALL_ORDERS), "color"),
   /** The order of the Collections page's shelves, one choice in its View menu. */
   /** The Boards page's order (its View menu). */
   boardOrder: entry<BoardSort>("boards.order", oneOf(BOARD_SORT_IDS), "edited"),
