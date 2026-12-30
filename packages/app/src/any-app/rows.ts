@@ -37,6 +37,20 @@ const STRETCH = 1.25;
 export const aspectOf = (width: number, height: number): number =>
   width > 0 && height > 0 ? Math.min(WIDE, Math.max(NARROW, width / height)) : 4 / 3;
 
+/** As many lines of a note, and as many letters on each, stand large over the panel without a scroll. */
+const LARGE_LINES = 8;
+const LARGE_LETTERS = 46;
+
+/** Whether a note looked at is short enough for the type it has in the focused view. */
+export function standsLarge(...words: readonly (string | undefined)[]): boolean {
+  const lines = words.flatMap((text) => (text ? text.split("\n") : []));
+  const tall = lines.reduce(
+    (n, line) => n + Math.max(1, Math.ceil(line.length / LARGE_LETTERS)),
+    0,
+  );
+  return tall <= LARGE_LINES;
+}
+
 export function inRows(aspects: readonly number[], rule: RowRule): Rows {
   const { width, rowHeight, gap, single = false, top = 0, from = 0, rowsBefore = 0 } = rule;
   const tiles: Tile[] = [];

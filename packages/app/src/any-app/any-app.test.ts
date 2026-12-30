@@ -3,7 +3,7 @@ import type { CoreClient } from "@squurl/core-client";
 import type { Catalog } from "@squurl/data";
 import { describe, expect, it } from "vitest";
 import { readWords } from "./read.ts";
-import { aspectOf, inRoom, inRows, toward } from "./rows.ts";
+import { aspectOf, inRoom, inRows, standsLarge, toward } from "./rows.ts";
 import { PanelSearch } from "./search.ts";
 
 const catalog: Catalog = {
@@ -91,6 +91,16 @@ describe("even rows", () => {
     expect(toward(tiles, below, "up")).toBe(1);
     expect([toward(tiles, 0, "left"), toward(tiles, 0, "up")]).toEqual([0, 0]);
     expect(toward(tiles, 39, "right")).toBe(39);
+  });
+});
+
+describe("a note looked at", () => {
+  it("stands large while it fits without a scroll", () => {
+    expect(standsLarge(undefined, "Try the brick red.")).toBe(true);
+    expect(standsLarge("Glaze", Array(7).fill("one line").join("\n"))).toBe(true);
+    expect(standsLarge("Glaze", Array(8).fill("one line").join("\n"))).toBe(false);
+    expect(standsLarge(undefined, "word ".repeat(70))).toBe(true);
+    expect(standsLarge(undefined, "word ".repeat(80))).toBe(false);
   });
 });
 

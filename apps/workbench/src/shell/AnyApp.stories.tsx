@@ -250,6 +250,12 @@ export const Large: Story = { args: { type: "vase", keys: ["ArrowDown", "ArrowRi
 export const LargeNote: Story = {
   args: { words: true, type: "meiping", keys: ["ArrowDown", " "] },
 };
+export const LargeLink: Story = {
+  args: { words: true, type: "specimens", keys: ["ArrowDown", " "] },
+};
+export const LargeAddress: Story = {
+  args: { words: true, type: "1994", keys: ["ArrowDown", " "] },
+};
 export const Empty: Story = { args: { items: 0 } };
 
 /** The app's own samples, for a pull request's pictures: `?args=over:editor;type:coffee`. */

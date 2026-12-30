@@ -26,14 +26,15 @@ import { roomOn } from "../grid/tile.ts";
 import { canBeInSight, notInSight } from "../inSight.ts";
 import { isAway } from "../place/usePlace.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
-import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
+import { addressParts } from "../shell/address.ts";
+import { Address, cardText, cardWordsOf } from "../shell/cardWords.tsx";
 import { cleanName, itemLabel, itemName, searchIn, spokenLabel, tagName } from "../shell/labels.ts";
 import { withVersion } from "../shell/media.ts";
 import { useOneEscape } from "../shell/useOneEscape.ts";
 import { KINDS } from "../shell/views.ts";
 import "./any-app.css";
 import type { AnyAppHost } from "./host.ts";
-import { aspectOf, inRoom, inRows, type Tile, toward, type Way } from "./rows.ts";
+import { aspectOf, inRoom, inRows, standsLarge, type Tile, toward, type Way } from "./rows.ts";
 import { PanelSearch, type Shown } from "./search.ts";
 
 const SEARCH = searchIn("the library");
@@ -547,10 +548,16 @@ function Large(p: {
 }): ReactElement {
   const words = p.src || p.near ? null : cardText(p.item);
   const note = p.item.kind === "note" ? cardText(p.item) : words;
+  const address =
+    note?.kind === "link" && note.url ? <Address parts={addressParts(note.url)} /> : null;
   return (
     <div className="sq-any-large">
       {note ? (
-        <div className="sq-any-page">
+        <div
+          className="sq-any-page"
+          data-kind={note.kind}
+          data-large={(note.kind === "note" && standsLarge(note.title, note.text)) || undefined}
+        >
           {note.kind === "note" ? (
             <>
               {note.title ? <h2>{note.title}</h2> : null}
@@ -558,8 +565,8 @@ function Large(p: {
             </>
           ) : note.kind === "link" ? (
             <>
-              <h2>{note.title || note.url}</h2>
-              <p>{note.title ? note.url : note.foot}</p>
+              <h2>{note.title || address}</h2>
+              <p>{(note.title && address) || note.foot}</p>
             </>
           ) : (
             <>

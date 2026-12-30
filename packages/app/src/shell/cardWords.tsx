@@ -377,7 +377,7 @@ function breakable(part: string): ReactElement[] {
 }
 
 /** An address as type: the site in ink, the path quiet, broken after its slashes. */
-function Address({ parts }: { parts: readonly string[] }): ReactElement {
+export function Address({ parts }: { parts: readonly string[] }): ReactElement {
   const [site = "", ...path] = parts;
   return (
     <span dir="ltr">

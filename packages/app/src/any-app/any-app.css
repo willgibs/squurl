@@ -247,6 +247,32 @@ body:has(.sq-any) {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+/* A few lines stand as they do in the focused view (page.css). */
+.sq-any-page[data-large] > * {
+  font: 400 22px / 34px var(--sq-font-ui);
+  letter-spacing: -0.2px;
+}
+.sq-any-page[data-large] > h2 {
+  font-weight: var(--sq-weight-semibold);
+}
+/* A link by its title or its address: the site in ink, the path quiet. */
+.sq-any-page[data-kind="link"] > h2 {
+  font: var(--sq-weight-semibold) 28px / 34px var(--sq-font-ui);
+  letter-spacing: -0.5px;
+  text-wrap: balance;
+}
+.sq-any-page[data-kind="link"] > p,
+.sq-any-page[data-kind="link"] > h2 > span {
+  color: var(--sq-text-secondary);
+  font-weight: var(--sq-weight-regular);
+}
+.sq-any-page[data-kind="link"] b {
+  color: var(--sq-text-primary);
+  font-weight: inherit;
+}
+.sq-any-page[data-kind="link"] > h2 b {
+  font-weight: var(--sq-weight-semibold);
+}
 
 .sq-any-foot {
   position: relative;
