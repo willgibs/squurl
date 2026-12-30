@@ -72,18 +72,6 @@ export const EVENT_NAMES = Object.keys(EVENTS) as readonly Event["event"][];
 /** At most this many bridge requests may be unanswered; the shell refuses more with `busy`. */
 export const BRIDGE_MAX_IN_FLIGHT = 256;
 
-const API_CODES = new Set<string>([
-  "INVALID",
-  "UNKNOWN_COMMAND",
-  "NOT_FOUND",
-  "CONFLICT",
-  "SCOPE_DENIED",
-  "CURSOR_EXPIRED",
-  "LIBRARY_LOCKED",
-  "APP_NOT_RUNNING",
-  "INTERNAL",
-]);
-
 /** Shell-level rejection codes (lowercase) mapped onto API error codes. */
 const BRIDGE_CODES: Record<string, { code: ApiError["code"]; retryable?: boolean }> = {
   bad_request: { code: "INVALID" },
@@ -94,43 +82,15 @@ const BRIDGE_CODES: Record<string, { code: ApiError["code"]; retryable?: boolean
   failed: { code: "INTERNAL" },
 };
 
-/** Turns a bridge rejection into an API error. A core error passes through with its own code. */
-export function bridgeError(error: unknown): ApiError {
+/** A refusal by the app's shell, as an API error. What the core refuses comes in its own envelope. */
+function bridgeError(error: unknown): ApiError {
   const e = error as { code?: unknown; message?: unknown } | null;
-  const code = typeof e?.code === "string" ? e.code : "failed";
-  let message = typeof e?.message === "string" ? e.message : String(error);
-  let extra: Partial<ApiError> = {};
-  // A core may put the whole API error, issues and details included, in the message as JSON.
-  if (message.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(message) as Partial<ApiError>;
-      if (typeof parsed.message === "string") message = parsed.message;
-      extra = {
-        ...(parsed.issues ? { issues: parsed.issues } : {}),
-        ...(parsed.details ? { details: parsed.details } : {}),
-        ...(parsed.retryable !== undefined ? { retryable: parsed.retryable } : {}),
-      };
-    } catch {
-      // a plain message that happens to start with a brace
-    }
-  }
-  if (API_CODES.has(code)) {
-    // The contract makes these retryable even when the core sends only a code and a message.
-    const retryable = code === "LIBRARY_LOCKED" || code === "APP_NOT_RUNNING";
-    return {
-      code: code as ApiError["code"],
-      message,
-      ...(retryable ? { retryable: true } : {}),
-      ...extra,
-    };
-  }
-  const mapped = BRIDGE_CODES[code] ?? { code: "INTERNAL" as const };
+  const bridgeCode = typeof e?.code === "string" ? e.code : "failed";
+  const said = typeof e?.message === "string" ? e.message : String(error);
   return {
-    code: mapped.code,
-    message: `${code}: ${message}`,
-    ...(mapped.retryable ? { retryable: true } : {}),
-    ...extra,
-    details: { bridgeCode: code, ...(extra.details ?? {}) },
+    ...(BRIDGE_CODES[bridgeCode] ?? { code: "INTERNAL" }),
+    message: `${bridgeCode}: ${said}`,
+    details: { bridgeCode },
   };
 }
 

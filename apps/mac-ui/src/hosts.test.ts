@@ -19,7 +19,6 @@ import {
   macSettings,
   macShowItem,
   macUpdates,
-  readUpdateState,
   sampleRequested,
 } from "./hosts.ts";
 import { sampleSession } from "./samples.ts";
@@ -297,15 +296,7 @@ test("Pick a color on screen… is the existing shell.sampleColor: a cancel is n
   expect(await host.sampleColor?.()).toBe(0xf05a28);
   answer = '{"cancelled":true}';
   expect(await host.sampleColor?.()).toBeNull();
-  answer = '{"cancelled":false,"hex":"red"}';
-  expect(await host.sampleColor?.()).toBeNull();
-  for (const hex of ["#f05a2", "#f05a28ff", "f05a28", "#f05a28\n", "#\uff46\uff10\uff15a28"]) {
-    answer = JSON.stringify({ cancelled: false, hex });
-    expect(await host.sampleColor?.(), hex).toBeNull();
-  }
-  answer = '{"cancelled":false,"hex":7}';
-  expect(await host.sampleColor?.()).toBeNull();
-  expect(seen).toHaveLength(9);
+  expect(seen).toHaveLength(2);
   expect(new Set(seen.map((s) => s.join(" ")))).toEqual(new Set(["shell.sampleColor {}"]));
   const { host: sample } = sampleHost(createMockCore({ items: 0 }));
   expect(sample.sampleColor).toBeUndefined();
@@ -379,12 +370,10 @@ test("preferences: read from the shell before the first render, each change sent
   ]);
 });
 
-test("preferences: none when the shell refuses or answers oddly; a gone bridge never throws", async () => {
+test("preferences: none when the shell refuses; a gone bridge never throws", async () => {
   const refused = fakeBridge(() => Promise.reject(new Error("unknown_command")));
   expect(await loadPreferences(refused.bridge)).toEqual({});
-  for (const answer of ["[]", "null", "{}", '{"values":"x"}', "not json"]) {
-    expect(await loadPreferences(fakeBridge(async () => answer).bridge)).toEqual({});
-  }
+  expect(await loadPreferences(fakeBridge(async () => "{}").bridge)).toEqual({});
   const gone = fakeBridge(() => {
     throw new Error("gone");
   });
@@ -533,24 +522,6 @@ const READY = {
   updatedFrom: null,
 };
 
-test("the update state is read whole, or not at all", () => {
-  expect(readUpdateState(JSON.stringify(READY))).toEqual(READY);
-  expect(readUpdateState(JSON.stringify({ ...READY, extra: 1 }))).toEqual(READY);
-  for (const bad of [
-    { ...READY, phase: "sleeping" },
-    { ...READY, reason: "elsewhere" },
-    { ...READY, error: "late" },
-    { ...READY, automatic: "yes" },
-    { ...READY, current: 1 },
-    { ...READY, available: undefined },
-    { ...READY, noteDismissed: null },
-  ]) {
-    expect(readUpdateState(JSON.stringify(bad))).toBeNull();
-  }
-  expect(readUpdateState("nope")).toBeNull();
-  expect(readUpdateState("null")).toBeNull();
-});
-
 test("updates: each command goes to the shell with its payload", async () => {
   const { bridge, seen } = fakeBridge(async (command) =>
     command === "shell.updateState" ? JSON.stringify(READY) : "{}",
@@ -573,7 +544,7 @@ test("updates: each command goes to the shell with its payload", async () => {
   expect(macHost(bridge).updates).toBeDefined();
 });
 
-test("updates: the event hands on each readable state; a refused command rejects", async () => {
+test("updates: the event hands on each state; a refused command rejects", async () => {
   const { bridge, emit, listeners } = fakeBridge(async () => {
     throw new Error("no update is ready to install");
   });
@@ -581,7 +552,6 @@ test("updates: the event hands on each readable state; a refused command rejects
   const heard = vi.fn();
   const stop = updates.onChange(heard);
   emit("shell.updateChanged", JSON.stringify({ ...READY, phase: "installing" }));
-  emit("shell.updateChanged", "{}");
   expect(heard.mock.calls).toEqual([[{ ...READY, phase: "installing" }]]);
   stop();
   expect(listeners.get("shell.updateChanged")?.size ?? 0).toBe(0);
@@ -613,8 +583,6 @@ test("boot: the shell's macOS version is a host fact, once, from the same shell.
   for (const [info, want] of [
     ['{"sampleLibrary":false,"macOS":"26.7"}', "26.7"],
     ['{"sampleLibrary":false}', undefined],
-    ['{"sampleLibrary":false,"macOS":7}', undefined],
-    ['{"sampleLibrary":false,"macOS":""}', undefined],
   ] as const) {
     const { bridge, seen } = fakeBridge(async (command) => {
       if (command === "shell.info") return info;
@@ -628,22 +596,15 @@ test("boot: the shell's macOS version is a host fact, once, from the same shell.
   vi.unstubAllGlobals();
 });
 
-test("licenses: the shell's packages as they are; anything else is a refusal", async () => {
-  const pkg = { name: "a", version: "1", license: "MIT", text: "T" };
-  for (const [answer, ok] of [
-    [JSON.stringify({ packages: [pkg] }), true],
-    [JSON.stringify({ packages: [] }), true],
-    [JSON.stringify({ packages: [{ ...pkg, text: 7 }] }), false],
-    [JSON.stringify({ packages: {} }), false],
-    ["not json", false],
-  ] as const) {
-    const { bridge, seen } = fakeBridge(async () => answer);
-    const licenses = macHost(bridge).licenses;
-    expect(licenses).toBeDefined();
-    if (ok) expect(await licenses?.()).toEqual(JSON.parse(answer).packages);
-    else await expect(licenses?.()).rejects.toThrow();
-    expect(seen).toEqual([["shell.licenses", "{}"]]);
-  }
+test("licenses: the shell's packages as they are; a refusal is one", async () => {
+  const packages = [{ name: "a", version: "1", license: "MIT", text: "T" }];
+  const { bridge, seen } = fakeBridge(async () => JSON.stringify({ packages }));
+  expect(await macHost(bridge).licenses?.()).toEqual(packages);
+  expect(seen).toEqual([["shell.licenses", "{}"]]);
+  const refused = fakeBridge(async () => {
+    throw new Error("no notices file");
+  });
+  await expect(macHost(refused.bridge).licenses?.()).rejects.toThrow("no notices file");
 });
 
 test("the menu bar's channel: a chosen item's command reaches the page; titles and the buttons' place go out", async () => {

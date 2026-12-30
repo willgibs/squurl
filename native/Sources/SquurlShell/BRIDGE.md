@@ -66,7 +66,7 @@ A rejection is a `SquurlBridgeError` with a string `code` and a `message`:
 | `forbidden` | Not from the interface's main frame. |
 | `failed` | Anything else; `message` says what. |
 
-The core may throw its own codes; they arrive the same way. On the wire, native rejects with the message string `{"code":"…","message":"…"}`, which the injected script parses.
+What the core refuses is no rejection: it is in the envelope that `core.request` answers. On the wire, native rejects with the message string `{"code":"…","message":"…"}`, which the injected script parses.
 
 ## Events
 
