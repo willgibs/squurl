@@ -2,6 +2,7 @@
 // narrows the list under the field, Return takes the highlighted row, Escape gives the row of
 // offers back. A tag field stays open for the next tag; a collection chosen closes its own.
 import type { Collection, Item, Tag as TagRecord } from "@squurl/api/types";
+import { matchByName } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { Check, Search, Tag as TagGlyph } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
@@ -167,25 +168,23 @@ export function CollectionField({
 }): ReactElement {
   const [text, setText] = useState("");
   const list = usePickList();
-  const typed = text.trim().toLowerCase();
-  const options: PickOption[] = all
-    .filter((c) => !typed || fullName(c).toLowerCase().includes(typed))
-    .map((c) => {
-      // The item's own are ticked, and choosing one again takes the item out.
-      const ticked = item.collectionIds.includes(c.id);
-      return {
-        key: c.id,
-        lead: <CollectionPicture id={c.id} />,
-        label: <CutName name={fullName(c)} typed={text} />,
-        name: displayName(c),
-        selected: ticked,
-        trail: ticked ? <Icon icon={Check} size={14} /> : undefined,
-        choose: () => {
-          onClose(true);
-          send(c.id, () => (ticked ? onRemove(c) : onAdd(c)));
-        },
-      };
-    });
+  const found = text.trim() ? matchByName(all, text, (c) => [fullName(c)]) : all;
+  const options: PickOption[] = found.map((c) => {
+    // The item's own are ticked, and choosing one again takes the item out.
+    const ticked = item.collectionIds.includes(c.id);
+    return {
+      key: c.id,
+      lead: <CollectionPicture id={c.id} />,
+      label: <CutName name={fullName(c)} typed={text} />,
+      name: displayName(c),
+      selected: ticked,
+      trail: ticked ? <Icon icon={Check} size={14} /> : undefined,
+      choose: () => {
+        onClose(true);
+        send(c.id, () => (ticked ? onRemove(c) : onAdd(c)));
+      },
+    };
+  });
   options.push({
     key: "new",
     label: "New Collection…",

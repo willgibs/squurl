@@ -95,6 +95,13 @@ describe("choices", () => {
     expect(choices({ form: "tag", value: "zzz", start: 0 }, catalog)).toEqual([]);
     expect(choices({ form: "added", value: "tomorrow", start: 0 }, catalog)).toEqual([]);
   });
+  it("offers a tag written out whole first, however many hold its letters", () => {
+    const names = ["guides", "guitars", "suits", "fruit", "built", "ruins", "quiet", "juice"];
+    const tags = [...names, "ui kit", "ui"].map((name) => ({ id: name as TagID, name }));
+    const offered = choices({ form: "tag", value: "ui", start: 0 }, { ...catalog, tags });
+    expect(offered).toHaveLength(8);
+    expect(offered.slice(0, 3).map((c) => c.name)).toEqual(["ui", "ui kit", "guides"]);
+  });
 });
 
 describe("searchWords", () => {

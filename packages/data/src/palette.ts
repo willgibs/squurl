@@ -153,37 +153,3 @@ export class PaletteSearch {
     this.listeners.clear();
   }
 }
-
-/**
- * The entries whose name matches `text`, best first, at most `max`: names that start with it,
- * then names with a word that starts with it, then names that contain it. Ties keep the list's
- * order. Case and accents are ignored.
- */
-export function matchByName<T>(
-  list: readonly T[],
-  text: string,
-  names: (entry: T) => readonly string[],
-  max: number,
-): T[] {
-  const needle = fold(text.trim());
-  if (!needle) return [];
-  const scored: { entry: T; score: number; at: number }[] = [];
-  list.forEach((entry, at) => {
-    let best = 3;
-    for (const name of names(entry)) best = Math.min(best, score(fold(name), needle));
-    if (best < 3) scored.push({ entry, score: best, at });
-  });
-  scored.sort((a, b) => a.score - b.score || a.at - b.at);
-  return scored.slice(0, max).map((s) => s.entry);
-}
-
-function fold(s: string): string {
-  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
-function score(name: string, needle: string): number {
-  if (name.startsWith(needle)) return 0;
-  const at = name.indexOf(needle);
-  if (at < 0) return 3;
-  return /[\p{L}\p{N}]/u.test(name[at - 1] ?? "") ? 2 : 1;
-}

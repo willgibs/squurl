@@ -23,6 +23,15 @@ describe("tagMatches", () => {
     expect(tagMatches(tags, " MOOD ").length).toBe(1);
     expect(tagMatches(tags, "").length).toBe(2);
   });
+  it("puts the nearest first: the name, its beginning, a word's, then any part", () => {
+    const tags = ["cartoon", "street art", "art deco", "art"].map(tag);
+    expect(tagMatches(tags, "art").map((t) => t.name)).toEqual([
+      "art",
+      "art deco",
+      "street art",
+      "cartoon",
+    ]);
+  });
 });
 
 describe("typedTagTarget", () => {

@@ -32,8 +32,11 @@ export function orderTags(tags: readonly Tag[], order: TagOrder): Tag[] {
   );
 }
 
-/** Finding: by any part of the shown name, ignoring case (the tag picker's matching). */
-export const findTags = (tags: readonly Tag[], query: string): Tag[] => tagMatches(tags, query);
+/** Finding: the tag picker's matching, in the order that was chosen for the page. */
+export function findTags(tags: readonly Tag[], query: string): Tag[] {
+  const found = new Set(tagMatches(tags, query));
+  return tags.filter((tag) => found.has(tag));
+}
 
 export type RenameCheck =
   | { kind: "unchanged" }
