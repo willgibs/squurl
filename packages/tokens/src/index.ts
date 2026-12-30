@@ -16,6 +16,7 @@ export {
   SPRING_RELAYOUT,
   type Spring,
   springEasing,
+  springKick,
 } from "./spring.ts";
 
 export const schemes = ["light", "dark"] as const;

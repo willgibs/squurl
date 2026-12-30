@@ -134,9 +134,12 @@ describe("GridController", () => {
     ctl.enter(new Map([[0, { x: 300, y: 250, w: 200, h: 200 }]]), { spring, delay: 400 });
     // The card named travels from there, twice its size; the other fades in where it is.
     const [travel, fade] = moves;
-    expect(travel?.frames[0]?.transform).toBe("translate(200px, 200px) scale(2, 2)");
-    expect(travel?.timing).toMatchObject({ delay: 400, fill: "backwards" });
-    expect(fade?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    // Its wait is a part of its way: a delay would end only once the page has time.
+    const from = "translate(200px, 200px) scale(2, 2)";
+    expect(travel?.frames.slice(0, 2).map((f) => f.transform)).toEqual([from, from]);
+    expect(travel?.frames[1]?.offset).toBeCloseTo(400 / Number(travel?.timing.duration));
+    expect(travel?.timing.delay).toBeUndefined();
+    expect(fade?.frames.map((f) => f.opacity)).toEqual([0, 1]);
     // It waits where it started, and nothing cuts it at the grid's edge.
     expect(ctl.visualRect(0)).toEqual({ x: 200, y: 200, w: 200, h: 200 });
     expect(scroller.dataset.entering).toBe("");
@@ -180,8 +183,8 @@ describe("GridController", () => {
     ctl.measure();
     expect(ctl.layout.cols).toBe(3);
     expect(moves.map((m) => m.frames[0]?.transform)).toEqual([
-      "translate(60px, 0px) scale(1, 1)",
-      "translate(170px, 0px) scale(1, 1)",
+      "translate(60px, 0px)",
+      "translate(170px, 0px)",
     ]);
     // The host's own count comes after it, and is the one that is there.
     ctl.setColumns(3);
@@ -236,9 +239,15 @@ describe("GridController", () => {
     ctl.enter(new Map([[0, { x: 300, y: 250, w: 200, h: 200 }]]), {
       spring: { stiffness: 200, damping: 28 },
     });
-    expect(moves.map((m) => m.frames)).toEqual([
-      [{ opacity: 0 }, { opacity: 1 }],
-      [{ opacity: 0 }, { opacity: 1 }],
+    expect(moves.map((m) => m.frames.map((f) => [f.transform, f.opacity]))).toEqual([
+      [
+        [undefined, 0],
+        [undefined, 1],
+      ],
+      [
+        [undefined, 0],
+        [undefined, 1],
+      ],
     ]);
     expect(moves[0]?.timing.duration).toBe(120);
     ctl.dispose();
@@ -857,6 +866,7 @@ describe("a row shown once loading is over", () => {
       },
       contains: () => false,
       focus() {},
+      dataset: {},
     };
     ctl.attach(scroller as unknown as HTMLElement, { style: {} } as HTMLElement);
     ctl.sync = (fn) => {

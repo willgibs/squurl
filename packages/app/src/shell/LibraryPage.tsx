@@ -323,10 +323,10 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
   };
 
-  // A new grid for each form of what stands over it, and for each swap of the samples. A search that
-  // is kept goes on in the grid it was made in: its cards move down under its name.
-  const over = kept ? "plain" : headed ? "headed" : ownLine ? "lined" : "plain";
-  const gridKey = `${over}:${p.generation}`;
+  // A new grid for each swap of the samples. All else goes on in the one there is: its cards make room
+  // for a name or a line over them, and travel to where they are in the view gone to.
+  const over = headed ? "headed" : line ? "lined" : "plain";
+  const gridKey = String(p.generation);
   // What it asks for is deleted, a tag or a picture: nothing is found, or the core refuses to look.
   const gone = kept ? search.chips.find((c) => isGone(c, p.kept.gone)) : undefined;
   // The Inbox says that new items do not come to it.
@@ -492,6 +492,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         columns={p.columns}
         columnsNow={() => (p.area.current ? columnsIn(p.area.current, size) : p.columns)}
         options={options}
+        under={over}
         imageOf={imageOf}
         labelOf={labelOf}
         wordsOf={wordsOf}

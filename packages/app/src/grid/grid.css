@@ -89,6 +89,21 @@
   filter: none;
 }
 
+/* Cards that came with a change of the grid (travel.ts): whole pictures travel and rise, and none
+ * sharpens out of a blur in the middle of it. */
+.sq-grid[data-turned] .sq-grid-card > img:not([data-loaded]) {
+  filter: none;
+}
+.sq-grid[data-turned] .sq-grid-card > img {
+  transition: opacity 120ms ease-out;
+}
+
+/* One whose row is gone is seen only on its way out. */
+.sq-grid-card[data-leaves] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* A card without a picture: the save's own words over the placeholder fill. The layer
  * clips itself to the card's radius (a host may let the card overflow for its rings), never takes
  * the pointer, and is covered by a picture asked for again once that picture has loaded. Words

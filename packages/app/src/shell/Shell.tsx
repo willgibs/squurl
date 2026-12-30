@@ -357,6 +357,7 @@ export function Shell({
     grid,
     query: at.query,
     searched: at.searched,
+    place: at.view,
     like: at.like,
     files: files.files,
   });
