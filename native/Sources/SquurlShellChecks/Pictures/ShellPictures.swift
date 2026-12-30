@@ -180,6 +180,7 @@ enum ShellPictures {
         _ = try await walk.page("await window.__pics.settle(); return '{}';")
         await walk.everywhere(states)
         await walk.everywhere(passingStates)
+        await walk.everywhere(askingStates)
         await held(&walk)
         await overOtherApps(&walk, host: host)
         await walk.everywhere(youngStates)

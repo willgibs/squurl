@@ -9,6 +9,8 @@ extension ShellPictures {
         "any-app-none": "No results for",
         "file-broken": "could not be opened",
         "focus-svg-undrawn": "cannot be drawn",
+        "trash-asks": "cannot be undone",
+        "trash-asks-all": "cannot be undone",
     ]
 
     /// What stands in the page of something that went wrong, each once: an alert, the message of the
