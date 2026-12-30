@@ -134,13 +134,25 @@ extension PagePicture {
     }
 
     /// macOS runs a downloaded app from a folder of its own making, under a name that leads through a
-    /// link.
-    @Test func theWallStandsWhereverTheProgramLies() throws {
-        let folder = scratch.file("Some App.app/Contents/Helpers")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    /// link. And the wall lets the helper start by its path, letter for letter, whatever the folder
+    /// is called: a disk keeps "ö" as one letter or as "o" and its dots, and finds it by either.
+    @Test(arguments: [
+        ("Some App", "Some App"), (#"Jö's (100%) #1? & "ä:b" \ 日本 🎨 "#, nil),
+        ("J\u{F6}rg", "J\u{F6}rg"), ("J\u{F6}rg", "Jo\u{308}rg"),
+        ("Jo\u{308}rg", "Jo\u{308}rg"), ("Jo\u{308}rg", "J\u{F6}rg"), ("Some App", "some app"),
+    ])
+    func theWallStandsWhereverTheProgramLies(_ kept: String, _ asked: String?) throws {
         let start = try PDFTool().start(walled: false, as: .awaited, limit: 256)
-        let copy = folder.appending(path: "squurl")
-        try FileManager.default.copyItem(atPath: start.program, toPath: copy.path)
+        var folder = scratch.url.path
+        // Byte for byte as it stands here, which Foundation does not promise.
+        for part in ["\(kept).app", "Contents", "Helpers"] {
+            folder += "/" + part
+            #expect(mkdir(folder, 0o700) == 0)
+        }
+        #expect(
+            copyfile(start.program, folder + "/squurl", nil, copyfile_flags_t(COPYFILE_ALL)) == 0)
+        let copy = URL(
+            fileURLWithPath: scratch.url.path + "/\(asked ?? kept).app/Contents/Helpers/squurl")
         #expect(copy.path.hasPrefix("/var/"))
         #expect(try PDFTool(helper: copy).stands { _ in })
     }
