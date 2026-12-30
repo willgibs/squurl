@@ -275,6 +275,8 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-shell-tag-token > .sq-tag-remove {
   flex: none;
@@ -727,6 +729,8 @@ button.sq-first-days-way:hover {
   letter-spacing: var(--sq-type-display-tracking);
   overflow-wrap: anywhere;
   text-wrap: pretty;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-shell-head-past {
   position: relative;
@@ -840,6 +844,8 @@ button.sq-first-days-way:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-shell-head-count {
   color: var(--sq-text-secondary);
@@ -929,6 +935,8 @@ button.sq-first-days-way:hover {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-shell-rail-saves {
   display: flex;

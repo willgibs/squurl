@@ -38,6 +38,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 /* Its room is kept, so that nothing moves as it comes. */
 .sq-away-refused {

@@ -108,6 +108,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    text-align: left;
+    unicode-bidi: plaintext;
   }
   .sq-menu-item[data-highlighted] {
     background: var(--sq-fill-current);

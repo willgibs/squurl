@@ -80,6 +80,8 @@
   color: var(--sq-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 /* What has no picture is its words. */
 .sq-wall-near-name:only-child {

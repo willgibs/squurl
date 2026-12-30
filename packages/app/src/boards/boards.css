@@ -116,6 +116,8 @@
   font-weight: var(--sq-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-board-card-when {
   flex: none;
@@ -287,6 +289,8 @@
   max-width: 360px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-board-percent {
   justify-content: center;

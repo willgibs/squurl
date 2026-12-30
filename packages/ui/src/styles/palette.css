@@ -180,6 +180,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .sq-palette-title {
+    text-align: left;
+    unicode-bidi: plaintext;
+  }
   .sq-palette-option > .sq-palette-title {
     flex: 1;
   }

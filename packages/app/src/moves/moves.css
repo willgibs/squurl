@@ -298,6 +298,8 @@ body:has(.sq-move-line[data-open][data-over]:not([data-covered]))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  unicode-bidi: plaintext;
 }
 .sq-move-name > span:last-child {
   flex: none;
