@@ -111,9 +111,9 @@ export function cellsFrom(o: {
           const item = items.get(id);
           return item && o.urlOf(item, cell);
         });
-        // What has no picture of its own says what it is.
+        // What has no picture of its own says what it is, also where its address leads nowhere.
         const words = ids.map((id, i) => {
-          const item = urls[i] || shapes[i] ? undefined : items.get(id);
+          const item = shapes[i] ? undefined : items.get(id);
           return item ? wordsOf(item) : null;
         });
         if (known && urls.every((url, i) => !url && !words[i])) return known;
