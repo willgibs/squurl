@@ -23,6 +23,41 @@ extension ShellPictures {
         }
     }
 
+    /// All that is there saved over some years, the later the more, for everything by time.
+    static func spreadOverYears(_ walk: inout Walk, in library: URL) async throws {
+        let all = try await walk.page(
+            "return JSON.stringify({ ids: await window.__pics.every({}) });")
+        guard let ids = all["ids"] as? [String], !ids.isEmpty else {
+            throw PastError(message: "no saves to spread over the years")
+        }
+        // The newest first, as the grid has them, and it stays their order.
+        let days = ids.enumerated().map { place, id in
+            (id, 1250 * pow(Double(place) / Double(ids.count), 1.5))
+        }
+        try age(Dictionary(uniqueKeysWithValues: days), in: library)
+        try await walk.reload()
+    }
+
+    /// Everything in another order than by color. The canvas says which one stands and whether anything
+    /// still flies.
+    private static func wall(_ order: String) -> String {
+        body(
+            """
+            P.cmd("everything.see");
+            if (!(await P.until(() => P.all("[data-wall=everything]").length, 8000)))
+              return P.done(false, "it did not open");
+            P.press(P.all(".sq-wall-orders button").find((b) => b.textContent === "\(order)"));
+            const canvas = P.all(".sq-wall canvas")[0];
+            return P.done(await P.until(() => canvas.dataset.order === "\(order.lowercased())" &&
+              canvas.dataset.flies === undefined, 15000), "it did not turn to that order");
+            """)
+    }
+
+    static let yearsStates: KeyValuePairs<String, String> = [
+        "everything-likeness": wall("Likeness"),
+        "everything-time": wall("Time"),
+    ]
+
     struct PastError: LocalizedError {
         var message: String
         var errorDescription: String? { message }

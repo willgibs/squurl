@@ -255,6 +255,8 @@ export class WallDrawing {
     this.flight?.landed();
     this.fill(FROM, from, this.gl.STATIC_DRAW);
     const { rects: to, box } = wall;
+    // Seen from outside, as the pictures that came are.
+    this.canvas.dataset.flies = "";
     this.flight = { from, to, box, inAir, t: 0, fast: 1, last: 0, took: 0, landed };
   }
 
@@ -273,6 +275,7 @@ export class WallDrawing {
   land(): void {
     const { flight } = this;
     this.flight = null;
+    delete this.canvas.dataset.flies;
     flight?.landed();
   }
 

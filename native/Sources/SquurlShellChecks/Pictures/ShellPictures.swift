@@ -185,7 +185,15 @@ enum ShellPictures {
         await overOtherApps(&walk, host: host)
         await walk.everywhere(youngStates)
         try await features(&walk, host: host, seed: seed, service: service)
-        // Sort files what the other states show, and comes after them; the thousands come last.
+        // Sort files what the other states show, and comes after them; the thousands come after it.
+        try await sortAndThousands(&walk)
+        guard walk.wants(yearsStates) else { return }
+        begin("spreading the saves over years")
+        try await spreadOverYears(&walk, in: library)
+        await walk.everywhere(yearsStates)
+    }
+
+    private static func sortAndThousands(_ walk: inout Walk) async throws {
         guard walk.wants(sortStates) || walk.wants(thousandsStates) else { return }
         for (made, list) in [(sortReady, sortStates), (thousandsReady, thousandsStates)]
         where made == sortReady || walk.wants(list) {

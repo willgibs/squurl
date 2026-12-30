@@ -1,4 +1,4 @@
-// Everything in a view at once, by color (packages/app/src/wall): on the museum's pictures, on many
+// Everything in a view at once, by color, by likeness or by time (packages/app/src/wall): on the museum's pictures, on many
 // saves made up by the mock, and where there is nothing to go to.
 import { App, type HostServices } from "@squurl/app";
 import { samplePicture } from "@squurl/app/sample";
@@ -30,6 +30,8 @@ interface Setup {
   /** That many of the museum's. */
   few?: number;
   order?: string;
+  /** The order everything stands in. */
+  wall?: "likeness" | "time";
   /** The host answers for many small pictures at once; a test stands in for it at `/small/`. */
   small?: boolean;
   /** Beside them words far wider than high, on no ground of their own. */
@@ -58,7 +60,7 @@ function mark(words: string): string {
   return canvas.toDataURL();
 }
 
-function EverythingStory({ many, few, order, small, marks, notes }: Setup): ReactElement {
+function EverythingStory({ many, few, order, wall, small, marks, notes }: Setup): ReactElement {
   const [env, setEnv] = useState<{ client: CoreClient; host: HostServices }>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: made once per story.
   useEffect(() => {
@@ -97,6 +99,7 @@ function EverythingStory({ many, few, order, small, marks, notes }: Setup): Reac
       preferences: storyPreferences({
         "grid.cardSize": '"small"',
         ...(order ? { "library.order": JSON.stringify(order) } : {}),
+        ...(wall ? { "everything.order": JSON.stringify(wall) } : {}),
       }),
     };
     const inputs = [
@@ -141,6 +144,8 @@ type Story = StoryObj<typeof EverythingStory>;
 
 export const Museum: Story = {};
 export const ByColor: Story = { args: { order: "by_color" } };
+export const InLikeness: Story = { args: { wall: "likeness" } };
+export const InTime: Story = { args: { wall: "time" } };
 /** All of them are in the window as it is. */
 export const Few: Story = { args: { few: 4 } };
 /** Wide words on no ground of their own, among pictures. */
