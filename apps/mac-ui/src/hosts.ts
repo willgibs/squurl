@@ -4,6 +4,7 @@
 
 import type { ItemID } from "@squurl/api/types";
 import {
+  type AnyAppState,
   type Appearance,
   type BoardMovieOut,
   type BoardPDFOut,
@@ -62,35 +63,141 @@ interface Paths {
   unsupported?: string[];
 }
 
+interface Picked {
+  path?: string | null;
+}
+interface Dragged {
+  operation?: string;
+}
+interface Saved {
+  saved?: boolean;
+}
+type BoardFileSize = Awaited<ReturnType<BoardPDFOut["ready"]>>;
+/** What one of the host's own functions gives the interface. */
+type Given<K extends keyof HostServices> =
+  NonNullable<HostServices[K]> extends (...args: never[]) => Promise<infer A> ? A : never;
+
+/** What the shell's commands answer (BRIDGE.md, "Host commands"). */
+interface Answers {
+  "shell.anyAppShortcut": AnyAppState;
+  "shell.beginFileDrag": Dragged;
+  "shell.chooseFiles": Paths;
+  "shell.chooseFolder": Picked;
+  "shell.chooseFolders": Paths;
+  "shell.chooseLibrary": Picked;
+  "shell.defaultApp": { name?: string | null; opens?: boolean; tooLarge?: boolean };
+  "shell.dragBoardPicture": Dragged | null;
+  "shell.dragCollectionFile": CollectionFileAnswer | null;
+  "shell.dragKeptPicture": Dragged | null;
+  "shell.info": { sampleLibrary?: boolean; macOS?: string; anyApp?: boolean };
+  "shell.keepInSight": Given<"keepInSight">;
+  "shell.libraryCopies": { copies?: Given<"libraryCopies"> };
+  "shell.libraryFailure": NonNullable<Given<"libraryFailure">> | { reason?: undefined };
+  "shell.libraryMended": { leftOut?: boolean };
+  "shell.licenses": { packages: Given<"licenses"> };
+  "shell.loadPreferences": { values?: Record<string, string> };
+  "shell.pasteFiles": Paths;
+  "shell.readyBoardMovie": BoardFileSize;
+  "shell.readyBoardPDF": BoardFileSize;
+  "shell.sampleColor": { cancelled?: boolean; hex?: string };
+  "shell.saveBoardMovie": Saved | null;
+  "shell.saveBoardPDF": Saved | null;
+  "shell.saveBoardPicture": Saved | null;
+  "shell.saveCollectionFile": CollectionFileAnswer | null;
+  "shell.saveKeptPicture": Saved | null;
+  "shell.setAnyAppShortcut": AnyAppState;
+  "shell.shareCollectionFile": CollectionFileAnswer | null;
+  "shell.takeDrop": Paths;
+  "shell.takeLibrary": Picked;
+  "shell.takeOpened": Paths;
+  "shell.updateState": UpdateState;
+}
+
+/** The commands that answer nothing. */
+type Order = `shell.${
+  | "acknowledgeUpdated"
+  | "checkForUpdates"
+  | "copyBoardPicture"
+  | "copyKeptPicture"
+  | "copyPicture"
+  | "copyText"
+  | "dismissUpdateNote"
+  | "firstFrame"
+  | "giveKeptPicture"
+  | "hideWindowButtons"
+  | "libraryMendedTold"
+  | "openExternal"
+  | "openFile"
+  | "openLibraryCopy"
+  | "pauseAnyAppShortcut"
+  | "presentingBoard"
+  | "quickLook"
+  | "readyBoardPicture"
+  | "readyCollectionFile"
+  | "relaunch"
+  | "releasePasted"
+  | "restartToUpdate"
+  | "reveal"
+  | "revealApp"
+  | "revealFolder"
+  | "revealLibrary"
+  | "setAppearance"
+  | "setAutomaticUpdateChecks"
+  | "setMenuItems"
+  | "setPreference"
+  | "setTextSize"
+  | "setWindowButtons"
+  | "share"
+  | "shareKeptPicture"
+  | "stopBoardMovie"
+  | "stopBoardPDF"}`;
+
+/** The app's shell: the page and it are one app, so an answer is taken as it is. */
+function shellOf(bridge: SquurlBridge) {
+  /** Rejects when the shell refuses. */
+  const ask = async <C extends keyof Answers>(
+    command: C,
+    payload: unknown = {},
+  ): Promise<Answers[C]> => JSON.parse(await bridge.request(command, JSON.stringify(payload)));
+  /** The same, of a command that answers nothing. */
+  const tell = async (command: Order, payload: unknown = {}): Promise<void> => {
+    await bridge.request(command, JSON.stringify(payload));
+  };
+  /** Sent and forgotten: one the shell refuses, or a bridge that is gone, changes nothing here. */
+  const mention = (command: Order, payload?: unknown): void => {
+    tell(command, payload).catch(() => {});
+  };
+  return { ask, tell, mention };
+}
+
 /**
  * Files in by path (BRIDGE.md, "Files in"): the shell names the dropped, chosen or pasted files
  * and the interface adds them with `items.add` file inputs, so no file is read into JavaScript.
  */
 export function macIntake(bridge: SquurlBridge): HostIntake {
-  const ask = async (command: string): Promise<HostFiles> => {
+  const { ask, mention } = shellOf(bridge);
+  const files = async (asked: Promise<Paths>): Promise<HostFiles> => {
     const { paths, release, source, links, missing, collections, folders, unsupported } =
-      JSON.parse(await bridge.request(command, "{}")) as Paths;
+      await asked;
     return {
       paths,
       ...(source ? { source } : {}),
       ...(links?.length ? { links } : {}),
-      ...(typeof missing === "number" && missing > 0 ? { missing } : {}),
+      ...(missing ? { missing } : {}),
       ...(collections?.length ? { collections } : {}),
       ...(folders?.length ? { folders } : {}),
       ...(unsupported?.length ? { unsupported } : {}),
       done: () => {
-        if (release) {
-          void bridge.request("shell.releasePasted", JSON.stringify({ release })).catch(() => {});
-        }
+        if (release) mention("shell.releasePasted", { release });
       },
     };
   };
   return {
-    drop: () => ask("shell.takeDrop"),
-    paste: () => ask("shell.pasteFiles"),
-    choose: () => ask("shell.chooseFiles"),
-    chooseFolders: () => ask("shell.chooseFolders"),
-    opened: () => ask("shell.takeOpened"),
+    drop: () => files(ask("shell.takeDrop")),
+    paste: () => files(ask("shell.pasteFiles")),
+    choose: () => files(ask("shell.chooseFiles")),
+    chooseFolders: () => files(ask("shell.chooseFolders")),
+    opened: () => files(ask("shell.takeOpened")),
     onOpened: (listener) => bridge.subscribe("shell.filesOpened", listener),
   };
 }
@@ -120,85 +227,30 @@ export function macSettings(bridge: SquurlBridge): (controls: SettingsControls) 
     });
 }
 
-const PHASES = new Set(["off", "idle", "checking", "downloading", "ready", "installing", "failed"]);
-const REASONS = new Set([null, "not-set-up", "not-in-applications"]);
-const ERRORS = new Set([null, "offline", "bad-signature", "other"]);
-const text = (v: unknown): v is string => typeof v === "string";
-const textOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
-
-/** The update state from the shell's JSON (BRIDGE.md, "Updates"), or null when it is not one. */
-export function readUpdateState(json: string): UpdateState | null {
-  let s: Record<string, unknown>;
-  try {
-    s = JSON.parse(json) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-  if (!s || typeof s !== "object") return null;
-  const ok =
-    PHASES.has(s.phase as string) &&
-    REASONS.has(s.reason as string | null) &&
-    ERRORS.has(s.error as string | null) &&
-    typeof s.automatic === "boolean" &&
-    typeof s.noteDismissed === "boolean" &&
-    text(s.current) &&
-    textOrNull(s.available) &&
-    textOrNull(s.lastChecked) &&
-    textOrNull(s.updatedFrom);
-  if (!ok) return null;
-  const { phase, reason, automatic, current, available, lastChecked, error } = s;
-  const { noteDismissed, updatedFrom } = s;
-  return {
-    phase,
-    reason,
-    automatic,
-    current,
-    available,
-    lastChecked,
-    error,
-    noteDismissed,
-    updatedFrom,
-  } as UpdateState;
-}
-
 /** A board's picture out of the app (BRIDGE.md, "A board's picture"). */
 export function macBoardPicture(bridge: SquurlBridge): BoardPictureOut {
-  const ask = async (command: string, payload: unknown): Promise<Record<string, unknown>> =>
-    JSON.parse(await bridge.request(command, JSON.stringify(payload))) ?? {};
+  const { ask, tell } = shellOf(bridge);
   return {
-    ready: async (picture) => {
-      await ask("shell.readyBoardPicture", picture);
-    },
-    save: async (picture) => (await ask("shell.saveBoardPicture", picture)).saved === true,
-    copy: async (picture) => {
-      await ask("shell.copyBoardPicture", picture);
-    },
-    dragOut: async (picture, grab) => {
-      const { operation } = await ask("shell.dragBoardPicture", { picture, grab });
-      return operation === "copy" ? "copy" : "none";
-    },
+    ready: (picture) => tell("shell.readyBoardPicture", picture),
+    save: async (picture) => (await ask("shell.saveBoardPicture", picture))?.saved === true,
+    copy: (picture) => tell("shell.copyBoardPicture", picture),
+    dragOut: async (picture, grab) =>
+      operationOf(await ask("shell.dragBoardPicture", { picture, grab })),
   };
 }
 
+const operationOf = (dragged: Dragged | null) => (dragged?.operation === "copy" ? "copy" : "none");
+
 /** Everything as one picture out of the app (BRIDGE.md, "A picture the page drew"). */
 export function macKeptPicture(bridge: SquurlBridge): KeptPictureOut {
-  const ask = async (command: string, payload: unknown) =>
-    JSON.parse(await bridge.request(command, JSON.stringify(payload))) ?? {};
+  const { ask, tell } = shellOf(bridge);
   return {
-    give: async (picture) => {
-      await ask("shell.giveKeptPicture", picture && { jpeg: await base64Of(picture) });
-    },
-    save: async () => (await ask("shell.saveKeptPicture", {})).saved === true,
-    copy: async () => {
-      await ask("shell.copyKeptPicture", {});
-    },
-    share: async (at) => {
-      await ask("shell.shareKeptPicture", at);
-    },
-    dragOut: async (grab) => {
-      const { operation } = await ask("shell.dragKeptPicture", { grab });
-      return operation === "copy" ? "copy" : "none";
-    },
+    give: async (picture) =>
+      tell("shell.giveKeptPicture", picture && { jpeg: await base64Of(picture) }),
+    save: async () => (await ask("shell.saveKeptPicture"))?.saved === true,
+    copy: () => tell("shell.copyKeptPicture"),
+    share: (at) => tell("shell.shareKeptPicture", at),
+    dragOut: async (grab) => operationOf(await ask("shell.dragKeptPicture", { grab })),
   };
 }
 
@@ -213,12 +265,11 @@ function base64Of(blob: Blob): Promise<string> {
 
 /** A board's PDF out of the app (BRIDGE.md, "A board's PDF"). */
 export function macBoardPDF(bridge: SquurlBridge): BoardPDFOut {
-  const ask = async (command: string, payload: unknown) =>
-    JSON.parse(await bridge.request(command, JSON.stringify(payload)));
+  const { ask, tell } = shellOf(bridge);
   return {
     ready: (pdf) => ask("shell.readyBoardPDF", pdf),
     save: async (pdf) => (await ask("shell.saveBoardPDF", pdf))?.saved === true,
-    stop: () => ask("shell.stopBoardPDF", {}),
+    stop: () => tell("shell.stopBoardPDF"),
     onDrawn: (listener) =>
       bridge.subscribe("shell.boardPDFDrawn", (payload) => listener(JSON.parse(payload))),
   };
@@ -226,12 +277,11 @@ export function macBoardPDF(bridge: SquurlBridge): BoardPDFOut {
 
 /** A board's movie out of the app (BRIDGE.md, "A board's movie"). */
 export function macBoardMovie(bridge: SquurlBridge): BoardMovieOut {
-  const ask = async (command: string, payload: unknown) =>
-    JSON.parse(await bridge.request(command, JSON.stringify(payload)));
+  const { ask, tell } = shellOf(bridge);
   return {
     ready: (movie) => ask("shell.readyBoardMovie", movie),
     save: async (movie) => (await ask("shell.saveBoardMovie", movie))?.saved === true,
-    stop: () => ask("shell.stopBoardMovie", {}),
+    stop: () => tell("shell.stopBoardMovie"),
     onDrawn: (listener) =>
       bridge.subscribe("shell.boardMovieDrawn", (payload) => listener(JSON.parse(payload))),
   };
@@ -239,42 +289,32 @@ export function macBoardMovie(bridge: SquurlBridge): BoardMovieOut {
 
 /** A collection's file out of the app (BRIDGE.md, "A collection as one file"). */
 export function macCollectionFile(bridge: SquurlBridge): CollectionFileOut {
-  const ask = async (command: string, payload: unknown): Promise<CollectionFileAnswer> =>
-    JSON.parse(await bridge.request(command, JSON.stringify(payload))) ?? { done: false };
+  const { ask, tell } = shellOf(bridge);
+  const answered = async (asked: Promise<CollectionFileAnswer | null>) =>
+    (await asked) ?? { done: false };
   return {
-    ready: async (file) => {
-      await ask("shell.readyCollectionFile", file);
-    },
-    save: (file) => ask("shell.saveCollectionFile", file),
-    share: (file, at) => ask("shell.shareCollectionFile", { file, ...at }),
-    dragOut: (file, grab) => ask("shell.dragCollectionFile", { file, grab }),
+    ready: (file) => tell("shell.readyCollectionFile", file),
+    save: (file) => answered(ask("shell.saveCollectionFile", file)),
+    share: (file, at) => answered(ask("shell.shareCollectionFile", { file, ...at })),
+    dragOut: (file, grab) => answered(ask("shell.dragCollectionFile", { file, grab })),
   };
 }
 
 /**
  * Squurl's own updates through the shell (BRIDGE.md, "Updates"): its six commands and the
- * `shell.updateChanged` event. A state that cannot be read is not passed on.
+ * `shell.updateChanged` event.
  */
 export function macUpdates(bridge: SquurlBridge): HostUpdates {
-  const send = async (command: string, payload: unknown = {}) => {
-    await bridge.request(command, JSON.stringify(payload));
-  };
+  const { ask, tell } = shellOf(bridge);
   return {
-    state: async () => {
-      const state = readUpdateState(await bridge.request("shell.updateState", "{}"));
-      if (!state) throw new Error("the update state could not be read");
-      return state;
-    },
+    state: () => ask("shell.updateState"),
     onChange: (listener) =>
-      bridge.subscribe("shell.updateChanged", (payload) => {
-        const state = readUpdateState(payload);
-        if (state) listener(state);
-      }),
-    check: () => send("shell.checkForUpdates"),
-    setAutomatic: (on) => send("shell.setAutomaticUpdateChecks", { on }),
-    restart: () => send("shell.restartToUpdate"),
-    dismissNote: (version) => send("shell.dismissUpdateNote", { version }),
-    acknowledgeUpdated: () => send("shell.acknowledgeUpdated"),
+      bridge.subscribe("shell.updateChanged", (payload) => listener(JSON.parse(payload))),
+    check: () => tell("shell.checkForUpdates"),
+    setAutomatic: (on) => tell("shell.setAutomaticUpdateChecks", { on }),
+    restart: () => tell("shell.restartToUpdate"),
+    dismissNote: (version) => tell("shell.dismissUpdateNote", { version }),
+    acknowledgeUpdated: () => tell("shell.acknowledgeUpdated"),
   };
 }
 
@@ -297,12 +337,11 @@ export function macShowItem(bridge: SquurlBridge): NonNullable<HostServices["onS
 
 /** The shortcut for Squurl from any app (BRIDGE.md, "Squurl from any app"). */
 export function macAnyApp(bridge: SquurlBridge): HostAnyApp {
-  const ask = (command: string, payload: unknown = {}) =>
-    bridge.request(command, JSON.stringify(payload)).then(JSON.parse);
+  const { ask, tell } = shellOf(bridge);
   return {
     state: () => ask("shell.anyAppShortcut"),
     choose: (shortcut) => ask("shell.setAnyAppShortcut", { shortcut }),
-    pause: (on) => ask("shell.pauseAnyAppShortcut", { on }),
+    pause: (on) => tell("shell.pauseAnyAppShortcut", { on }),
   };
 }
 
@@ -322,13 +361,7 @@ export function macMenuBar(
     "onMenuCommand" | "setMenuItems" | "setWindowButtons" | "hideWindowButtons" | "presentingBoard"
   >
 > {
-  const send = (command: string, payload: unknown) => {
-    try {
-      bridge.request(command, JSON.stringify(payload)).catch(() => {});
-    } catch {
-      // The bridge is gone: nothing to tell.
-    }
-  };
+  const { mention } = shellOf(bridge);
   return {
     onMenuCommand: (listener) =>
       bridge.subscribe("shell.menuCommand", (payload) => {
@@ -340,7 +373,7 @@ export function macMenuBar(
         }
       }),
     setMenuItems: (items, editing = false) =>
-      send("shell.setMenuItems", {
+      mention("shell.setMenuItems", {
         items: items.map(({ command, title, enabled, checked }) => ({
           command,
           title,
@@ -349,9 +382,9 @@ export function macMenuBar(
         })),
         editing,
       }),
-    setWindowButtons: (centerY) => send("shell.setWindowButtons", { centerY }),
-    hideWindowButtons: (hidden) => send("shell.hideWindowButtons", { hidden }),
-    presentingBoard: (on) => send("shell.presentingBoard", { on }),
+    setWindowButtons: (centerY) => mention("shell.setWindowButtons", { centerY }),
+    hideWindowButtons: (hidden) => mention("shell.hideWindowButtons", { hidden }),
+    presentingBoard: (on) => mention("shell.presentingBoard", { on }),
   };
 }
 
@@ -365,17 +398,15 @@ export function macCommands(
 ): Required<
   Pick<HostServices, "openExternal" | "copyText" | "setAppearance" | "setTextSize" | "firstFrame">
 > {
-  const send = async (command: string, payload: unknown) => {
-    await bridge.request(command, JSON.stringify(payload));
-  };
+  const { tell, mention } = shellOf(bridge);
   return {
-    openExternal: (url) => send("shell.openExternal", { url }),
-    copyText: (text) => send("shell.copyText", { text }),
+    openExternal: (url) => tell("shell.openExternal", { url }),
+    copyText: (text) => tell("shell.copyText", { text }),
     // The page sets no scheme: the web view's prefers-color-scheme follows the app's.
-    setAppearance: (appearance) => send("shell.setAppearance", { appearance }),
-    setTextSize: (percent) => send("shell.setTextSize", { percent }),
+    setAppearance: (appearance) => tell("shell.setAppearance", { appearance }),
+    setTextSize: (percent) => tell("shell.setTextSize", { percent }),
     // The window appears once the page has drawn (the shell's `WindowReveal`).
-    firstFrame: (screen) => void send("shell.firstFrame", { screen }).catch(() => {}),
+    firstFrame: (screen) => mention("shell.firstFrame", { screen }),
   };
 }
 
@@ -405,10 +436,7 @@ export function applyStoredLooks(host: HostServices): void {
  */
 export async function loadPreferences(bridge: SquurlBridge): Promise<Record<string, string>> {
   try {
-    const { values } = JSON.parse(await bridge.request("shell.loadPreferences", "{}")) as {
-      values?: unknown;
-    };
-    return values && typeof values === "object" ? (values as Record<string, string>) : {};
+    return (await shellOf(bridge).ask("shell.loadPreferences")).values ?? {};
   } catch {
     return {};
   }
@@ -421,52 +449,21 @@ export function macPreferences(
 ): HostPreferences {
   return {
     initial,
-    set: (key, value) => {
-      try {
-        bridge.request("shell.setPreference", JSON.stringify({ key, value })).catch(() => {});
-      } catch {
-        // The bridge is gone: the choice lasts for the run.
-      }
-    },
+    set: (key, value) => shellOf(bridge).mention("shell.setPreference", { key, value }),
   };
+}
+
+/** What Squurl is built from: the app's own notices file. */
+export function macLicenses(bridge: SquurlBridge): NonNullable<HostServices["licenses"]> {
+  return async () => (await shellOf(bridge).ask("shell.licenses")).packages;
 }
 
 /**
  * Media, Quick Look, file intake, the Settings menu item, opening addresses, copying and "Show in
  * Finder" (an original, the library folder, the app) through the shell (BRIDGE.md).
  */
-/**
- * What Squurl is built from, through the shell's `shell.licenses` (the app's own notices file):
- * the packages, each with its four text fields; anything else the shell answers is a refusal.
- */
-export function macLicenses(bridge: SquurlBridge): NonNullable<HostServices["licenses"]> {
-  return async () => {
-    const answer = JSON.parse(await bridge.request("shell.licenses", "{}")) as {
-      packages?: unknown;
-    };
-    if (!Array.isArray(answer.packages)) throw new Error("the licenses are not a list");
-    return answer.packages.map((p: Record<string, unknown>) => {
-      const { name, version, license, text } = p;
-      if (
-        typeof name !== "string" ||
-        typeof version !== "string" ||
-        typeof license !== "string" ||
-        typeof text !== "string"
-      ) {
-        throw new Error("a license is not text");
-      }
-      return { name, version, license, text };
-    });
-  };
-}
-
 export function macHost(bridge: SquurlBridge): HostServices {
-  const library = async (command: string) => {
-    const answer = JSON.parse(await bridge.request(command, "{}")) as { path?: unknown };
-    return typeof answer.path === "string" ? answer.path : null;
-  };
-  const call = (command: string, payload: unknown) =>
-    bridge.request(command, JSON.stringify(payload)).catch(() => {});
+  const { ask, tell, mention } = shellOf(bridge);
   return {
     windowControls: true,
     licenses: macLicenses(bridge),
@@ -481,28 +478,23 @@ export function macHost(bridge: SquurlBridge): HostServices {
       pageUrl: openedPageUrl,
     }),
     quickLook: (ids, index) =>
-      void call("shell.quickLook", {
+      mention("shell.quickLook", {
         items: ids.map((id) => ({ id, variant: "original" })),
         index,
       }),
-    closeQuickLook: () => void call("shell.quickLook", { items: [] }),
+    closeQuickLook: () => mention("shell.quickLook", { items: [] }),
     intake: macIntake(bridge),
     findsLike: true,
-    dragOut: async ({ items, links, notes, grab, pressed }) => {
-      const answer = JSON.parse(
-        await bridge.request(
-          "shell.beginFileDrag",
-          JSON.stringify({
-            items: items.map((it) => ({ ...it, variant: "original" })),
-            links,
-            notes,
-            grab,
-            pressed,
-          }),
-        ),
-      ) as { operation?: string };
-      return answer.operation === "copy" ? "copy" : "none";
-    },
+    dragOut: async ({ items, links, notes, grab, pressed }) =>
+      operationOf(
+        await ask("shell.beginFileDrag", {
+          items: items.map((it) => ({ ...it, variant: "original" })),
+          links,
+          notes,
+          grab,
+          pressed,
+        }),
+      ),
     boardPicture: macBoardPicture(bridge),
     keptPicture: macKeptPicture(bridge),
     boardPDF: macBoardPDF(bridge),
@@ -513,104 +505,46 @@ export function macHost(bridge: SquurlBridge): HostServices {
     ...macMenuBar(bridge),
     updates: macUpdates(bridge),
     ...macCommands(bridge),
-    reveal: async (id) => {
-      await bridge.request("shell.reveal", JSON.stringify({ itemId: id }));
-    },
-    revealItems: async (ids) => {
-      await bridge.request("shell.reveal", JSON.stringify({ itemIds: ids }));
-    },
-    copyPicture: async (ids) => {
-      await bridge.request("shell.copyPicture", JSON.stringify({ itemIds: ids }));
-    },
-    keepInSight: async (ids) =>
-      JSON.parse(await bridge.request("shell.keepInSight", JSON.stringify({ itemIds: ids }))),
-    openFile: async (id) => {
-      await bridge.request("shell.openFile", JSON.stringify({ itemId: id }));
-    },
+    reveal: (id) => tell("shell.reveal", { itemId: id }),
+    revealItems: (ids) => tell("shell.reveal", { itemIds: ids }),
+    copyPicture: (ids) => tell("shell.copyPicture", { itemIds: ids }),
+    keepInSight: (ids) => ask("shell.keepInSight", { itemIds: ids }),
+    openFile: (id) => tell("shell.openFile", { itemId: id }),
     defaultApp: async (id) => {
-      const answer = JSON.parse(
-        await bridge.request("shell.defaultApp", JSON.stringify({ itemId: id })),
-      ) as { name?: unknown; opens?: unknown };
-      if (answer.opens === false) return false;
-      return typeof answer.name === "string" && answer.name !== "" ? answer.name : null;
+      const { opens, name } = await ask("shell.defaultApp", { itemId: id });
+      return opens === false ? false : name || null;
     },
-    isTooLarge: async (id) => {
-      const answer = JSON.parse(
-        await bridge.request("shell.defaultApp", JSON.stringify({ itemId: id })),
-      ) as { tooLarge?: unknown };
-      return answer.tooLarge === true;
-    },
-    share: async ({ items, urls, text }, { x, y }) => {
-      await bridge.request(
-        "shell.share",
-        JSON.stringify({
-          items: items?.map((id) => ({ id, variant: "original" })),
-          urls,
-          text,
-          x,
-          y,
-        }),
-      );
-    },
-    revealLibrary: async () => {
-      await bridge.request("shell.revealLibrary", "{}");
-    },
-    revealApp: async () => {
-      await bridge.request("shell.revealApp", "{}");
-    },
-    chooseFolder: async () => {
-      const answer = JSON.parse(await bridge.request("shell.chooseFolder", "{}")) as {
-        path?: unknown;
-      };
-      return typeof answer.path === "string" ? answer.path : null;
-    },
-    chooseLibrary: () => library("shell.chooseLibrary"),
-    givenLibrary: () => library("shell.takeLibrary"),
+    isTooLarge: async (id) => (await ask("shell.defaultApp", { itemId: id })).tooLarge === true,
+    share: ({ items, urls, text }, { x, y }) =>
+      tell("shell.share", {
+        items: items?.map((id) => ({ id, variant: "original" })),
+        urls,
+        text,
+        x,
+        y,
+      }),
+    revealLibrary: () => tell("shell.revealLibrary"),
+    revealApp: () => tell("shell.revealApp"),
+    chooseFolder: async () => (await ask("shell.chooseFolder")).path ?? null,
+    chooseLibrary: async () => (await ask("shell.chooseLibrary")).path ?? null,
+    givenLibrary: async () => (await ask("shell.takeLibrary")).path ?? null,
     onLibraryGiven: (listener) => bridge.subscribe("shell.libraryGiven", listener),
     sampleColor: async () => {
-      const answer = JSON.parse(await bridge.request("shell.sampleColor", "{}")) as {
-        cancelled?: unknown;
-        hex?: unknown;
-      };
-      const hex = typeof answer.hex === "string" ? /^#([0-9a-f]{6})$/i.exec(answer.hex) : null;
-      return answer.cancelled === true || !hex ? null : Number.parseInt(hex[1] as string, 16);
+      const { cancelled, hex } = await ask("shell.sampleColor");
+      return cancelled || !hex ? null : Number.parseInt(hex.slice(1), 16);
     },
-    revealFolder: async (id) => {
-      await bridge.request("shell.revealFolder", JSON.stringify({ id }));
-    },
-    libraryCopies: async (chosen) => {
-      const asked = JSON.stringify(chosen ? { chosen } : {});
-      const answer = JSON.parse(await bridge.request("shell.libraryCopies", asked)) as {
-        copies?: Awaited<ReturnType<NonNullable<HostServices["libraryCopies"]>>>;
-      };
-      return answer.copies ?? [];
-    },
-    openLibraryCopy: async (date, chosen) => {
-      const asked = JSON.stringify(chosen ? { date, chosen } : { date });
-      await bridge.request("shell.openLibraryCopy", asked);
-    },
+    revealFolder: (id) => tell("shell.revealFolder", { id }),
+    libraryCopies: async (chosen) =>
+      (await ask("shell.libraryCopies", chosen ? { chosen } : {})).copies ?? [],
+    openLibraryCopy: (date, chosen) =>
+      tell("shell.openLibraryCopy", chosen ? { date, chosen } : { date }),
     libraryFailure: async () => {
-      type Failure = NonNullable<Awaited<ReturnType<NonNullable<HostServices["libraryFailure"]>>>>;
-      const answer = JSON.parse(
-        await bridge.request("shell.libraryFailure", "{}"),
-      ) as Partial<Failure>;
-      if (typeof answer.reason !== "string") return undefined;
-      return typeof answer.folder === "string"
-        ? { reason: answer.reason, folder: answer.folder }
-        : { reason: answer.reason };
+      const failure = await ask("shell.libraryFailure");
+      return failure.reason ? failure : undefined;
     },
-    libraryMended: async () => {
-      const answer = JSON.parse(await bridge.request("shell.libraryMended", "{}")) as {
-        leftOut?: unknown;
-      };
-      return answer.leftOut === true;
-    },
-    libraryMendedTold: async (show) => {
-      await bridge.request("shell.libraryMendedTold", JSON.stringify({ show }));
-    },
-    relaunch: async () => {
-      await bridge.request("shell.relaunch", "{}");
-    },
+    libraryMended: async () => (await ask("shell.libraryMended")).leftOut === true,
+    libraryMendedTold: (show) => tell("shell.libraryMendedTold", { show }),
+    relaunch: () => tell("shell.relaunch"),
   };
 }
 
@@ -656,15 +590,9 @@ async function sampleBoot(
 }
 
 /** What `shell.info` says at boot; nothing when the shell does not answer. */
-async function shellInfo(
-  bridge: SquurlBridge,
-): Promise<{ sampleLibrary?: unknown; macOS?: unknown; anyApp?: unknown }> {
+async function shellInfo(bridge: SquurlBridge): Promise<Answers["shell.info"]> {
   try {
-    return JSON.parse(await bridge.request("shell.info", "{}")) as {
-      sampleLibrary?: unknown;
-      macOS?: unknown;
-      anyApp?: unknown;
-    };
+    return await shellOf(bridge).ask("shell.info");
   } catch {
     return {};
   }
@@ -694,7 +622,7 @@ async function bootHost(): Promise<Boot> {
   const sample = info.sampleLibrary === true;
   const preferences = macPreferences(bridge, stored);
   // The host's facts: the macOS version, when the shell says it.
-  const facts = typeof info.macOS === "string" && info.macOS ? { macOS: info.macOS } : {};
+  const facts = info.macOS ? { macOS: info.macOS } : {};
   if (sample) return sampleBoot(bridge, preferences, facts);
   const { client, leave } = watchChanges(createCoreClient(bridgeTransport(bridge)));
   window.squurlLeave = leave;

@@ -12,7 +12,6 @@ export {
 } from "./client.ts";
 export {
   BRIDGE_MAX_IN_FLIGHT,
-  bridgeError,
   bridgeTransport,
   CORE_EVENT,
   CORE_RECONNECTED,
