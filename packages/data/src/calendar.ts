@@ -1,5 +1,6 @@
 // What the date picker asks for: a typed date read by the locale's own form, and a month's days.
 // Apart from conditions.ts, which the first screen loads and this is not part of.
+import { dateLocale, weekStart } from "@squurl/api/date-locale";
 import {
   type Day,
   dateOf,
@@ -72,7 +73,7 @@ export function parseDay(text: string, clock: SearchClock): Day | null {
       )
         .replace(/\.$/, "")
         .toLowerCase(),
-    ).indexOf(name);
+    ).findIndex((m) => m === name || (name.length === 3 && m.startsWith(name)));
     const y = at("year");
     if (month < 0 || (y !== undefined && y.length !== 4 && y.length !== 2)) return null;
     if (!/^\d{1,2}$/.test(at("day") ?? "")) return null;
@@ -83,8 +84,13 @@ export function parseDay(text: string, clock: SearchClock): Day | null {
   const pieces = t.split(/\d+/);
   if (pieces[0] !== "" || pieces.at(-1) !== "") return null;
   const between = pieces.slice(1, -1);
-  const sep = separators.find((s) => s !== "") ?? "/";
-  if (between.some((s) => spaces(s) !== sep)) return null;
+  const sep = spaces(between[0] ?? "");
+  // The form's own mark; dots and slashes too where the month does not come first.
+  const marks = [
+    separators.find((s) => s !== "") ?? "/",
+    ...(order[0] === "month" ? [] : [".", "/"]),
+  ];
+  if (!marks.includes(sep) || between.some((s) => spaces(s) !== sep)) return null;
   const have = tokens.length === 3 ? order : order.filter((x) => x !== "year");
   const at = (type: string) => tokens[have.indexOf(type as never)];
   const y = at("year");
@@ -108,21 +114,8 @@ export function dayName(day: Day, clock: SearchClock): string {
   }).format(dateOf(day));
 }
 
-/** The locale's first day of the week, 0 for Sunday (Sunday when the engine cannot say). */
-export function firstWeekday(clock: SearchClock): number {
-  try {
-    const locale = new Intl.Locale(
-      clock.locale ?? new Intl.DateTimeFormat().resolvedOptions().locale,
-    ) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number };
-      weekInfo?: { firstDay: number };
-    };
-    const info = locale.getWeekInfo?.() ?? locale.weekInfo;
-    return info ? info.firstDay % 7 : 0;
-  } catch {
-    return 0;
-  }
-}
+/** The first day of the week, 0 for Sunday. */
+export const firstWeekday = (clock: SearchClock): number => weekStart(clock.locale ?? dateLocale());
 
 /** The weekday letters in the month's order: S M T W T F S in en-US. */
 export function weekdayLetters(clock: SearchClock): string[] {

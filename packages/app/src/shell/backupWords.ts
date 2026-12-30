@@ -1,4 +1,5 @@
 // What is said of the daily copies of the library: in Settings, and in the note once they fail.
+import { dateLocale } from "@squurl/api/date-locale";
 import type { BackupFailure, BackupState } from "@squurl/api/types";
 import { lastUsed, timeOfDay } from "@squurl/ui";
 import { byteWords } from "./details.ts";
@@ -22,7 +23,9 @@ function when(iso: string | undefined, now: number, timeZone?: string, locale?: 
   const at = Date.parse(iso);
   if (now - at > SAY_YEAR_MS) {
     const zone = timeZone ? { timeZone } : {};
-    return new Intl.DateTimeFormat(locale, { ...zone, dateStyle: "medium" }).format(at);
+    return new Intl.DateTimeFormat(locale ?? dateLocale(), { ...zone, dateStyle: "medium" }).format(
+      at,
+    );
   }
   return said === timeOfDay(at, timeZone, locale) ? `today at ${said}` : said;
 }

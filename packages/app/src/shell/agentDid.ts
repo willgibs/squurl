@@ -9,7 +9,7 @@ import { agentName, plural } from "./messages.ts";
 /** How long ago, as "Recent activity" says it (w6): "now", then whole minutes. */
 export function agentAgo(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000);
-  return min < 1 ? "now" : `${min.toLocaleString()} min ago`;
+  return min < 1 ? "now" : `${min.toLocaleString("en-US")} min ago`;
 }
 
 /** How long ago, inside a sentence: "just now", "1 minute ago", whole minutes, then hours. */
@@ -17,9 +17,9 @@ export function addedAgo(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000);
   if (min < 1) return "just now";
   if (min === 1) return "1 minute ago";
-  if (min < 60) return `${min.toLocaleString()} minutes ago`;
+  if (min < 60) return `${min.toLocaleString("en-US")} minutes ago`;
   const hours = Math.floor(min / 60);
-  return hours === 1 ? "1 hour ago" : `${hours.toLocaleString()} hours ago`;
+  return hours === 1 ? "1 hour ago" : `${hours.toLocaleString("en-US")} hours ago`;
 }
 
 /** The line inside a collection an app added to (w9). */

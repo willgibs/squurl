@@ -1,5 +1,6 @@
 // What is said of the copy a damaged library can be opened with: when it was made, and what came
 // into the library after it.
+import { dateLocale } from "@squurl/api/date-locale";
 import { timeOfDay } from "@squurl/ui";
 import type { LibraryCopy } from "../host.ts";
 import { plural } from "./messages.ts";
@@ -24,7 +25,7 @@ export function madeAt(
     const time = timeOfDay(at, timeZone, locale);
     return { said: `today at ${time}`, shown: `Today, ${time}` };
   }
-  const date = new Intl.DateTimeFormat(locale, {
+  const date = new Intl.DateTimeFormat(locale ?? dateLocale(), {
     ...zone,
     ...(then.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
     month: "short",
@@ -44,7 +45,7 @@ function addedSince(since: LibraryCopy["since"]): string {
   if (files < 1) return `${lead}.`;
   const whose =
     files < added
-      ? `the ${files === 1 ? "file" : "files"} of ${files.toLocaleString()}`
+      ? `the ${files === 1 ? "file" : "files"} of ${files.toLocaleString("en-US")}`
       : added === 1
         ? "its file"
         : "their files";

@@ -143,7 +143,7 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
           className="sq-drag-count"
           style={{ left: left + top.w - 14 - lift, top: up - 8 - lift }}
         >
-          {shown.count.toLocaleString()}
+          {shown.count.toLocaleString("en-US")}
         </span>
       ) : null}
       {label ? (

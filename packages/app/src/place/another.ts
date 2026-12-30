@@ -1,4 +1,5 @@
 // What is said of another library before it is opened.
+import { dateLocale } from "@squurl/api/date-locale";
 import type { LibraryPlace, PlaceAboutResult } from "@squurl/api/types";
 import { cleanUntrustedText, timeOfDay } from "@squurl/ui";
 import { fromMissing, libraryName, whereabouts } from "./words.ts";
@@ -24,7 +25,7 @@ function changedOn(
   const time = timeOfDay(at, timeZone, locale);
   const [then, today] = [dayOf(at, timeZone), dayOf(now, timeZone)];
   if (then === today) return `today at ${time}`;
-  const date = new Intl.DateTimeFormat(locale, {
+  const date = new Intl.DateTimeFormat(locale ?? dateLocale(), {
     ...(timeZone ? { timeZone } : {}),
     ...(then.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
     month: "long",

@@ -49,11 +49,57 @@ public final class ShellWebView: WKWebView {
         let solid = reducesTransparency()
         guard solid != toldSolid else { return }
         toldSolid = solid
-        let tell = "document.documentElement.toggleAttribute('data-solid-glass', \(solid))"
-        // For every page from here on, before its first frame, and for the one that shows.
+        tell("document.documentElement.toggleAttribute('data-solid-glass', \(solid))")
+    }
+
+    // MARK: Dates
+
+    private var toldDates: String?
+    private var region: (any NSObjectProtocol)?
+
+    /// Keeps the page told how the person writes a date, by an attribute of its root
+    /// (packages/api, date-locale.ts): WebKit gives a page the Mac's language, and nothing of the
+    /// date format, the clock or the first day of the week chosen beside it.
+    func followRegion() {
+        tellDates(of: .current)
+        region = NotificationCenter.default.addObserver(
+            forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tellDates(of: .current) }
+        }
+    }
+
+    func tellDates(of locale: Locale) {
+        let dates = Self.dates(of: locale)
+        guard dates != toldDates else { return }
+        toldDates = dates
+        tell("document.documentElement.dataset.dates = '\(dates)'")
+    }
+
+    /// The English that writes a date in the locale's order, by its clock and week.
+    static func dates(of locale: Locale) -> String {
+        let form = DateFormatter()
+        form.locale = locale
+        form.dateStyle = .short
+        let english =
+            switch form.dateFormat.first(where: { "yMd".contains($0) }) {
+            case "d": "en-GB"
+            case "y": "en-CA"
+            default: "en-US"
+            }
+        let clock =
+            switch locale.hourCycle {
+            case .zeroToEleven, .oneToTwelve: "h12"
+            default: "h23"
+            }
+        return "\(english)-u-ca-gregory-fw-\(locale.firstDayOfWeek.rawValue)-hc-\(clock)-nu-latn"
+    }
+
+    /// Runs it in every page from here on, before its first frame, and in the one that shows.
+    private func tell(_ script: String) {
         configuration.userContentController.addUserScript(
-            WKUserScript(source: tell, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        evaluateJavaScript(tell, completionHandler: nil)
+            WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        evaluateJavaScript(script, completionHandler: nil)
     }
 
     /// View coordinates for a page point, which is in the page's own pixels (`TextSize`).

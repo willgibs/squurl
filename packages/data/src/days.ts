@@ -1,6 +1,7 @@
 // Calendar days in the person's time zone, as the search keeps, reads and writes them. Plain
 // functions; the search's conditions and the calendar (calendar.ts) are both built on these. How a
 // day is reckoned is the contract's (`@squurl/api/search-days`); how one is written is here.
+import { dateLocale } from "@squurl/api/date-locale";
 import { type Day, dayParts, utcDay } from "@squurl/api/search-days";
 
 export {
@@ -22,7 +23,7 @@ export interface SearchClock {
 }
 
 export const format = (clock: SearchClock, o: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(clock.locale, { ...o, timeZone: "UTC" });
+  new Intl.DateTimeFormat(clock.locale ?? dateLocale(), { ...o, timeZone: "UTC" });
 
 export const SHORT: Intl.DateTimeFormatOptions = {
   month: "short",

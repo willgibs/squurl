@@ -1,10 +1,11 @@
 // What only the Inspector says of a save, apart from the words its card says too (details.ts): those
 // come with the first screen, these with the Inspector.
+import { dateLocale } from "@squurl/api/date-locale";
 import type { Item } from "@squurl/api/types";
 import { cleanName } from "./labels.ts";
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const day = new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" });
+const time = new Intl.DateTimeFormat(dateLocale(), { timeStyle: "short" });
 
 /** "Added Oct 2, 2026 at 4:44 PM", the same day and time as a line; empty when unreadable. */
 export function addedLine(at: string): string {
@@ -12,7 +13,7 @@ export function addedLine(at: string): string {
   return Number.isNaN(d.getTime()) ? "" : `Added ${day.format(d)} at ${time.format(d)}`;
 }
 
-const longDay = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+const longDay = new Intl.DateTimeFormat(dateLocale(), { dateStyle: "long" });
 
 /**
  * "From March 12, 2016": when what was saved was made, where that is known and another day than the

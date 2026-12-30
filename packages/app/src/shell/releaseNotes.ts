@@ -1,6 +1,7 @@
 // About › What's new (round 13, R13-3 A; round 19, R19-2): the notes that come with the app, made
 // from the one file the site's page and the update feed's notes are made from too. Bundled at
 // build, so reading them needs no connection.
+import { dateLocale } from "@squurl/api/date-locale";
 import type { ReleaseNotesView } from "@squurl/ui";
 import changes from "../../../../release/changes.json";
 
@@ -17,7 +18,7 @@ export function releaseDate(date: string | null, locale?: string): string | null
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const at = Date.parse(`${date}T00:00:00Z`);
   if (Number.isNaN(at)) return null;
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(locale ?? dateLocale(), {
     timeZone: "UTC",
     month: "short",
     day: "numeric",

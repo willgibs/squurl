@@ -205,7 +205,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
       const what =
         total === null
           ? "similar items"
-          : `${total.toLocaleString()} ${total === 1 ? "item" : "items"}`;
+          : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`;
       run.set("search:run", () => onRunSearch({ view: placeView, words, conditions: conds }));
       out.push({
         id: "search",

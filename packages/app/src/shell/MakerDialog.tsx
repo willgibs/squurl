@@ -85,18 +85,18 @@ export function MakerDialog(p: {
                       onClick={() => setText(name)}
                     >
                       <bdi>{name}</bdi>
-                      <span>{count.toLocaleString()}</span>
+                      <span>{count.toLocaleString("en-US")}</span>
                     </button>
                   ) : (
                     <span className="sq-maker" data-none="">
-                      No maker <span>{count.toLocaleString()}</span>
+                      No maker <span>{count.toLocaleString("en-US")}</span>
                     </span>
                   )}
                 </li>
               ))}
               {makers.length > NAMES ? (
                 <li className="sq-maker" data-none="">
-                  {`${(makers.length - NAMES).toLocaleString()} more`}
+                  {`${(makers.length - NAMES).toLocaleString("en-US")} more`}
                 </li>
               ) : null}
             </ul>

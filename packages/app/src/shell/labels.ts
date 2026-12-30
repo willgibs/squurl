@@ -2,6 +2,7 @@
 // Titles, page titles, file names and notes are untrusted (web pages and agents write them), so
 // they are cleaned and shortened before they become a name. Names only ever reach attributes and
 // textContent, never markup.
+import { dateLocale } from "@squurl/api/date-locale";
 import type { Item, ItemDescription, ItemKind } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
 import { shortAddress } from "./address.ts";
@@ -43,7 +44,7 @@ export function tagName(tag: { readonly name: string }): string {
   return cleanUntrustedText(tag.name, TAG_MAX) || "Tag";
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+const dateFormat = new Intl.DateTimeFormat(dateLocale(), {
   day: "numeric",
   month: "short",
   year: "numeric",

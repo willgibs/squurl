@@ -58,11 +58,12 @@ function stayWords(
   if (items === undefined) {
     return n === 1
       ? `1 item in them is also ${where} and stays in sight`
-      : `${n.toLocaleString()} items in them are also ${where} and stay in sight`;
+      : `${n.toLocaleString("en-US")} items in them are also ${where} and stay in sight`;
   }
   if (items === 1) return `Its item is also ${where} and stays in sight`;
-  if (n === items) return `All ${items.toLocaleString()} items are also ${where} and stay in sight`;
-  const of = `${n.toLocaleString()} of its ${items.toLocaleString()} items`;
+  if (n === items)
+    return `All ${items.toLocaleString("en-US")} items are also ${where} and stay in sight`;
+  const of = `${n.toLocaleString("en-US")} of its ${items.toLocaleString("en-US")} items`;
   return n === 1
     ? `${of} is also ${where} and stays in sight`
     : `${of} are also ${where} and stay in sight`;

@@ -826,7 +826,9 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       const el = liveRef.current;
       if (el) {
         el.textContent =
-          selectedCount === 0 ? "Selection cleared" : `${selectedCount.toLocaleString()} selected`;
+          selectedCount === 0
+            ? "Selection cleared"
+            : `${selectedCount.toLocaleString("en-US")} selected`;
       }
     }, ANNOUNCE_MS);
     return () => clearTimeout(t);

@@ -1,4 +1,5 @@
 // Chosen dates (round 13, board 1, A): the chip's words, the core's two bounds and typed days.
+import { englishFor } from "@squurl/api/date-locale";
 import { describe, expect, it } from "vitest";
 import {
   dateMistake,
@@ -216,6 +217,20 @@ describe("typed days", () => {
     ])
       expect(parseDay(text, clock), text).toBeNull();
   });
+  it("reads what people type where the day or the year comes first", () => {
+    const by = (locale: string) => (text: string) =>
+      parseDay(text, { ...clock, locale: englishFor(locale) });
+    for (const locale of ["de-DE", "pt-BR", "en-GB"])
+      for (const text of ["9/3/2026", "9.3.2026", "9 Mar 2026", "2026-03-09"])
+        expect(by(locale)(text), `${locale}: ${text}`).toBe("2026-03-09");
+    for (const text of ["2026/3/9", "2026.3.9", "2026-3-9", "Mar 9, 2026"])
+      expect(by("ja-JP")(text), text).toBe("2026-03-09");
+    expect(by("de-DE")("9.3/2026")).toBeNull();
+    expect(by("en-US")("9.3.2026")).toBeNull();
+    for (const text of ["9 Sep 2026", "9 Sept 2026"])
+      expect(by("en-GB")(text), text).toBe("2026-09-09");
+  });
+
   it("says what to type after a mistake", () => {
     expect(dateMistake(clock)).toBe("Type a date like Mar 9, 2026.");
   });

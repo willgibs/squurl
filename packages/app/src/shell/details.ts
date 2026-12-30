@@ -1,5 +1,6 @@
 // The words of the facts at the Inspector's foot: kind, size, length, when it was added, its file.
 // The type and the file name are untrusted text: cleaned and capped like any name.
+import { dateLocale } from "@squurl/api/date-locale";
 import type { Item } from "@squurl/api/types";
 import { cleanName } from "./labels.ts";
 
@@ -98,7 +99,7 @@ export function hasLength(item: Pick<Item, "kind" | "duration">): boolean {
   return (item.kind === "video" || item.kind === "gif") && (item.duration ?? 0) > 0;
 }
 
-const added = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const added = new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /** When the item was added, in the person's own locale and time zone; empty when unreadable. */
 export function addedWords(at: string): string {

@@ -76,7 +76,7 @@ enum DragPicture {
         if count > 1 {
             let ink = dark ? Token.buttonInkTextDark : Token.buttonInkTextLight
             let text = NSAttributedString(
-                string: count.formatted(),
+                string: count.formatted(.number.locale(Locale(identifier: "en_US"))),
                 attributes: [
                     .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
                     .foregroundColor: color(ink),

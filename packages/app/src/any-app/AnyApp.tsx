@@ -330,7 +330,8 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
         </div>
         {more ? (
           <p className="sq-any-more">
-            {shown.items.length.toLocaleString()} of {shown.total?.toLocaleString()} shown
+            {shown.items.length.toLocaleString("en-US")} of {shown.total?.toLocaleString("en-US")}{" "}
+            shown
           </p>
         ) : null}
       </div>

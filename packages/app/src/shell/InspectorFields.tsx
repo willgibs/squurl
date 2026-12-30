@@ -82,8 +82,8 @@ export function TagField({
       options.push({
         key: t.id,
         label: marked(tagName(t), text),
-        name: `${tagName(t)}, ${t.itemCount.toLocaleString()}`,
-        trail: t.itemCount.toLocaleString(),
+        name: `${tagName(t)}, ${t.itemCount.toLocaleString("en-US")}`,
+        trail: t.itemCount.toLocaleString("en-US"),
         choose: () => add(t.name),
       });
     if (target && !item.tags.some(same) && !all.some(same))

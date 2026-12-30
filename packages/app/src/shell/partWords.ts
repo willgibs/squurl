@@ -4,7 +4,9 @@ import { daysLeft, FSI, PDI, plural } from "./messages.ts";
 
 /** What a collection's page shows: "16 items", or "3 of 16 items" while a search narrows it. */
 export const itemsShown = (whole: number, found: number | null = null): string =>
-  found === null ? plural(whole, "item") : `${found.toLocaleString()} of ${plural(whole, "item")}`;
+  found === null
+    ? plural(whole, "item")
+    : `${found.toLocaleString("en-US")} of ${plural(whole, "item")}`;
 
 /** The mark on a place of a board whose item is in the Trash: "In the Trash, 23 days left". */
 export function boardDaysLeft(trashedAt: string | undefined, now: number): string | null {

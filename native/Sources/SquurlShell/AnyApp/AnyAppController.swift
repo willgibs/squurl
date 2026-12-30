@@ -283,6 +283,7 @@ package final class AnyAppController: NSObject {
         webView.underPageBackgroundColor = .clear
         webView.allowsMagnification = false
         webView.followReducedTransparency()
+        webView.followRegion()
         webView.navigationDelegate = self
         webView.dragStep = { [weak self] step in
             switch step {

@@ -2,6 +2,7 @@
 // whether it is open). It finds saves (a few rows of a windowed
 // `items.query` with the text filter), collections and tags (already in memory) and the
 // registered commands. Nothing is asked of the core until the person types.
+import { dateLocale } from "@squurl/api/date-locale";
 import type {
   Board,
   BoardID,
@@ -113,14 +114,15 @@ function dateOf(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const thisYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(dateLocale(), {
     day: "numeric",
     month: "short",
     ...(thisYear ? {} : { year: "numeric" }),
   });
 }
 
-const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
+const plural = (n: number, one: string) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 
 export function Palette({
   client,

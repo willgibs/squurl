@@ -1,3 +1,4 @@
+import { dateLocale } from "@squurl/api/date-locale";
 import { History, Terminal, Undo2, UserRound } from "lucide-react";
 import {
   type CSSProperties,
@@ -376,7 +377,9 @@ function Session({
 
 /** Whether times read on a 12-hour clock ("9:38 PM"): their column is wider, the same on every row. */
 const twelveHours = (locale?: string) => {
-  const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+  const cycle = new Intl.DateTimeFormat(locale ?? dateLocale(), {
+    hour: "numeric",
+  }).resolvedOptions().hourCycle;
   return cycle === "h12" || cycle === "h11";
 };
 

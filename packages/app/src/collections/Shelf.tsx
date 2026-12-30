@@ -183,7 +183,7 @@ function ShelfImpl(p: ShelfProps): ReactElement {
             ) : null}
             {p.about ? <span className="sq-collection-about">{p.about}</span> : null}
             {counted === undefined ? null : (
-              <span className="sq-collection-count">{counted.toLocaleString()}</span>
+              <span className="sq-collection-count">{counted.toLocaleString("en-US")}</span>
             )}
             <Icon icon={ChevronRight} size={14} />
           </a>
@@ -363,7 +363,7 @@ function Strip(p: StripProps): ReactElement {
               className="sq-shelf-more"
               style={{ transform: `translateX(${laid.more.x}px)`, width: laid.more.w }}
             >
-              {`${more.toLocaleString()} more`}
+              {`${more.toLocaleString("en-US")} more`}
             </div>
           ) : null}
         </div>

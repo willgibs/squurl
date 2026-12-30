@@ -95,10 +95,10 @@ export interface CommandPaletteProps {
 export function splitMatch(text: string, needle: string): [string, string, string] | null {
   const n = needle.trim();
   if (!n) return null;
-  const lower = text.toLocaleLowerCase();
+  const lower = text.toLowerCase();
   // Lower-casing can change a string's length; then offsets would not line up, so skip it.
   if (lower.length !== text.length) return null;
-  const at = lower.indexOf(n.toLocaleLowerCase());
+  const at = lower.indexOf(n.toLowerCase());
   if (at < 0) return null;
   return [text.slice(0, at), text.slice(at, at + n.length), text.slice(at + n.length)];
 }

@@ -11,7 +11,7 @@ export const wantsPicture = (item: Item | null | undefined): item is Item =>
 
 /** The command, which says how many visits it is. */
 export const getWords = (links: number): string =>
-  links === 1 ? "Get Picture" : `Get ${links.toLocaleString()} Pictures`;
+  links === 1 ? "Get Picture" : `Get ${links.toLocaleString("en-US")} Pictures`;
 
 /** What a person asked for by one press: on the cards, or on the page of the link that is open. */
 export interface Press {
