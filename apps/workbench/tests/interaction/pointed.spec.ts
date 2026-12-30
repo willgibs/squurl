@@ -246,8 +246,10 @@ test("back is the view before, also a closer one, and none once the person has m
 });
 
 interface Drawn {
-  /** The frame's own time, ms. */
+  /** The frame's own time, and that before and after the picture was read, ms. */
   t: number;
+  before: number;
+  after: number;
   w: number;
   /** The picture's left, top, right and bottom. */
   edges: number[];
@@ -258,6 +260,8 @@ interface Drawn {
 /**
  * Films every frame: where the picture is, and its corners. WebKit's clock can go on while a frame is
  * read, and the picture with it. So it is read before and after each corner, which belongs between.
+ * A frame that comes late, once a way has ended on the screen and not yet by the page's clock, is left
+ * out: WebKit then answers with a place from early on the way.
  */
 async function film(page: Page, of = ".sq-morph-image"): Promise<void> {
   await page.evaluate((of) => {
@@ -268,11 +272,23 @@ async function film(page: Page, of = ".sq-morph-image"): Promise<void> {
     const picture = () => document.querySelector(of)?.getBoundingClientRect() ?? new DOMRect();
     const outside = (v: number, a: number, b: number) =>
       Math.max(0, Math.min(a, b) - v, v - Math.max(a, b));
+    const endedUntold = () =>
+      [...document.querySelectorAll(`${of}, .sq-pointed-mark i`)]
+        .flatMap((el) => el.getAnimations())
+        .some((a) => {
+          const end =
+            Number(a.startTime ?? Number.NaN) + Number(a.effect?.getComputedTiming().endTime);
+          return a.playState === "running" && performance.now() >= end;
+        });
     const tick = () => {
+      let before = performance.now();
       let t = clock();
       let r = picture();
-      for (let i = 0; i < 20 && clock() !== t; i++) [t, r] = [clock(), picture()];
-      const now = { t, w: r.width, edges: [r.left, r.top, r.right, r.bottom], off: 0, late: 0 };
+      for (let i = 0; i < 20 && clock() !== t; i++)
+        [before, t, r] = [performance.now(), clock(), picture()];
+      const after = performance.now();
+      const edges = [r.left, r.top, r.right, r.bottom];
+      const now = { t, before, after, w: r.width, edges, off: 0, late: 0 };
       for (const i of document.querySelectorAll<HTMLElement>(".sq-pointed-mark i")) {
         if (Number(getComputedStyle(i.parentElement as Element).opacity) < 0.05) continue;
         const [x = 0, y = 0] = (i.dataset.ride ?? "").split(" ").map(Number);
@@ -292,7 +308,7 @@ async function film(page: Page, of = ".sq-morph-image"): Promise<void> {
         if (first.has(i) || of !== ".sq-morph-image") now.off = Math.max(now.off, by);
         else now.late = Math.max(now.late, by);
       }
-      log.push(now);
+      if (!endedUntold()) log.push(now);
       requestAnimationFrame(tick);
     };
     tick();
@@ -316,8 +332,9 @@ const FASTEST = (() => {
 })();
 /**
  * The picture's largest step from one frame to the next, as a share of the most the spring can go
- * between them: 1 at its fastest, and about 5 where a 60 Hz frame shows it simply there. `ends`: the
- * places the way can lead between.
+ * between them: 1 at its fastest, and about 5 where a 60 Hz frame shows it simply there. Chromium
+ * says where it was at the frame's time, WebKit where it is as it is read. `ends`: the places the way
+ * can lead between.
  */
 function step(frames: readonly Drawn[], ends: readonly number[][]): number {
   const all = [...ends, frames[0]?.edges ?? [], frames.at(-1)?.edges ?? []];
@@ -330,7 +347,8 @@ function step(frames: readonly Drawn[], ends: readonly number[][]): number {
       const was = frames[i - 1];
       if (!was) return;
       const moved = Math.abs((f.edges[e] ?? 0) - (was.edges[e] ?? 0));
-      most = Math.max(most, moved / (FASTEST * (f.t - was.t + 4) * way));
+      const ms = Math.max(f.t - was.t, f.after - was.before);
+      most = Math.max(most, moved / (FASTEST * (ms + 4) * way));
     });
   }
   return most;
@@ -356,11 +374,13 @@ test("it glides there with its corners, is turned round half way, and never jump
   expect(step(there, ends)).toBeLessThan(1);
 
   await page.keyboard.press("Escape");
+  // Pressed as soon as it is seen on its way: a second question would come too late on a busy Mac.
   await page.waitForFunction(() => {
     const w = document.querySelector(".sq-morph-image")?.getBoundingClientRect().width ?? 0;
-    return w < 3000;
+    if (w >= 3000) return false;
+    document.querySelectorAll<HTMLElement>(".sq-pointed-crop")[1]?.click();
+    return true;
   });
-  await page.evaluate(() => document.querySelectorAll<HTMLElement>(".sq-pointed-crop")[1]?.click());
   await still(page);
   const turned = await filmed(page);
   const all = turned.map((f) => f.w);
