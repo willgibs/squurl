@@ -68,7 +68,7 @@ interface Setup {
   /** How the daily copies are doing (General's Backups row); absent, one was made this morning. */
   backup?: BackupState;
   /** extension.browsers: one browser in each state, or none found. */
-  browsers?: "each" | "none" | "long-name" | "unnamed";
+  browsers?: "each" | "new" | "none" | "long-name" | "unnamed";
   /** The app runs from a temporary place: no browser can be turned on or off. */
   blocked?: boolean;
   /** The host has icons (drawn ones), of all but Arc, which is not on this Mac. */
@@ -318,6 +318,8 @@ function SettingsStory({
     lib.service.agentAccess = access;
     lib.service.agentsPaused = paused;
     if (browsers === "none") lib.service.browsers = [];
+    if (browsers === "new")
+      lib.service.browsers = [{ id: "chrome", name: "Google Chrome", enabled: false }];
     if (browsers === "each" || browsers === "long-name" || browsers === "unnamed") {
       // The board's line for the browser that is on: a save today at 14:02.
       lib.service.browsers = MOCK_BROWSERS_EACH_STATE.map((b) =>
@@ -818,6 +820,8 @@ export const UpdatesHostileVersion: Story = {
 export const Browser: Story = { args: { page: "browser", browsers: "each" } };
 /** A browser with a 64-character name holding a bell: cleaned, and cut with an ellipsis (narrowest). */
 /** Each with its icon, drawn here; the last has none, as one that has left this Mac. */
+/** A Mac where no extension has connected yet. */
+export const BrowserNew: Story = { args: { page: "browser", browsers: "new" } };
 export const BrowserIcons: Story = { args: { page: "browser", browsers: "each", icons: true } };
 export const BrowserLongName: Story = {
   args: { page: "browser", browsers: "long-name" },

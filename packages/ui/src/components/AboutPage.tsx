@@ -223,7 +223,7 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           <span className="sq-settings-row-text">
             <span className="sq-settings-row-title">squurl.com</span>
             <span id={site} className="sq-settings-row-detail">
-              The site, help and source.
+              The site and its guides.
             </span>
           </span>
           <Icon icon={ArrowUpRight} />

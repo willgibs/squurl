@@ -171,7 +171,7 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
 function ExtensionRow({ onGet }: { onGet: () => void }): ReactElement {
   const id = useId();
   return (
-    <div className="sq-settings-panel sq-browser-extension">
+    <div className="sq-settings-panel">
       <div className="sq-settings-row">
         <div className="sq-settings-row-text">
           <span className="sq-settings-row-title">The Squurl extension</span>
