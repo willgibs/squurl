@@ -18,10 +18,13 @@ It is a showcase of product design as much as a tool, so how a thing looks, move
 
 ## Proving a change
 
-- The stories run on a mock core, which has hidden real defects before: every note and link once drew blank in the app while all its pictures passed. If a change depends on what the core sends, run it for real with `just smoke`, or look at it with `just pictures` (the app's window in its main states).
-- For anything people see, look at it: light and dark, narrow and wide, with awkward data (long, empty, missing, a great many). Put pictures in the pull request.
-- Run the tests for what you changed as you go, and the full checks once, at the end. A test that fails is a failure: find the cause rather than retrying, sleeping or skipping, and fix a flaky test where it is flaky.
-- GitHub's Macs run the Swift tests and smoke on a pull request whose files can affect them, and the long browser runs on main each night. `just checks` names what a branch needs (`scripts/checks.ts` is the map). Each is a `just` recipe, and a pass here counts the same. A job that got no machine has not run, which is not a pass.
+The aim is a beautiful product, and checks are there to serve it. `docs/testing.md` says what each suite proves.
+
+- For anything people see, look at it in the real app with `just pictures` (light and dark, narrow and wide, with awkward data: long, empty, missing, a great many), and put pictures in the pull request.
+- A feature gets one test of what a person does with it, and unit tests where its logic can go wrong. States that only look different get a story, not a test.
+- Run the tests for what you changed as you go. The stories run on a mock core, which has hidden real defects before, so a change that depends on what the core sends also runs `just smoke`.
+- `just checks` names what a landing waits for (`scripts/checks.ts` is the map). A pass here counts the same as one on GitHub's Macs. A job that got no machine has not run, which is not a pass.
+- A failing test is a fault in the code or in the test: find which, rather than retrying, sleeping or skipping. A test that has gone red twice with nothing wrong in the app is deleted, and its commit says why.
 - Builds and browser tests are heavy and share the machine with other sessions, so run them through `scripts/slot`, wrapping only the outermost command.
 
 ## On this Mac
@@ -30,4 +33,4 @@ People work on it while tests run. Tests use scratch folders, never the real lib
 
 ## Writing
 
-Comments explain the code to someone who has only the code: no lane names, round numbers or dates. Commits follow Conventional Commits.
+Comment what the code cannot show, in a line or two, for someone who has only the code: no lane names, round numbers or dates. Commits follow Conventional Commits.

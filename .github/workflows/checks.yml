@@ -6,8 +6,9 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('checks on {0}'
 # place counts.
 # scripts/checks.ts maps changed files to checks, so nothing runs that a change cannot affect.
 #
-# - A pull request runs what its landing waits for: the Swift tests, smoke and the walks on the real core.
-# - Main runs the same after landings, over whatever landed since each last passed on the files main
+# - A pull request runs what its landing waits for: smoke and the walks on the real core, and the Swift
+#   tests where the contract, saved data or permissions change.
+# - Main runs all three after landings, over whatever landed since each last passed on the files main
 #   has (scripts/main-checks.ts). One run at a time: a landing that arrives meanwhile waits, the newest
 #   replacing the one before it, and the next run covers them together. A red one names the landings it
 #   covers. Landings may lean on this: a smoke pass is not asked for again after a clean rebase.

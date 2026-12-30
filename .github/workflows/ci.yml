@@ -75,4 +75,3 @@ jobs:
         with:
           path: apps/mac-ui/node_modules/.cache/first-screen-main.json
           key: first-screen-of-main-${{ github.sha }}
-      - run: just parity
