@@ -13,7 +13,7 @@ public enum SquurlMCP {
     public static func run(configuration: MCPConfiguration, link: @escaping LinkFactory) async
         -> Int32
     {
-        if let label = configuration.label, !MCPServer.isValidLabel(label) {
+        if let label = configuration.label, !SocketProtocol.isValidLabel(label) {
             standardError(
                 "squurl mcp: --client must be a lowercase label such as claude-code (a-z, 0-9, -; at most 32)"
             )

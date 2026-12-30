@@ -1,6 +1,7 @@
 import Darwin
 import Dispatch
 import Foundation
+import SquurlIPC
 
 /// Chrome's native-messaging host for the Squurl extension (docs/protocols/native-host.md).
 /// stdout carries only frames; every log line goes to stderr.

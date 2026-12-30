@@ -6,7 +6,7 @@ import Testing
 
 @testable import SquurlMCP
 
-/// Pictures of a color and the library's colors (lane CN3), against a real `Core` on a
+/// Pictures of a color and the library's colors, against a real `Core` on a
 /// temporary library. Palettes and vectors are written through the store's own system writes,
 /// so nothing depends on what reading a picture would find.
 @Suite struct ColorToolsTests {

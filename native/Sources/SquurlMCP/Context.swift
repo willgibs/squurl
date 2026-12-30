@@ -5,7 +5,7 @@ import Synchronization
 
 /// How the server behaves; every wait is injectable so tests never depend on the clock.
 public struct MCPConfiguration: Sendable {
-    /// `--client` or `SQUURL_CLIENT`, already checked with `MCPServer.isValidLabel`.
+    /// `--client` or `SQUURL_CLIENT`, already checked with `SocketProtocol.isValidLabel`.
     public var label: String?
     /// Reported as `serverInfo.version`.
     public var serverVersion: String

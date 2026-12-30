@@ -59,19 +59,8 @@ public enum Grants {
     static func hasLevel(_ kind: API.ClientKind) -> Bool { kind == .agent || kind == .cli }
 }
 
-/// Label and name rules shared with the contract.
+/// Name rules shared with the contract.
 enum Names {
-    /// `^[a-z][a-z0-9-]{0,31}$`, checked byte by byte so nothing outside ASCII slips through.
-    static func isLabel(_ s: String) -> Bool {
-        let bytes = Array(s.utf8)
-        guard (1...32).contains(bytes.count), (0x61...0x7A).contains(bytes[0]) else {
-            return false
-        }
-        return bytes.dropFirst().allSatisfy {
-            (0x61...0x7A).contains($0) || (0x30...0x39).contains($0) || $0 == 0x2D
-        }
-    }
-
     /// A client name as `nameInUse` compares it (socket.md, "Pairing"): first the name as the
     /// interface shows it (`cleanUntrustedText` without its length cut: NFC, white space as
     /// spaces, controls and the other characters it never draws removed, each run of combining

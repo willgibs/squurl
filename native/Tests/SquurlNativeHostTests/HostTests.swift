@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SquurlIPC
 import SquurlModels
 import SquurlSpool
 import Testing

@@ -86,7 +86,7 @@ import Testing
         let on = try await state()
         #expect(on.ids.count == 1)
         #expect(on.token != nil)
-        #expect(on.origins == [BrowserExtension.origin(BrowserExtension.developmentID)])
+        #expect(on.origins == [BrowserExtension.developmentOrigin])
 
         await service.browser.launch(developmentExtension: false, service: service)
         let kept = try await state()
@@ -164,7 +164,7 @@ import Testing
         try FileManager.default.createDirectory(at: chrome, withIntermediateDirectories: true)
         let kept = try BrowserSwitch.manifest(
             host: URL(filePath: "/Applications/Squurl.app/Contents/Helpers/SquurlNativeHost"),
-            origins: [BrowserExtension.origin(BrowserExtension.developmentID)])
+            origins: [BrowserExtension.developmentOrigin])
         let manifest = chrome.appending(path: BrowserSwitch.manifestName)
         try kept.write(to: manifest)
         let chromium = paths.browserRoot.appending(path: "Chromium")
@@ -203,7 +203,7 @@ import Testing
             at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
         let written = try BrowserSwitch.manifest(
             host: paths.nativeHost,
-            origins: [BrowserExtension.origin(BrowserExtension.developmentID)])
+            origins: [BrowserExtension.developmentOrigin])
         try BrowserSwitch.writeAtomically(written, to: manifest, mode: 0o644)
         let spool = Spool(root: paths.inbox)
         let note: API.JSONValue = .object(["kind": .string("note"), "text": .string("queued")])

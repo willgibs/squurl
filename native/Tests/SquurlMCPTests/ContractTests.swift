@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 import Testing
 
@@ -292,7 +293,7 @@ import Testing
             #expect(listing["outputSchema"]?["type"] == "object")
             #expect(listing["outputSchema"]?["anyOf"]?.array?.count == 2)
             #expect(tool.description.count < 600, "\(tool.name): \(tool.description.count)")
-            #expect(MCPServer.isValidLabel(tool.name.replacingOccurrences(of: "_", with: "-")))
+            #expect(SocketProtocol.isValidLabel(tool.name.replacingOccurrences(of: "_", with: "-")))
         }
     }
 

@@ -4,7 +4,7 @@ import Testing
 
 @testable import SquurlMCP
 
-/// An agent gets the name a person sees on each item's card (lane AG2). The interface's rule and
+/// An agent gets the name a person sees on each item's card. The interface's rule and
 /// this one run the same cases, and a real core's items reach every tool that returns them named.
 @Suite struct ItemNameTests {
     static let casesFile = URL(fileURLWithPath: #filePath)
