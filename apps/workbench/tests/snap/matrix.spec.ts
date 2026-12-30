@@ -1,13 +1,14 @@
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { samePicture, whereDifferent } from "../helpers/same-picture.ts";
 import { listStories, openStory, type Scheme, type StoryEntry } from "../helpers/story.ts";
 
-// Every story x scheme, each drawn with full motion and again with reduced motion. Baselines:
+// Every story x scheme, drawn with full motion, and in light again with reduced motion. Baselines:
 // baselines/<story-id>--<scheme>--full.png always; baselines/<story-id>--<scheme>--reduced.png
 // only where reduced motion draws differently. Without a reduced baseline, the reduced picture
 // must match the full one, so a change that makes reduced motion draw differently still fails;
 // `just ui-snap update` then records the reduced picture, and drops one that has come to match.
+// Motion knows nothing of the scheme, so in dark only a story that has a reduced baseline is drawn twice.
 const schemes: Scheme[] = ["light", "dark"];
 const shot = { animations: "disabled" } as const;
 
@@ -107,6 +108,14 @@ const stories = listStories()
   .filter((s) => !s.tags.includes("no-snap"))
   .sort((a, b) => slow(a) - slow(b));
 
+test("every baseline belongs to a story", () => {
+  const drawn = new Set(stories.map((s) => s.id));
+  const left = readdirSync(test.info().project.snapshotDir).filter(
+    (file) => file.endsWith(".png") && !drawn.has(file.replace(/--(light|dark)--\w+\.png$/, "")),
+  );
+  expect(left, "of a story that was renamed, removed or tagged no-snap: git rm them").toEqual([]);
+});
+
 for (const story of stories) {
   // A narrower window for a `snap-wide` story: tag it `snap-width-<px>` as well.
   const width = Number(story.tags.find((t) => t.startsWith("snap-width-"))?.slice(11)) || 1280;
@@ -132,6 +141,7 @@ for (const story of stories) {
         await open(page, story, scheme);
         await matches(page, testInfo, full);
 
+        if (scheme === "dark" && !updating && !existsSync(reducedPath)) return;
         // Opened again, so what reads the preference once on mount reads it too.
         await page.emulateMedia({ reducedMotion: "reduce" });
         await open(page, story, scheme);

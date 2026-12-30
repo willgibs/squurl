@@ -7,7 +7,7 @@
 
 ## Pictures
 - The matrix compares with `threshold: 0.1`, and `--update-snapshots` rewrites only pictures that fail. A change below the threshold (a faint scrim, an opaque stage) needs `--update-snapshots=all -g <story>`; then diff old and new and keep only the pictures you meant to move.
-- `just ui-snap update` never removes a renamed story's baselines (`git rm` them) and can rewrite an unrelated picture (`git checkout` it).
+- `just ui-snap update` never removes a renamed story's baselines (`just ui-snap` names them: `git rm` them) and can rewrite an unrelated picture (`git checkout` it).
 - Tags: `snap-wide` (1280 by 800), `snap-width-<px>`, `snap-height-<px>`, `no-snap` for test-only stories, `snap-slow` for one that takes long to open (the matrix runs it first). The window's smallest is 720 by 500.
 - The matrix pins `locale: "en-US"` and `America/New_York`: times are 12-hour. Stories that list saves or date chips drift with the wall clock unless they pin `now`.
 - Shots use `animations: "disabled"`, so reduced motion mostly draws the full-motion picture: a `--reduced` baseline exists only where it differs (`ui-snap update` keeps or drops it with the check's own pixel comparison; bytes differ between two encodings of one picture), and a reduced-motion rule is proven with computed styles.

@@ -244,8 +244,8 @@ export const EveryFileMissing: Story = { args: { show: "every" } };
 export const FocusedPicture: Story = { args: { show: "focus" } };
 /** A missing video: its poster faded, and this panel, never "cannot be played". */
 export const FocusedVideo: Story = { args: { show: "video" } };
-/** The Inspector's facts: the file's name says "· missing". */
-export const InspectorDetails: Story = { args: { show: "details" } };
+/** The Inspector's facts, which the one above shows as well: the file's name says "· missing". */
+export const InspectorDetails: Story = { args: { show: "details" }, tags: ["no-snap"] };
 /** The card's menu for a missing save: the rows that need the file are dimmed. */
 export const CardMenu: Story = { args: { show: "menu" } };
 /** A missing save found by its picture's text: the chip at rest sits beside the mark. */

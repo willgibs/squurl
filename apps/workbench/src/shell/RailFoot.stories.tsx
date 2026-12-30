@@ -114,17 +114,11 @@ const SMALL = ["snap-width-720", "snap-height-500"];
 
 /** No note: Hidden and Trash, and the hairline above them while the list runs on. */
 export const None: Story = { args: {} };
-export const NoneSmall: Story = { args: {}, tags: SMALL };
 /** The note that passes, alone. */
 export const Reading: Story = { args: { pending: 1240 } };
-export const ReadingSmall: Story = { args: { pending: 1240 }, tags: SMALL };
 /** Reading above the update. */
 export const UpdateAndReading: Story = { args: { update: true, pending: 1240 } };
-export const UpdateAndReadingSmall: Story = {
-  args: { update: true, pending: 1240 },
-  tags: SMALL,
-};
-/** Reading above the temporary place. */
+/** Reading above the temporary place, for which the rail shows in a small window as well. */
 export const PlaceAndReading: Story = { args: { place: true, pending: 1240 } };
 export const PlaceAndReadingSmall: Story = {
   args: { place: true, pending: 1240 },

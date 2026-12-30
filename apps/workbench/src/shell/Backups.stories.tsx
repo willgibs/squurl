@@ -133,10 +133,6 @@ export const NeverMade: Story = {
 };
 /** The rail is hidden, and the note with it: a toast that stays. */
 export const RailHidden: Story = { args: { hidden: true } };
-export const RailHiddenSmall: Story = {
-  args: { backup: NO_ACCESS, hidden: true },
-  tags: SMALL,
-};
 /** Part of the library was left out as it opened: said once, before anything else. */
 export const LeftOut: Story = { args: { leftOut: true } };
 export const LeftOutSmall: Story = {

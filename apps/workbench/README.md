@@ -9,13 +9,14 @@ Storybook 10 (React, Vite) plus the visual gate: a screenshot matrix and interac
 | `pnpm --filter @squurl/workbench storybook` | Dev server on port 6006 |
 | `just ui-snap` | Builds Storybook and diffs every story against `baselines/` (macOS only) |
 | `just ui-snap update` | Rewrites the baselines |
-| `just ui-test` | Interaction tests in Playwright WebKit and Chromium (any OS; those tagged `@mac` need a Mac) |
+| `just ui-test webkit` | Interaction tests in Playwright WebKit, the app's engine: enough while you work |
+| `just ui-test` | The same in Chromium too, and every story's names (any OS; those tagged `@mac` need a Mac) |
 
 Baselines are generated on macOS only, because font rasterization differs per OS. On Linux `just ui-snap` skips. Do not commit baselines made anywhere else. [`docs/testing.md`](../../docs/testing.md) says when to run these suites.
 
 ## Add a story
 
-Put `Thing.stories.tsx` next to the component in `packages/<pkg>/src/`. Stories under `apps/workbench/src/` also load (the examples live in `src/examples/`). Use `satisfies Meta<typeof Thing>` and name a story with a noun, not a sentence; its id (`title--name`, lower-cased) becomes the file name. Colors come from `var(--sq-*)`, the tokens in `packages/tokens`. Tag a story `no-snap` to leave it out of the matrix. Run `just ui-snap update`, look at the new images, commit them. Keep each baseline under 200 KB.
+Put `Thing.stories.tsx` next to the component in `packages/<pkg>/src/`. Stories under `apps/workbench/src/` also load (the examples live in `src/examples/`). Use `satisfies Meta<typeof Thing>` and name a story with a noun, not a sentence; its id (`title--name`, lower-cased) becomes the file name. Colors come from `var(--sq-*)`, the tokens in `packages/tokens`. Tag a story `no-snap` to leave it out of the matrix: one that only a test opens, or that looks like another at first. Two stories with the same picture fail a unit test, since one of them does not show what it is named for. Run `just ui-snap update`, look at the new images, commit them. Keep each baseline under 200 KB.
 
 Stories that need real pictures use `museum/`: public-domain works from three museums, served at `/samples`. They are fixed test data and ship in nothing, so a new sample set in the app changes no baseline.
 
@@ -23,7 +24,7 @@ The toolbar has Scheme (light, dark) and Motion (system, reduced). The decorator
 
 ## How the matrix names files
 
-`baselines/<story-id>--<scheme>--<motion>.png`, for example `examples-disclosure--closed--dark--full.png`. Scheme is `light` or `dark`. Motion is `full` (no preference) or `reduced` (the browser emulates `prefers-reduced-motion: reduce`). Every story is drawn both ways, but a `reduced` baseline exists only where reduced motion draws a different picture; elsewhere the reduced picture is compared with the `full` baseline, and `just ui-snap update` records or drops `reduced` baselines to match, comparing pixels as the check does (`tests/helpers/same-picture.ts`), so it records one exactly when the check would fail without it. Each story runs in headless Playwright WebKit at device pixel ratio 2, in a window of 400 x 300 CSS px, or 1280 x 800 for a story tagged `snap-wide`, with CSS animations settled to their end state.
+`baselines/<story-id>--<scheme>--<motion>.png`, for example `examples-disclosure--closed--dark--full.png`. Scheme is `light` or `dark`. Motion is `full` (no preference) or `reduced` (the browser emulates `prefers-reduced-motion: reduce`). In light every story is drawn both ways, in dark a second time only if it has a `reduced` baseline: motion knows nothing of the scheme. A `reduced` baseline exists only where reduced motion draws a different picture; elsewhere the reduced picture is compared with the `full` baseline, and `just ui-snap update` records or drops `reduced` baselines to match, comparing pixels as the check does (`tests/helpers/same-picture.ts`), so it records one exactly when the check would fail without it. Each story runs in headless Playwright WebKit at device pixel ratio 2, in a window of 400 x 300 CSS px, or 1280 x 800 for a story tagged `snap-wide`, with CSS animations settled to their end state.
 
 ## Review a diff
 
