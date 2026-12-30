@@ -202,8 +202,14 @@ public final class CoreConnection: Sendable {
                         await opened
                     }
                 }
-                if Task.isCancelled { forwarding?.cancel() }
-                await forwarding?.value
+                // Where there is one session and no other, the wait is here, and is given up here.
+                if let last = forwarding {
+                    await withTaskCancellationHandler {
+                        await last.value
+                    } onCancel: {
+                        last.cancel()
+                    }
+                }
                 await fromService.value
             } onCancel: {
                 fromService.cancel()
