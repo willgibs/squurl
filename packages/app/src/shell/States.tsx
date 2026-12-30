@@ -1,12 +1,11 @@
 // The grid's empty, loading, no-results and error states, and a view's line under the toolbar. They
 // use the quietest form the system allows (title type, secondary text, a neutral button), centered
 // in the grid area.
-import { Button, Icon } from "@squurl/ui";
+import { Button, Icon, once } from "@squurl/ui";
 import { GalleryVerticalEnd } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, useRef, useState } from "react";
 import { type LazyPart, usePart } from "../lazy.ts";
 import { useGridScroll } from "./headScroll.ts";
-import { onlyFirstReturn } from "./keys.ts";
 import { noResultsTitle, OPENING_TEXT, TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 import type { FixedView } from "./views.ts";
@@ -233,20 +232,12 @@ export function ErrorState({
         if (retrying || e.detail > 1) return;
         (onBack ?? onRetry)?.();
       }}
-      onKeyDown={onlyFirstReturn}
     >
       {onBack ? "Go Back" : "Try Again"}
     </Button>
   );
   const reveal = onReveal ? (
-    <Button
-      variant={beside}
-      size="sm"
-      onClick={(e) => {
-        if (e.detail <= 1) onReveal();
-      }}
-      onKeyDown={onlyFirstReturn}
-    >
+    <Button variant={beside} size="sm" onClick={once(onReveal)}>
       Show in Finder
     </Button>
   ) : null;

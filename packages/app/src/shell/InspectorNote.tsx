@@ -1,7 +1,9 @@
 // The note in the Inspector's label: plain text on the ground, edited where it stands. A long one
 // stops after ten lines so the rest of the label stays near, and opens whole when it is pressed,
 // focused or asked for.
+
 import type { Item } from "@squurl/api/types";
+import { once } from "@squurl/ui";
 import { type ReactElement, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { showAllLabel, wordCount } from "./imageText.ts";
 import { NoteField } from "./NoteField.tsx";
@@ -58,7 +60,7 @@ export function InspectorNote({
           type="button"
           className="sq-unbutton sq-shell-text-action sq-reach"
           aria-expanded={open}
-          onClick={(e) => e.detail <= 1 && setOpen(!open)}
+          onClick={once(() => setOpen(!open))}
         >
           {open ? "Show Less" : showAllLabel(words)}
         </button>

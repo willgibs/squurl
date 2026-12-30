@@ -5,9 +5,9 @@
 // own height is held meanwhile.
 import type { Item, ItemID } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
-import { Icon } from "@squurl/ui";
+import { Icon, once, onlyFirstPress } from "@squurl/ui";
 import { ChevronRight } from "lucide-react";
-import { type KeyboardEvent, type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { roomOn } from "../grid/tile.ts";
 import { LABEL } from "./inspectorPlace.ts";
 import { spokenLabel } from "./labels.ts";
@@ -23,11 +23,6 @@ export interface SimilarSource {
   /** The grid with a "Like" chip for this picture. */
   onMore(id: ItemID): void;
 }
-
-/** A held Return or Space acts once, as the built buttons do. */
-const once = (e: KeyboardEvent<HTMLButtonElement>) => {
-  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-};
 
 const hex = (c: number | null | undefined): string | undefined =>
   c === null || c === undefined ? undefined : `#${c.toString(16).padStart(6, "0")}`;
@@ -88,8 +83,8 @@ export function InspectorSimilar({
           type="button"
           id="sq-inspector-similar"
           className="sq-unbutton sq-reach"
-          onClick={(e) => e.detail <= 1 && source.onMore(item.id)}
-          onKeyDown={once}
+          onClick={once(() => source.onMore(item.id))}
+          onKeyDown={onlyFirstPress}
         >
           More Like This
           <Icon icon={ChevronRight} size={14} />
@@ -105,8 +100,8 @@ export function InspectorSimilar({
               className="sq-unbutton sq-inspector-near"
               aria-label={spokenLabel(n)}
               style={{ width: row?.widths[i], background: hex(n.color) }}
-              onClick={(e) => e.detail <= 1 && source.onOpen(n)}
-              onKeyDown={once}
+              onClick={once(() => source.onOpen(n))}
+              onKeyDown={onlyFirstPress}
             >
               {src ? (
                 <img

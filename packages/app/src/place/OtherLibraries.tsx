@@ -2,9 +2,8 @@
 // there, and the Mac's panel for any other.
 import type { EarlierLibrary } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { Button } from "@squurl/ui";
+import { Button, once } from "@squurl/ui";
 import type { ReactElement } from "react";
-import { onlyFirstReturn } from "../shell/keys.ts";
 import type { CopiesHost } from "./copyOfChosen.ts";
 import { type DamagedChoice, type OpensLibrary, useChoice } from "./useChoice.ts";
 import { openWords } from "./words.ts";
@@ -29,14 +28,13 @@ export function EarlierButtons(
           key={id}
           size="sm"
           aria-disabled={p.isLong || undefined}
-          onClick={(e) => {
-            if (e.detail > 1) return;
-            void p.open((begins) => {
-              begins();
-              return p.client.call("place.openEarlier", { id });
-            });
-          }}
-          onKeyDown={onlyFirstReturn}
+          onClick={once(
+            () =>
+              void p.open((begins) => {
+                begins();
+                return p.client.call("place.openEarlier", { id });
+              }),
+          )}
         >
           <span>{label}</span>
         </Button>
@@ -53,16 +51,15 @@ export function ChooseButton(
       size="sm"
       variant={p.quiet ? "quiet" : "neutral"}
       aria-disabled={p.isLong || undefined}
-      onClick={(e) => {
-        if (e.detail > 1) return;
-        void p.open(async (begins) => {
-          const path = await p.choose();
-          if (path === null) return;
-          begins();
-          await p.client.call("place.open", { path });
-        });
-      }}
-      onKeyDown={onlyFirstReturn}
+      onClick={once(
+        () =>
+          void p.open(async (begins) => {
+            const path = await p.choose();
+            if (path === null) return;
+            begins();
+            await p.client.call("place.open", { path });
+          }),
+      )}
     >
       Choose Library…
     </Button>

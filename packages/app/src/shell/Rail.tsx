@@ -3,6 +3,7 @@ import { type CollectionMark, given, type ReadingProgress } from "@squurl/data";
 import {
   Icon,
   Kbd,
+  once,
   RailButton,
   RailHeader,
   RailLink,
@@ -286,7 +287,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
         aria-label="Move to Trash"
         aria-keyshortcuts="Backspace"
         data-drop="trash"
-        onClick={(e) => e.detail <= 1 && sort.onTrash()}
+        onClick={once(() => sort.onTrash())}
       >
         {v.label}
       </RailButton>

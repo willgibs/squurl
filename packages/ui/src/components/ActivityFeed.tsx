@@ -203,9 +203,6 @@ function UndoButton({
       onClick={() => {
         if (!pending) onUndo();
       }}
-      onKeyDown={(e) => {
-        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-      }}
     >
       {pending ? "Undoing…" : children}
     </Button>

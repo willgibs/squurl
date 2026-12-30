@@ -7,7 +7,7 @@
 import type { UndoTarget } from "@squurl/api/types";
 import { type CoreClient, newBatchId } from "@squurl/core-client";
 import type { ActivityChange, ChangeCondition } from "@squurl/data";
-import { Button, dayAndTime } from "@squurl/ui";
+import { Button, dayAndTime, once } from "@squurl/ui";
 import {
   type ReactElement,
   type RefObject,
@@ -21,7 +21,6 @@ import { undoRefused } from "./agentDid.ts";
 import { useActivity } from "./agentStores.ts";
 import { HeadName } from "./HeadName.tsx";
 import { useGridScroll } from "./headScroll.ts";
-import { onlyFirstReturn } from "./keys.ts";
 import { agentName } from "./messages.ts";
 import { itemsShown } from "./partWords.ts";
 import { Message } from "./States.tsx";
@@ -141,15 +140,13 @@ export function ActivityHead(p: ActivityHeadProps): ReactElement {
             aria-label={pending ? undefined : `Undo: ${c.words}`}
             aria-disabled={pending || undefined}
             aria-busy={pending || undefined}
-            onKeyDown={onlyFirstReturn}
-            onClick={(e) => {
-              // One undo per click, also on a double click.
-              if (e.detail > 1) return;
-              void undo().then(({ back, refused }) => {
-                if (back) onUndone(back);
-                if (refused !== undefined) notice(undoRefused(refused));
-              });
-            }}
+            onClick={once(
+              () =>
+                void undo().then(({ back, refused }) => {
+                  if (back) onUndone(back);
+                  if (refused !== undefined) notice(undoRefused(refused));
+                }),
+            )}
           >
             {pending ? "Undoing…" : "Undo"}
           </Button>

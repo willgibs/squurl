@@ -1,7 +1,7 @@
 // The bar under the save: what Return does, and the field that finds a collection or names one.
 import type { Collection } from "@squurl/api/types";
 import type { SortingSave } from "@squurl/data";
-import { Button, Glass, Icon, Kbd } from "@squurl/ui";
+import { Button, Glass, Icon, Kbd, once } from "@squurl/ui";
 import { Check, CornerDownLeft, FolderPlus, Plus, Search } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -113,7 +113,7 @@ function Actions({
       className="sq-sort-offer"
       aria-label={`Add to ${displayName(offer)}`}
       aria-keyshortcuts="Enter"
-      onClick={(e) => e.detail <= 1 && session.add(offer.id)}
+      onClick={once(() => session.add(offer.id))}
     >
       <CollectionPicture id={offer.id} />
       <span className="sq-sort-offer-name">
@@ -153,11 +153,7 @@ function Actions({
         )}
       </Button>
       {many && !filed ? (
-        <Button
-          variant="quiet"
-          aria-keyshortcuts="O"
-          onClick={(e) => e.detail <= 1 && session.takeApart()}
-        >
+        <Button variant="quiet" aria-keyshortcuts="O" onClick={once(() => session.takeApart())}>
           {ONE_BY_ONE}
           <Kbd variant="key" aria-hidden="true">
             O
@@ -214,7 +210,7 @@ function NameField({
         aria-disabled={!ready || undefined}
         // The field keeps the focus: a press on a button that waits for words takes nothing.
         onPointerDown={(e) => e.preventDefault()}
-        onClick={(e) => e.detail <= 1 && make()}
+        onClick={once(make)}
       >
         New Collection
         {RETURN}

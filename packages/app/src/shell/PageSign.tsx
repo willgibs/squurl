@@ -1,7 +1,7 @@
 // Beside the counter in the focused view: which page of a PDF this is. The sign is also the way to
 // any other: pressed, or with Option Command G as in Preview, its number is a field. Return goes
 // there, Escape or leaving the field changes nothing.
-import { Glass, modalOver, Tooltip } from "@squurl/ui";
+import { Glass, modalOver, onlyFirstPress, Tooltip } from "@squurl/ui";
 import { BookOpen } from "lucide-react";
 import {
   type CSSProperties,
@@ -14,7 +14,7 @@ import {
   useState,
 } from "react";
 import { usePaletteCommands } from "../palette/registry.ts";
-import { isMeta, onlyFirstReturn, take } from "./keys.ts";
+import { isMeta, take } from "./keys.ts";
 import { pageNumber } from "./matchCaption.ts";
 import { type PagesHandle, pageWords } from "./PdfPages.tsx";
 
@@ -187,7 +187,7 @@ export function PageSign(p: {
               type="button"
               className="sq-unbutton sq-focus-pages-sign"
               aria-label={`${pageWords(page, count)}, Go to Page`}
-              onKeyDown={onlyFirstReturn}
+              onKeyDown={onlyFirstPress}
               // A press by hand leaves the keys with the view, one by key or VoiceOver comes back.
               onClick={(e) => ask(e.detail > 0 ? (layer() ?? null) : null)}
             >

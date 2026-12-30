@@ -18,7 +18,7 @@ import {
   today,
   weekdayLetters,
 } from "@squurl/data";
-import { Button, Icon, Kbd } from "@squurl/ui";
+import { Button, Icon, Kbd, once } from "@squurl/ui";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -276,7 +276,7 @@ export function DatePicker(p: {
           size="sm"
           className="sq-shell-dates-add"
           disabled={!text.from.trim() && !text.to.trim()}
-          onClick={(e) => e.detail <= 1 && add()}
+          onClick={once(add)}
         >
           Add
         </Button>

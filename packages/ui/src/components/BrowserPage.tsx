@@ -3,6 +3,7 @@ import { type ReactElement, type Ref, useId, useLayoutEffect, useRef } from "rea
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { AppTile } from "./AppTile.tsx";
 import { Button } from "./Button.tsx";
+import { once } from "./heldReturn.ts";
 import { Switch } from "./Switch.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
@@ -178,17 +179,7 @@ function ExtensionRow({ onGet }: { onGet: () => void }): ReactElement {
             Add it to your browser, then turn that browser on here.
           </span>
         </div>
-        <Button
-          size="sm"
-          aria-describedby={id}
-          onClick={(e) => {
-            // A double click opens the page once.
-            if (e.detail <= 1) onGet();
-          }}
-          onKeyDown={(e) => {
-            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-          }}
-        >
+        <Button size="sm" aria-describedby={id} onClick={once(onGet)}>
           Get the Extension
         </Button>
       </div>
@@ -275,17 +266,7 @@ function PlaceNote({
         </span>
       </div>
       {onShow ? (
-        <Button
-          size="sm"
-          aria-describedby={`${id}-title ${id}-text`}
-          onClick={(e) => {
-            // A double click shows the app once: its second click is not another.
-            if (e.detail <= 1) onShow();
-          }}
-          onKeyDown={(e) => {
-            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-          }}
-        >
+        <Button size="sm" aria-describedby={`${id}-title ${id}-text`} onClick={once(onShow)}>
           Show in Finder
         </Button>
       ) : null}
@@ -326,9 +307,6 @@ function NoBrowser({
             void read.finally(() => {
               reading.current = false;
             });
-          }}
-          onKeyDown={(e) => {
-            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
           }}
         >
           Look Again

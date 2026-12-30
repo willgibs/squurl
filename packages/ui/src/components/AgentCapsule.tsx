@@ -47,9 +47,6 @@ export function AgentCapsule({
         onClick={(e) => {
           if (!pausing && e.detail <= 1) onPause();
         }}
-        onKeyDown={(e) => {
-          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-        }}
       >
         <Icon icon={Pause} size={14} />
       </IconButton>

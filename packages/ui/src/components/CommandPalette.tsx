@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { once } from "./heldReturn.ts";
 import { Kbd } from "./Kbd.tsx";
 import { cx, Icon } from "./util.tsx";
 
@@ -390,7 +391,7 @@ export function CommandPalette({
                       // The field keeps the focus.
                       onPointerDown={(e) => e.preventDefault()}
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={(e) => e.detail <= 1 && g.clear?.onClear()}
+                      onClick={once(() => g.clear?.onClear())}
                     >
                       Clear
                     </button>

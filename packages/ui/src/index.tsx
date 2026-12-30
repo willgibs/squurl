@@ -39,7 +39,7 @@ export {
   type UpdatesGroupView,
 } from "./components/GeneralPage.tsx";
 export { Glass } from "./components/Glass.tsx";
-export { swallowHeldReturn } from "./components/heldReturn.ts";
+export { once, onlyFirstPress, swallowHeldReturn } from "./components/heldReturn.ts";
 export { Kbd } from "./components/Kbd.tsx";
 export { LicensesPage, type LicenseView } from "./components/LicensesPage.tsx";
 export {

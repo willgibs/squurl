@@ -1,4 +1,4 @@
-import { Button } from "@squurl/ui";
+import { Button, once } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
 import { PLACE_TEXT, PLACE_TITLE } from "./partWords.ts";
 
@@ -18,18 +18,7 @@ export function PlaceNote({ onShow }: { onShow?: (() => void) | undefined }): Re
         {PLACE_TEXT}
       </p>
       {onShow ? (
-        <Button
-          size="sm"
-          aria-describedby={`${id}-title ${id}-text`}
-          onClick={(e) => {
-            // A double click shows the app once: its second click is not another.
-            if (e.detail <= 1) onShow();
-          }}
-          onKeyDown={(e) => {
-            // A held Return shows it once: the keys it repeats are not more clicks.
-            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-          }}
-        >
+        <Button size="sm" aria-describedby={`${id}-title ${id}-text`} onClick={once(onShow)}>
           Show in Finder
         </Button>
       ) : null}

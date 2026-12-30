@@ -2,7 +2,7 @@
 // everything by them; the pencil beside it, there for a pointer on the line and for the keyboard, turns
 // the name into a field where it stands. With nobody named there is no line, only the offer to add one.
 import type { Item } from "@squurl/api/types";
-import { Icon, Tooltip } from "@squurl/ui";
+import { Icon, once, Tooltip } from "@squurl/ui";
 import { Pencil } from "lucide-react";
 import { type ReactElement, useRef } from "react";
 import { useDraft, useGrow } from "./draft.ts";
@@ -43,7 +43,7 @@ export function InspectorMaker(p: {
               <button
                 type="button"
                 className="sq-unbutton sq-shell-link sq-reach"
-                onClick={(e) => e.detail <= 1 && p.onShow?.(name)}
+                onClick={once(() => p.onShow?.(name))}
               >
                 <bdi>{name}</bdi>
               </button>
@@ -59,7 +59,7 @@ export function InspectorMaker(p: {
               className="sq-unbutton sq-inspector-edit sq-reach"
               data-edit="maker"
               aria-label="Edit Maker"
-              onClick={(e) => e.detail <= 1 && p.onWriting(true)}
+              onClick={once(() => p.onWriting(true))}
             >
               <Icon icon={Pencil} size={14} />
             </button>

@@ -33,8 +33,3 @@ export const isSliderStep = (e: Arrow): boolean =>
 /** The key a slider goes by, a screen reader's step among them. */
 export const sliderKey = (e: Arrow): string =>
   isSliderStep(e) ? (e.key === "ArrowRight" ? "ArrowUp" : "ArrowDown") : e.key;
-
-/** A held Return repeats keydown, and every repeat would press the button again. */
-export function onlyFirstReturn(e: Pick<KeyboardEvent, "key" | "repeat" | "preventDefault">): void {
-  if (e.key === "Enter" && e.repeat) e.preventDefault();
-}

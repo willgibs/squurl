@@ -10,7 +10,7 @@ import {
   pictureOf,
   unreadColor,
 } from "@squurl/data";
-import { AgentMark, Button, Icon } from "@squurl/ui";
+import { AgentMark, Button, Icon, once } from "@squurl/ui";
 import { FileQuestion } from "lucide-react";
 import {
   type ReactElement,
@@ -39,7 +39,6 @@ import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.t
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
 import { GAP, HEAD_ROOM, LINED_TOP, PAD, PAD_TOP } from "./gridRoom.ts";
-import { onlyFirstReturn } from "./keys.ts";
 import { spoken, spokenLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
 import {
@@ -352,12 +351,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   );
   const saveIt =
     found && likeAnswer && !likeAnswer.same ? (
-      <Button
-        variant="neutral"
-        size="sm"
-        onKeyDown={onlyFirstReturn}
-        onClick={(e) => e.detail <= 1 && p.onSaveAsked()}
-      >
+      <Button variant="neutral" size="sm" onClick={once(p.onSaveAsked)}>
         Save Picture
       </Button>
     ) : undefined;
@@ -368,12 +362,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     requestAnimationFrame(() => grid.current?.focus());
   };
   const emptyTrash = deleting ? undefined : (
-    <Button
-      variant="neutral"
-      size="sm"
-      onKeyDown={onlyFirstReturn}
-      onClick={(e) => p.onEmptyTrash(e.currentTarget)}
-    >
+    <Button variant="neutral" size="sm" onClick={(e) => p.onEmptyTrash(e.currentTarget)}>
       Empty Trash…
     </Button>
   );
@@ -488,12 +477,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             ) : inTrash && p.trashCount > 0 ? (
               emptyTrash
             ) : view === "inbox" && status.total > 0 && !narrowed(at) ? (
-              <Button
-                variant="neutral"
-                size="sm"
-                onKeyDown={onlyFirstReturn}
-                onClick={(e) => e.detail <= 1 && p.onSort()}
-              >
+              <Button variant="neutral" size="sm" onClick={once(p.onSort)}>
                 {SORT_LABEL}
               </Button>
             ) : undefined

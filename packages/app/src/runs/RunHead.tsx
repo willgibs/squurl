@@ -2,7 +2,7 @@
 // screenshots show; under it how many they are and when they were taken. It stands where a
 // collection's name does, and scrolls away with the grid as that does.
 import type { Item, ItemID } from "@squurl/api/types";
-import { Button, dayAndTime } from "@squurl/ui";
+import { Button, dayAndTime, once } from "@squurl/ui";
 import {
   type ReactElement,
   type RefObject,
@@ -15,7 +15,6 @@ import type { GridHandle } from "../grid/index.ts";
 import { onResize } from "../resize.ts";
 import { HeadName } from "../shell/HeadName.tsx";
 import { useGridScroll } from "../shell/headScroll.ts";
-import { onlyFirstReturn } from "../shell/keys.ts";
 import { cleanName } from "../shell/labels.ts";
 import { plural } from "../shell/messages.ts";
 import type { OpenRun } from "./runs.ts";
@@ -72,8 +71,7 @@ export function RunHead(p: {
           variant="neutral"
           size="sm"
           className="sq-shell-head-act"
-          onKeyDown={onlyFirstReturn}
-          onClick={(e) => e.detail <= 1 && thenGrid(p.onTakeApart)()}
+          onClick={once(() => thenGrid(p.onTakeApart)())}
         >
           {TAKE_APART}
         </Button>

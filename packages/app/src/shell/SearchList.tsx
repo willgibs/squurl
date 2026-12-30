@@ -2,7 +2,7 @@
 // empty search's recent ones and conditions (searchOptions.ts says which). The field takes the keys.
 // A part (parts.ts), since nothing of it is on the first screen.
 import { FORM_LABELS, FORM_TEXT, FORMS, type Form, type Typed } from "@squurl/data";
-import { Icon, Kbd, Tooltip } from "@squurl/ui";
+import { Icon, Kbd, once, Tooltip } from "@squurl/ui";
 import {
   CalendarDays,
   Folder,
@@ -325,7 +325,7 @@ function Option(props: {
       data-highlighted={props.on ? "" : undefined}
       onPointerMove={() => !props.on && props.onPoint()}
       // The second click of a double click lands on the row that took this one's place.
-      onClick={(e) => e.detail <= 1 && props.onChoose()}
+      onClick={once(props.onChoose)}
     >
       {props.children}
     </div>

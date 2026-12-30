@@ -13,6 +13,7 @@ import { inRows } from "../inRows.ts";
 import { useOneStop } from "../oneStop.ts";
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button, IconButton } from "./Button.tsx";
+import { once } from "./heldReturn.ts";
 import { Kbd } from "./Kbd.tsx";
 import { type RenameClose, useRenameField } from "./renameField.ts";
 import { SegmentedControl } from "./SegmentedControl.tsx";
@@ -291,7 +292,7 @@ function TagRow(props: {
           size={24}
           tone="muted"
           data-act="rename"
-          onClick={(e) => e.detail <= 1 && props.onRename()}
+          onClick={once(props.onRename)}
         >
           <Icon icon={Pencil} size={15} />
         </IconButton>
@@ -301,7 +302,7 @@ function TagRow(props: {
             size={24}
             tone="muted"
             data-act="delete"
-            onClick={(e) => e.detail <= 1 && props.onDelete()}
+            onClick={once(props.onDelete)}
           >
             <Icon icon={Trash2} size={15} />
           </IconButton>

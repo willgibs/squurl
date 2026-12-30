@@ -369,9 +369,6 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
         }}
         // A Return held on Done closes the panel and repeats here once focus is back: the repeats
         // must not open it again.
-        onKeyDown={(e) => {
-          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-        }}
       >
         Connect an App
       </Button>

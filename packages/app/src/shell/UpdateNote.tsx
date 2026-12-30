@@ -1,4 +1,4 @@
-import { Button } from "@squurl/ui";
+import { Button, once } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
 import type { UpdateNoteView } from "./updateNote.ts";
 
@@ -11,18 +11,7 @@ import type { UpdateNoteView } from "./updateNote.ts";
 export function UpdateNote({ note }: { note: UpdateNoteView }): ReactElement {
   const id = useId();
   const button = (label: string, press: () => void) => (
-    <Button
-      size="sm"
-      aria-describedby={`${id}-title ${id}-text`}
-      onClick={(e) => {
-        // A double click acts once: its second click is not another.
-        if (e.detail <= 1) press();
-      }}
-      onKeyDown={(e) => {
-        // A held Return acts once: the keys it repeats are not more clicks.
-        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-      }}
-    >
+    <Button size="sm" aria-describedby={`${id}-title ${id}-text`} onClick={once(press)}>
       {label}
     </Button>
   );

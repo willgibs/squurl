@@ -1,7 +1,15 @@
 // The controls of what plays in the focused view (FocusPlayer.tsx): one capsule at the picture's
 // foot. With the pointer on it, or while a frame is stood on, it opens upward by one line for looking
 // closely: a frame back and on, the length of a stretch, the speed. The line it had does not move.
-import { Glass, Icon, IconButton, keepToastsClear, Tooltip } from "@squurl/ui";
+import {
+  Glass,
+  Icon,
+  IconButton,
+  keepToastsClear,
+  once,
+  onlyFirstPress,
+  Tooltip,
+} from "@squurl/ui";
 import { ImagePlus, Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
 import {
   type HTMLAttributes,
@@ -30,18 +38,6 @@ import {
 import type { Reel, Stretch } from "./reel.ts";
 
 const ratio = (x: number, of: number) => (of > 0 ? Math.min(1, Math.max(0, x / of)) : 0);
-
-/** A toggle acts once: the second click of a double click and the repeats of a held Return are
- * not more presses. */
-export const once = (act: () => void) => ({
-  onClick: (e: { detail: number }) => {
-    if (e.detail > 1) return;
-    act();
-  },
-  onKeyDown: (e: ReactKeyboardEvent) => {
-    if (e.key === "Enter" && e.repeat) e.preventDefault();
-  },
-});
 
 /** The bar is opened by a pointer that stays, not by one on its way across. */
 const OPEN_MS = 90;
@@ -188,13 +184,18 @@ function Closely(p: PlayerBarProps & { width: number }): ReactElement {
       {p.onKeep && !p.playing ? (
         bare ? (
           <Tooltip content="Keep Frame" keys={["F"]}>
-            <IconButton label="Keep Frame" tone="on-glass" {...once(p.onKeep)}>
+            <IconButton label="Keep Frame" tone="on-glass" onClick={once(p.onKeep)}>
               <Icon icon={ImagePlus} />
             </IconButton>
           </Tooltip>
         ) : (
           <Tooltip content="Keep Frame" keys={["F"]}>
-            <button type="button" className="sq-unbutton sq-focus-seg" {...once(p.onKeep)}>
+            <button
+              type="button"
+              className="sq-unbutton sq-focus-seg"
+              onKeyDown={onlyFirstPress}
+              onClick={once(p.onKeep)}
+            >
               <Icon icon={ImagePlus} />
               Keep Frame
             </button>
@@ -257,7 +258,7 @@ function PlayButton(p: { playing: boolean; onClick(): void }): ReactElement {
   const label = p.playing ? "Pause" : "Play";
   return (
     <Tooltip content={label} keys={["P"]}>
-      <IconButton label={label} tone="on-glass" {...once(p.onClick)}>
+      <IconButton label={label} tone="on-glass" onClick={once(p.onClick)}>
         <Icon icon={p.playing ? Pause : Play} />
       </IconButton>
     </Tooltip>
@@ -543,7 +544,7 @@ function Sound(p: {
   return (
     <div className="sq-focus-sound">
       <Tooltip content={p.muted ? "Sound on" : "Sound off"} keys={["M"]}>
-        <IconButton label="Sound" tone="on-glass" aria-pressed={!p.muted} {...once(p.toggle)}>
+        <IconButton label="Sound" tone="on-glass" aria-pressed={!p.muted} onClick={once(p.toggle)}>
           <Icon icon={p.muted ? VolumeX : Volume2} />
         </IconButton>
       </Tooltip>

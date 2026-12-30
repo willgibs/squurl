@@ -170,8 +170,6 @@ export function PairingPanel({
   };
   const onPressKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if ((e.key === "Enter" || e.key === " ") && !e.repeat) keyArmed.current = armed();
-    // A held key repeats: never let a repeat answer.
-    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
   };
   // A key press that left the button (focus moved on, or the window went inactive) never
   // answers, even when focus comes back before the key is let go (WebKit still clicks then).

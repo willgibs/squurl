@@ -1,5 +1,6 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { type ReactElement, useRef } from "react";
+import { onlyFirstPress } from "./heldReturn.ts";
 
 export interface SwitchProps {
   checked?: boolean;
@@ -47,7 +48,7 @@ export function Switch({
         repeated.current = once && e.detail > 1;
       }}
       onKeyDown={(e) => {
-        if (once && e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+        if (once) onlyFirstPress(e);
       }}
       onCheckedChange={(next: boolean) => {
         if (!busy && !repeated.current) onCheckedChange?.(next);

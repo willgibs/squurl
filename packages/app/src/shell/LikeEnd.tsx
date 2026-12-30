@@ -2,7 +2,7 @@
 // "Show 50 More" while the core may have more. It sits 32 px under the last cards, inside the
 // grid's own scroller, so it scrolls with them and adds its own room at the foot.
 import type { LikeEnd } from "@squurl/data";
-import { Button } from "@squurl/ui";
+import { Button, once } from "@squurl/ui";
 import { type ReactElement, type RefObject, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { onResize } from "../resize.ts";
@@ -39,11 +39,8 @@ export function LikeEndLine({
         <Button
           variant="neutral"
           size="sm"
-          onClick={(e) => e.detail <= 1 && onMore(more)}
+          onClick={once(() => onMore(more))}
           // A held Return asks once, as the built buttons do.
-          onKeyDown={(e) => {
-            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-          }}
         >
           Show 50 More
         </Button>

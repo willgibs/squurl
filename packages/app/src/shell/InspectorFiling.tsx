@@ -4,7 +4,7 @@
 // its list under it, and "+ Note" opens the note below it, so nothing above moves. × (on hover or
 // keyboard focus) removes a chip. A change shows once the core has it.
 import type { Collection, Item, Tag as TagRecord } from "@squurl/api/types";
-import { AgentMark, Icon, Tag } from "@squurl/ui";
+import { AgentMark, Icon, once, Tag } from "@squurl/ui";
 import { Plus } from "lucide-react";
 import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
@@ -171,7 +171,7 @@ export function InspectorFiling({
                 className="sq-unbutton sq-inspector-fold"
                 aria-expanded={unfolded}
                 aria-label={unfolded ? "Show Fewer Tags" : `Show All ${item.tags.length} Tags`}
-                onClick={(e) => e.detail <= 1 && setUnfolded(!unfolded)}
+                onClick={once(() => setUnfolded(!unfolded))}
               >
                 {unfolded ? "Fewer" : `${item.tags.length - shown.length} More`}
               </button>

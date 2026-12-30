@@ -12,7 +12,6 @@ import {
 } from "@squurl/ui";
 import { type ReactElement, useCallback, useRef, useState } from "react";
 import { displayName, fullName } from "../collections/names.ts";
-import { onlyFirstReturn } from "../shell/keys.ts";
 import { CANNOT_UNDO } from "../shell/trashWords.ts";
 import { BoardCover } from "./BoardCover.tsx";
 import { boardWait } from "./openWords.ts";
@@ -81,16 +80,9 @@ export function TrashedBoards({ boards }: { boards: Boards }): ReactElement {
           description="The items on it stay in your library."
           actions={
             <>
-              <DialogClose
-                render={
-                  <Button variant="neutral" onKeyDown={onlyFirstReturn}>
-                    Cancel
-                  </Button>
-                }
-              />
+              <DialogClose render={<Button variant="neutral">Cancel</Button>} />
               <Button
                 variant="ink"
-                onKeyDown={onlyFirstReturn}
                 onClick={() => {
                   if (!asking || answered.current) return;
                   answered.current = true;
