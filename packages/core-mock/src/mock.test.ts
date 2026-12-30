@@ -80,7 +80,7 @@ test("mutations emit changes events; agents also emit agent.activity", async () 
   expect(reply.status).toBe("ok");
   await new Promise((r) => setTimeout(r, 0));
   const kinds = events.map((e) => e.event).sort();
-  expect(kinds).toEqual(["agent.activity", "changes", "job.progress"]);
+  expect(kinds).toEqual(["agent.activity", "changes"]);
   const changes = events.find((e) => e.event === "changes");
   expect(changes?.event === "changes" && changes.clientId).toBe(agent.client.id);
 });

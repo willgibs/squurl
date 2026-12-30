@@ -32,8 +32,7 @@ const named = loadScenarios().filter((s) => s.name.includes(filter));
 const missing = notYet("swift");
 const waiting = named.filter((s) => waitsFor(s, missing).length > 0);
 const matching = named.filter((s) => !waiting.includes(s));
-// mockOnly: neither the Swift core nor its service answers it yet, so it is skipped on both.
-const selected = matching.filter((s) => scenarioLayer(s) === "core" && !s.mockOnly);
+const selected = matching.filter((s) => scenarioLayer(s) === "core");
 const skipped = matching.filter((s) => scenarioLayer(s) !== "core");
 // A run that plays nothing must not pass (a moved folder or a filter that matches nothing).
 if (named.length === 0) {
@@ -78,24 +77,12 @@ const stdioFailed = await play(selected, stdioAdapter({ command }));
 for (const scenario of skipped) {
   console.log(`skip  stdio  ${scenario.name} (needs the ${scenarioLayer(scenario)} layer)`);
 }
-const coreMockOnly = matching.filter((s) => scenarioLayer(s) === "core" && s.mockOnly);
-for (const scenario of coreMockOnly) {
-  console.log(`skip  stdio  ${scenario.name} (mockOnly: the Swift core does not answer it yet)`);
-}
 console.log(
-  `stdio: ${selected.length - stdioFailed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios and ${coreMockOnly.length} mock-only skipped`,
+  `stdio: ${selected.length - stdioFailed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios skipped`,
 );
-const onSocket = matching.filter((s) => !s.mockOnly);
 outgrew += await outgrown(socketAdapter({ command }));
-const socketFailed = await play(onSocket, socketAdapter({ command }));
-for (const scenario of matching.filter((s) => s.mockOnly)) {
-  console.log(
-    `skip  socket  ${scenario.name} (mockOnly: the Swift service does not answer it yet)`,
-  );
-}
-console.log(
-  `socket: ${onSocket.length - socketFailed} of ${onSocket.length} scenarios passed; ${matching.length - onSocket.length} mock-only skipped`,
-);
+const socketFailed = await play(matching, socketAdapter({ command }));
+console.log(`socket: ${matching.length - socketFailed} of ${matching.length} scenarios passed`);
 if (waiting.length > 0) console.log(`${waiting.length} scenarios wait (not-yet.json)`);
 const failed = stdioFailed + socketFailed + outgrew;
 // Nothing played is no pass, also when everything asked for waits.

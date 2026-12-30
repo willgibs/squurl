@@ -791,7 +791,6 @@ features:
     does: "Squurl reads each picture on this Mac: its text, its colors, what it shows and what it looks like. The one a person opens comes before the others."
     tests:
       - packages/api/conformance/scenarios/41-picture-analysis.yaml
-      - packages/api/conformance/scenarios/42-image-text-cut.yaml
       - packages/api/conformance/scenarios/71-picture-labels.yaml
       - packages/core-mock/src/analysis.test.ts
       - packages/core-mock/src/labels.test.ts

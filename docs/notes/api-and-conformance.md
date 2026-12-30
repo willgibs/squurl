@@ -18,7 +18,6 @@
 - The mock dedupes `items.add` by bytes: test pictures must differ (a PNG `tEXt` chunk with a number; `distinctPng`). A chunk keyed `Squurl text` is read as the picture's text.
 - The seeded library (seed 3) nests Motion inside Typography, already has a Posters collection, tags and memberships: pick fresh names and set state before counting.
 - Mock events arrive in a microtask: `await Promise.resolve()` before asserting.
-- The mock matches text by substring, the Swift core by FTS tokens: a scenario's query must be found by both.
 - Production `CoreClient` does not validate results: UI code must tolerate values outside the contract.
 
 ## Conformance

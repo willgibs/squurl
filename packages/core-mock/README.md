@@ -2,7 +2,7 @@
 
 The Core API (`packages/api`) in the browser: an in-memory library with a seeded sample, used by
 `just dev`, the workbench, the site's demo and the tests. It passes the same conformance scenarios
-as the Swift core, plus the ones marked `mockOnly` that the Swift core does not answer yet.
+as the Swift core.
 
 ## The sample library
 
