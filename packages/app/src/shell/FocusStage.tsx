@@ -15,6 +15,7 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  once,
   Tooltip,
 } from "@squurl/ui";
 import { ChevronLeft, ChevronRight, FileQuestion, Minus, Plus } from "lucide-react";
@@ -1487,11 +1488,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               <Icon icon={FileQuestion} size={24} />
               <p className="sq-focus-failed-title">{props.missing.title}</p>
             </div>
-            <Button
-              variant="neutral"
-              size="sm"
-              onClick={(e) => e.detail <= 1 && props.missing?.onTrash()}
-            >
+            <Button variant="neutral" size="sm" onClick={once(() => props.missing?.onTrash())}>
               Move to Trash
             </Button>
           </div>

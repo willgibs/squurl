@@ -5,7 +5,7 @@
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { tileOf } from "@squurl/data";
-import { Button, Glass, Icon, IconButton, Kbd, Tooltip } from "@squurl/ui";
+import { Button, Glass, Icon, IconButton, Kbd, once, Tooltip } from "@squurl/ui";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type CSSProperties,
@@ -40,14 +40,6 @@ export interface SortPageProps {
   right: number;
 }
 
-/** A held Return's repeats, and the second click of a double click, are not more presses. */
-const once = (act: () => void) => ({
-  onClick: (e: { detail: number }) => e.detail <= 1 && act(),
-  onKeyDown: (e: { key: string; repeat: boolean; preventDefault(): void }) => {
-    if (e.key === "Enter" && e.repeat) e.preventDefault();
-  },
-});
-
 export function SortPage(p: SortPageProps): ReactElement {
   const { session, view } = p;
   const waiting = !view.current && !view.finished;
@@ -67,7 +59,7 @@ export function SortPage(p: SortPageProps): ReactElement {
                 size={28}
                 tone="on-glass"
                 aria-disabled={!view.canGoBack || undefined}
-                {...once(() => session.back())}
+                onClick={once(() => session.back())}
               >
                 <Icon icon={ChevronLeft} />
               </IconButton>
@@ -95,7 +87,7 @@ export function SortPage(p: SortPageProps): ReactElement {
                 size="sm"
                 aria-keyshortcuts="Meta+Z"
                 // The step before takes this one's place here, with its own Undo.
-                {...once(() => session.undo())}
+                onClick={once(() => session.undo())}
               >
                 Undo
                 <Kbd variant="key" aria-hidden="true">
@@ -106,7 +98,7 @@ export function SortPage(p: SortPageProps): ReactElement {
           ) : null}
         </div>
         <Tooltip content="Back to the Inbox" keys={["Esc"]}>
-          <Button variant="glass" {...once(() => session.leave())}>
+          <Button variant="glass" onClick={once(() => session.leave())}>
             Done
           </Button>
         </Tooltip>
@@ -146,7 +138,7 @@ function End({ session, view, client, mediaOf, onRediscover }: SortPageProps): R
               ? "You passed over it this time. It can wait."
               : "You passed over them this time. They can wait."}
           </p>
-          <Button variant="neutral" size="sm" {...once(() => session.again())}>
+          <Button variant="neutral" size="sm" onClick={once(() => session.again())}>
             Sort the Rest
           </Button>
         </div>

@@ -19,6 +19,7 @@ import {
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { PathText } from "./GeneralPage.tsx";
+import { once } from "./heldReturn.ts";
 import { MenuContent, MenuItem, Menu as MenuRoot, MenuTrigger } from "./Menu.tsx";
 import { MenuGroup, MenuGroupLabel, MenuSeparator } from "./MenuParts.tsx";
 import { Tooltip } from "./Tooltip.tsx";
@@ -72,16 +73,6 @@ const AFTER: readonly ["leave" | "trash", string][] = [
   ["leave", "Leave It"],
   ["trash", "Move It to the Trash"],
 ];
-
-/** A double click acts once, and a held key repeats nothing. */
-const once = (fn: () => void) => ({
-  onClick: (e: { detail: number }) => {
-    if (e.detail <= 1) fn();
-  },
-  onKeyDown: (e: { repeat: boolean; key: string; preventDefault: () => void }) => {
-    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-  },
-});
 
 /**
  * Settings → Capture: the folders Squurl
@@ -147,7 +138,7 @@ function AddFolder({ onAdd, limit }: { onAdd: () => void; limit: string | undefi
   const tip = useId();
   if (!limit) {
     return (
-      <Button size="sm" {...once(onAdd)}>
+      <Button size="sm" onClick={once(onAdd)}>
         Add Folder…
       </Button>
     );
@@ -243,7 +234,7 @@ function FolderRow({
           size="sm"
           variant="outline"
           aria-describedby={`${id}-name`}
-          {...once(() => onLocate(folder.id))}
+          onClick={once(() => onLocate(folder.id))}
         >
           Locate…
         </Button>
@@ -319,7 +310,7 @@ function PhoneSection({
             It travels through your iCloud Drive, in a folder named Squurl. This Mac removes each
             item from that folder once it is added.
           </p>
-          <Button size="sm" {...once(onPhoneAdded)}>
+          <Button size="sm" onClick={once(onPhoneAdded)}>
             Done
           </Button>
         </div>
@@ -334,7 +325,7 @@ function PhoneSection({
           title="Waiting for the first item"
           detail="Share something on your iPhone and choose Save to Squurl. It can take a minute to come through iCloud Drive."
           right={
-            <Button size="sm" variant="outline" {...once(onShowCode)}>
+            <Button size="sm" variant="outline" onClick={once(onShowCode)}>
               Show Code
             </Button>
           }

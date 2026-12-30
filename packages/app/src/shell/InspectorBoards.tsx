@@ -2,7 +2,7 @@
 // opens the board at the item. Three have a row each; the rest wait behind a count beside the heading,
 // so twenty take no more room than three. On no board there is nothing to say.
 import type { Board, BoardID, HoldingBoard, Item, ItemID } from "@squurl/api/types";
-import { Icon, Menu, MenuContent, MenuItem, MenuTrigger } from "@squurl/ui";
+import { Icon, Menu, MenuContent, MenuItem, MenuTrigger, once } from "@squurl/ui";
 import { ChevronDown, LayoutDashboard } from "lucide-react";
 import { type ReactElement, useEffect, useState } from "react";
 import { BoardMark } from "../boards/BoardMark.tsx";
@@ -85,7 +85,7 @@ export function InspectorBoards({
               type="button"
               className="sq-unbutton sq-inspector-board"
               title={fullName(b)}
-              onClick={(e) => e.detail <= 1 && onOpen(b.id, item.id)}
+              onClick={once(() => onOpen(b.id, item.id))}
             >
               {mark(b.id)}
               <span className="sq-shell-chip-text">{fullName(b)}</span>

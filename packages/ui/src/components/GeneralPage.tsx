@@ -10,6 +10,7 @@ import {
 import { AnyAppRow, type AnyAppRowProps } from "./AnyAppRow.tsx";
 import { Button } from "./Button.tsx";
 import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
+import { once } from "./heldReturn.ts";
 import { libraryPath, middleTruncatePath } from "./path.ts";
 import { SegmentedControl, type SegmentOption } from "./SegmentedControl.tsx";
 import { Switch } from "./Switch.tsx";
@@ -154,12 +155,7 @@ function OnceButton({ action }: { action: UpdateActionView }): ReactElement {
       variant={action.outline ? "outline" : "neutral"}
       disabled={action.disabled ?? false}
       aria-label={action.name}
-      onClick={(e) => {
-        if (e.detail <= 1) action.onPress();
-      }}
-      onKeyDown={(e) => {
-        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-      }}
+      onClick={once(() => action.onPress())}
     >
       {action.label}
     </Button>

@@ -5,7 +5,6 @@
 import type { ItemID } from "@squurl/api/types";
 import { Button, Dialog, DialogClose, DialogContent, swallowHeldReturn } from "@squurl/ui";
 import { type ReactElement, useEffect, useRef } from "react";
-import { onlyFirstReturn } from "./keys.ts";
 import {
   CANNOT_UNDO,
   DELETE_FOREVER_TEXT,
@@ -72,17 +71,10 @@ export function TrashQuestion({
         finalFocus={() => focusAfter(answered.current)}
         actions={
           <>
-            <DialogClose
-              render={
-                <Button variant="neutral" onKeyDown={onlyFirstReturn}>
-                  Cancel
-                </Button>
-              }
-            />
+            <DialogClose render={<Button variant="neutral">Cancel</Button>} />
             <Button
               variant="ink"
               onKeyDown={(e) => {
-                onlyFirstReturn(e);
                 if (e.key === "Enter" && !e.repeat) swallowHeldReturn();
               }}
               onClick={confirm}

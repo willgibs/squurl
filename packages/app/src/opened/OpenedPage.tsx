@@ -6,7 +6,16 @@
 // its sender saw, without a name: thirty names that go again after a second are restless.
 import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
 import { duration, prefersReducedMotion } from "@squurl/tokens";
-import { Button, Glass, Icon, modalOver, Popover, PopoverContent, PopupLayer } from "@squurl/ui";
+import {
+  Button,
+  Glass,
+  Icon,
+  modalOver,
+  once,
+  Popover,
+  PopoverContent,
+  PopupLayer,
+} from "@squurl/ui";
 import { ChevronLeft } from "lucide-react";
 import {
   type ReactElement,
@@ -80,8 +89,6 @@ const FILES: FileCheck = {
 // It holds no kept searches, and its session does not answer for them.
 const QUIET = { countInbox: false, keptSearches: false };
 const NO_ROOM = () => 0;
-/** The second click of a double click is not another press. */
-const once = (act: () => void) => (e: { detail: number }) => e.detail <= 1 && act();
 
 export function OpenedPage(p: OpenedPageProps): ReactElement {
   const { file, collection: of, size, joins, leaving, announce } = p;

@@ -10,7 +10,7 @@ import {
   type SearchClock,
   sortConditions,
 } from "@squurl/data";
-import { AgentMark, Icon, Tooltip } from "@squurl/ui";
+import { AgentMark, Icon, once, Tooltip } from "@squurl/ui";
 import { CalendarDays, History, TagIcon, TagX, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
@@ -181,7 +181,7 @@ export function SearchChip(props: {
           type="button"
           className="sq-unbutton sq-shell-search-chip-open sq-reach"
           tabIndex={tabIndex}
-          onClick={(e) => e.detail <= 1 && props.onOpen?.()}
+          onClick={once(() => props.onOpen?.())}
           onMouseDown={(e) => e.preventDefault()}
         >
           {props.icon}
@@ -199,7 +199,7 @@ export function SearchChip(props: {
         aria-label={props.label}
         tabIndex={tabIndex}
         // The second click of a double click lands on the chip that took this one's place.
-        onClick={(e) => e.detail <= 1 && props.onRemove()}
+        onClick={once(props.onRemove)}
         // A pointer leaves focus where it was, in the words.
         onMouseDown={(e) => e.preventDefault()}
       >

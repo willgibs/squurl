@@ -1,7 +1,7 @@
 // Where the item came from, under its title. A link gives its own address, an arrow
 // after it, and the page it was found on when that differs; anything else gives its page.
 import type { Item } from "@squurl/api/types";
-import { Icon, Tooltip } from "@squurl/ui";
+import { Icon, onlyFirstPress, Tooltip } from "@squurl/ui";
 import { ArrowUpRight } from "lucide-react";
 import {
   type ComponentProps,
@@ -49,7 +49,7 @@ export function useOnce(action: () => unknown, when: () => boolean = () => true)
       });
     },
     onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Enter" && e.repeat && when()) e.preventDefault();
+      if (when()) onlyFirstPress(e);
     },
   };
 }

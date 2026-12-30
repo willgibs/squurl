@@ -6,7 +6,16 @@
 // Shown once the picture has been read and has a palette; while it is being read, PaletteWaiting
 // holds the strip's place (looks pass 2, fault 7).
 import type { PaletteEntry, RGB24 } from "@squurl/api/types";
-import { Menu, MenuContent, MenuItem, MenuSeparator, Tooltip, useToast } from "@squurl/ui";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  once,
+  onlyFirstPress,
+  Tooltip,
+  useToast,
+} from "@squurl/ui";
 import {
   type CSSProperties,
   type ReactElement,
@@ -136,16 +145,11 @@ export function InspectorPalette({
               onPointerLeave={() => setNamed((n) => (n === i ? null : n))}
               onFocus={() => setNamed(i)}
               onBlur={() => setNamed((n) => (n === i ? null : n))}
-              onClick={(e) => {
-                // A double click copies once: its second click is not another copy.
-                if (e.detail > 1) return;
-                copy(i);
-              }}
+              onClick={once(() => copy(i))}
               onKeyDown={(e) => {
-                // A held Return copies once: the keys it repeats are not more clicks.
-                if (e.key === "Enter" && e.repeat) e.preventDefault();
+                onlyFirstPress(e);
                 // The grid's keys for a card's menu open the color's, at the color.
-                else if (isMenuKey(e)) {
+                if (isMenuKey(e)) {
                   e.preventDefault();
                   openMenu(i, e.currentTarget);
                 }

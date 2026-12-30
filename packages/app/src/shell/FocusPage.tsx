@@ -2,7 +2,7 @@
 // ground: a note's words, a link's address with Open Link, a file's type and name with the host's
 // verbs. Each says only what the Inspector's label beside it does not; `alone`, with the label
 // hidden, it says its title and facts too. The words come from focusPage.ts.
-import { Button, Glass, Icon } from "@squurl/ui";
+import { Button, Glass, Icon, once } from "@squurl/ui";
 import { FileText } from "lucide-react";
 import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
 import type { OpensIn } from "../host.ts";
@@ -18,11 +18,6 @@ export interface PageFile {
   app?: (() => Promise<OpensIn>) | undefined;
   reveal?: (() => void) | undefined;
 }
-
-/** One press per click: the second click of a double click is not another. */
-export const once = (act: () => void) => (e: { detail: number }) => {
-  if (e.detail <= 1) act();
-};
 
 /** A note's words to edit on its page: the record's own text and where a change is saved. */
 export interface PageNote {
@@ -122,10 +117,6 @@ export function LinkPage(p: {
                 className="sq-focus-page-get"
                 disabled={visiting === "among"}
                 onClick={once(visiting === "alone" ? picture.stop : picture.get)}
-                onKeyDown={(e) => {
-                  // A key held down is one press, not a start and a stop in turn.
-                  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-                }}
               >
                 <span data-off={visiting === "alone" ? "" : undefined}>Get Picture</span>
                 <span data-off={visiting === "alone" ? undefined : ""}>Stop</span>

@@ -1,7 +1,7 @@
 // What a collection's head says beside its count. Where new items go while it is not the Inbox: in the head of the collection they go to, and
 // in the Inbox they do not come to. Each ends it on the spot.
 import type { Collection } from "@squurl/api/types";
-import { Icon } from "@squurl/ui";
+import { Icon, once } from "@squurl/ui";
 import { EyeOff, Inbox } from "lucide-react";
 import type { ReactElement } from "react";
 import { displayName, fullName } from "../collections/names.ts";
@@ -15,7 +15,7 @@ function Stop({ label, onEnd }: { label: string; onEnd(): void }): ReactElement 
       className="sq-unbutton sq-shell-head-link sq-saves-stop"
       aria-label={label}
       // The second click of a double click would press what comes in its place.
-      onClick={(e) => e.detail <= 1 && onEnd()}
+      onClick={once(onEnd)}
     >
       Stop
     </button>
@@ -53,7 +53,7 @@ export function HiddenSign(p: {
           type="button"
           className="sq-unbutton sq-shell-head-link sq-saves-stop"
           data-alone={p.with ? undefined : ""}
-          onClick={(e) => e.detail <= 1 && onUnhide()}
+          onClick={once(onUnhide)}
         >
           Unhide
         </button>

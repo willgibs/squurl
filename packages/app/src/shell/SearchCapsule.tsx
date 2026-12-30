@@ -14,7 +14,7 @@ import {
   saidColor,
   typedForm,
 } from "@squurl/data";
-import { Icon, SearchField, Tag, Tooltip } from "@squurl/ui";
+import { Icon, once, SearchField, Tag, Tooltip } from "@squurl/ui";
 import { FolderOpen, SearchCheck, Search as SearchIcon } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -409,7 +409,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 aria-keyshortcuts="Meta+S"
                 // The words keep the focus until the name takes it.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => e.detail <= 1 && p.keeping?.onKeep()}
+                onClick={once(() => p.keeping?.onKeep())}
               >
                 {fit.keep === "sign" ? <Icon icon={SearchCheck} size={16} /> : "Keep"}
               </button>

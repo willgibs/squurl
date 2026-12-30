@@ -1,7 +1,7 @@
 // What stands where 100% does for a picture that is not shown at its own size (`closestOf` in zoom.ts).
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@squurl/ui";
+import { Button, once, Popover, PopoverContent, PopoverTrigger } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
-import { once, type PageFile, useOpenWords } from "./FocusPage.tsx";
+import { type PageFile, useOpenWords } from "./FocusPage.tsx";
 
 /** The segment, and over it why there is no more to see here, with the way to where there is. */
 export function FocusFullSize(p: {

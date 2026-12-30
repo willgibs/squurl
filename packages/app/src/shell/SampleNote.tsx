@@ -1,6 +1,6 @@
 // While the sample library is open at run time, the rail's quiet marker grows
 // into a note in the reading note's form, with Leave (no confirmation: nothing there is kept).
-import { Button } from "@squurl/ui";
+import { Button, once } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
 import { SAMPLE_TEXT, SAMPLE_TITLE } from "./firstLaunch.ts";
 
@@ -12,16 +12,7 @@ export function SampleNote({ onLeave }: { onLeave(): void }): ReactElement {
         {SAMPLE_TITLE}
       </p>
       <p className="sq-shell-place-text">{SAMPLE_TEXT}</p>
-      <Button
-        size="sm"
-        onClick={(e) => {
-          // A double click leaves once: its second click lands on the person's library.
-          if (e.detail <= 1) onLeave();
-        }}
-        onKeyDown={(e) => {
-          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-        }}
-      >
+      <Button size="sm" onClick={once(onLeave)}>
         Leave
       </Button>
     </div>

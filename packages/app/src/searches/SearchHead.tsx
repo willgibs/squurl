@@ -2,7 +2,7 @@
 // grid and how much it finds. While what the search field holds is not what was kept, it offers to
 // keep the change or to put the search back. Its name is written here, as it is kept and later.
 import type { KeptSearch } from "@squurl/api/types";
-import { Icon, IconButton, useRenameField } from "@squurl/ui";
+import { Icon, IconButton, once, useRenameField } from "@squurl/ui";
 import { Ellipsis } from "lucide-react";
 import {
   type ReactElement,
@@ -80,14 +80,14 @@ export function SearchHead(p: SearchHeadProps): ReactElement {
             <button
               type="button"
               className="sq-unbutton sq-shell-head-link"
-              onClick={(e) => e.detail <= 1 && p.onKeepChange()}
+              onClick={once(p.onKeepChange)}
             >
               Keep Change
             </button>
             <button
               type="button"
               className="sq-unbutton sq-shell-head-link sq-shell-head-more"
-              onClick={(e) => e.detail <= 1 && p.onPutBack()}
+              onClick={once(p.onPutBack)}
             >
               Put Back
             </button>

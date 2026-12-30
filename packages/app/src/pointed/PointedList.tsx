@@ -12,6 +12,8 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
+  once,
+  onlyFirstPress,
 } from "@squurl/ui";
 import { Ellipsis } from "lucide-react";
 import {
@@ -120,7 +122,7 @@ export function PointedList({ item, pointed }: { item: Item; pointed: On }): Rea
             type="button"
             className="sq-unbutton sq-shell-text-action sq-reach"
             aria-expanded={open}
-            onClick={(e) => e.detail <= 1 && on.unfold(!open)}
+            onClick={once(() => on.unfold(!open))}
           >
             {open ? "Show Less" : `Show All · ${all.length.toLocaleString("en-US")} details`}
           </button>
@@ -150,10 +152,8 @@ function Row(p: {
     type: "button" as const,
     "aria-pressed": there,
     "aria-label": there ? `Back from the detail: ${name}` : `Go to the detail: ${name}`,
-    onClick: (e: { detail: number }) => void (e.detail <= 1 && on.go(d.id)),
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" && e.repeat) e.preventDefault();
-    },
+    onClick: once(() => on.go(d.id)),
+    onKeyDown: onlyFirstPress,
   };
   return (
     <li

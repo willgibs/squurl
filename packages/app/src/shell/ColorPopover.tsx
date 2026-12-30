@@ -3,17 +3,9 @@
 // the colors used lately, and the Mac's own sampler. No closeness control: how near is fixed.
 // The Color chip's color wears the accepted ring (72% inside its Ember ring) wherever it shows.
 import type { RGB24 } from "@squurl/api/types";
-import { Button, Icon, Tooltip } from "@squurl/ui";
+import { Button, Icon, once, onlyFirstPress, Tooltip } from "@squurl/ui";
 import { Pipette } from "lucide-react";
-import {
-  type KeyboardEvent,
-  type ReactElement,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { paletteValue } from "./paletteValue.ts";
 
 export interface ColorPopoverProps {
@@ -31,11 +23,6 @@ export interface ColorPopoverProps {
   onLeave(to: Element | null): void;
 }
 
-// A held Return or Space acts once, as on every built button.
-const heldKey = (e: KeyboardEvent) => {
-  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-};
-
 function Swatch(p: { color: RGB24; on: boolean; onChoose(color: RGB24): void }): ReactElement {
   const value = paletteValue(p.color);
   return (
@@ -45,9 +32,9 @@ function Swatch(p: { color: RGB24; on: boolean; onChoose(color: RGB24): void }):
         className="sq-unbutton sq-swatch-button"
         aria-label={value}
         aria-pressed={p.on}
-        onKeyDown={heldKey}
+        onKeyDown={onlyFirstPress}
         // The second click of a double click lands on whatever is under it once this closes.
-        onClick={(e) => e.detail <= 1 && p.onChoose(p.color)}
+        onClick={once(() => p.onChoose(p.color))}
       >
         <span style={{ background: value }} />
       </button>
@@ -137,7 +124,6 @@ export function ColorPopover(p: ColorPopoverProps): ReactElement {
           size="sm"
           className="sq-shell-colors-pick"
           icon={<Icon icon={Pipette} size={14} />}
-          onKeyDown={heldKey}
           onClick={(e) => {
             if (e.detail > 1 || sampling.current) return;
             sampling.current = true;

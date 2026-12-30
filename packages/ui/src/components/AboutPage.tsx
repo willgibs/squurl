@@ -11,6 +11,7 @@ import {
 import { BrandMark } from "./BrandMark.tsx";
 import { Button } from "./Button.tsx";
 import { COPIED_MS } from "./ConnectAppPanel.tsx";
+import { onlyFirstPress } from "./heldReturn.ts";
 import { Icon } from "./util.tsx";
 
 /** The site's address, opened from About. */
@@ -217,10 +218,7 @@ export function AboutPage(props: AboutPageProps): ReactElement {
             // A double click opens the site once: its second click is not another.
             if (e.detail <= 1) props.onOpenSite();
           }}
-          onKeyDown={(e) => {
-            // A held Return opens it once: the keys it repeats are not more clicks.
-            if (e.repeat && e.key === "Enter") e.preventDefault();
-          }}
+          onKeyDown={onlyFirstPress}
         >
           <span className="sq-settings-row-text">
             <span className="sq-settings-row-title">squurl.com</span>

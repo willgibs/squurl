@@ -1,6 +1,6 @@
 // How more gets in, said while a library holds next to nothing. It stands at the foot of the page,
 // after the last card and inside the grid's own scroller, so it is never over a picture.
-import { Icon, IconButton } from "@squurl/ui";
+import { Icon, IconButton, once } from "@squurl/ui";
 import { ChevronRight, FolderDown, Globe, ImageDown, type LucideIcon, X } from "lucide-react";
 import { type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -98,11 +98,7 @@ function Way(p: {
   const { onOpen } = p;
   if (!onOpen) return <p className="sq-first-days-way">{inside}</p>;
   return (
-    <button
-      type="button"
-      className="sq-unbutton sq-first-days-way"
-      onClick={(e) => e.detail <= 1 && onOpen()}
-    >
+    <button type="button" className="sq-unbutton sq-first-days-way" onClick={once(onOpen)}>
       {inside}
     </button>
   );

@@ -37,7 +37,6 @@ import {
 import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
 import { displayName } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
-import { onlyFirstReturn } from "./keys.ts";
 import { tagName } from "./labels.ts";
 import { tagMatches, typedTagTarget } from "./tagPicking.ts";
 import { useBarStands } from "./useBarStands.ts";
@@ -285,7 +284,6 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
             <Button
               variant="quiet"
               icon={<Icon icon={Trash2} />}
-              onKeyDown={onlyFirstReturn}
               onClick={(e) => p.onDeleteForever?.(e.currentTarget)}
             >
               Delete Forever…

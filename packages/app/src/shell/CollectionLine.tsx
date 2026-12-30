@@ -6,12 +6,11 @@
 import type { UndoTarget } from "@squurl/api/types";
 import { newBatchId } from "@squurl/core-client";
 import { type Condition, undoKey } from "@squurl/data";
-import { AgentMark, Button } from "@squurl/ui";
+import { AgentMark, Button, once } from "@squurl/ui";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { addedAgo, collectionAdded, collectionAddedThese, undoRefused } from "./agentDid.ts";
 import { useActivity } from "./agentStores.ts";
 import type { CollectionLineView } from "./CollectionMark.tsx";
-import { onlyFirstReturn } from "./keys.ts";
 
 export function CollectionLineContent({
   line,
@@ -65,29 +64,11 @@ export function CollectionLineContent({
         <span>{words(added.clientName, added.items, addedAgo(line.now() - added.at))}</span>
       </span>
       {batch && !only ? (
-        <Button
-          variant="neutral"
-          size="sm"
-          onKeyDown={onlyFirstReturn}
-          onClick={(e) => {
-            // One chip per click, also on a double click.
-            if (e.detail > 1) return;
-            onShowOnly(batch);
-          }}
-        >
+        <Button variant="neutral" size="sm" onClick={once(() => onShowOnly(batch))}>
           Show Only These
         </Button>
       ) : null}
-      <Button
-        variant="neutral"
-        size="sm"
-        onKeyDown={onlyFirstReturn}
-        onClick={(e) => {
-          // One undo per click, also on a double click.
-          if (e.detail > 1) return;
-          undo();
-        }}
-      >
+      <Button variant="neutral" size="sm" onClick={once(undo)}>
         {undoing ? "Undoing…" : "Undo"}
       </Button>
     </>

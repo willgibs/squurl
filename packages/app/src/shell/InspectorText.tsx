@@ -6,10 +6,9 @@
 // (never markup, never a link), with its own direction, apart from the interface's.
 import type { Item } from "@squurl/api/types";
 import { type ImageTextValue, imageTextsOf, type LibraryStore } from "@squurl/data";
-import { Icon, Tooltip, useToast } from "@squurl/ui";
+import { Icon, once, onlyFirstPress, Tooltip, useToast } from "@squurl/ui";
 import { Copy, X } from "lucide-react";
 import {
-  type KeyboardEvent,
   type ReactElement,
   useEffect,
   useId,
@@ -31,11 +30,6 @@ import {
 } from "./imageText.ts";
 
 const unsubscribed = () => () => {};
-
-/** A held Return presses a button once: the keys it repeats are not more presses. */
-function heldReturn(e: KeyboardEvent): void {
-  if (e.key === "Enter" && e.repeat) e.preventDefault();
-}
 
 export function InspectorText({
   item,
@@ -101,11 +95,8 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
           ref={copyButton}
           type="button"
           className="sq-unbutton sq-shell-text-action sq-shell-text-copy sq-reach"
-          onClick={(e) => {
-            // A double click copies once: its second click is not another copy.
-            if (e.detail <= 1) copy();
-          }}
-          onKeyDown={heldReturn}
+          onClick={once(copy)}
+          onKeyDown={onlyFirstPress}
         >
           <Icon icon={Copy} size={12} />
           Copy
@@ -127,10 +118,8 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
           className="sq-unbutton sq-shell-text-action sq-reach"
           aria-expanded={open}
           aria-controls={textId}
-          onClick={(e) => {
-            if (e.detail <= 1) setOpen((o) => !o);
-          }}
-          onKeyDown={heldReturn}
+          onClick={once(() => setOpen((o) => !o))}
+          onKeyDown={onlyFirstPress}
         >
           {open ? "Show Less" : showAllLabel(words)}
         </button>

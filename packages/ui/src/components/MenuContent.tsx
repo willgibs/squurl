@@ -2,7 +2,6 @@ import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
-  type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -10,6 +9,7 @@ import {
 } from "react";
 import type { FinalFocus } from "../modal.ts";
 import { useFinalFocus, usePopupLayerClass, useRootOpen } from "../popupRoot.ts";
+import { onlyFirstPress } from "./heldReturn.ts";
 import { useMenuRoot } from "./Menu.tsx";
 import { MenuRows } from "./MenuRows.tsx";
 import { cx, Icon } from "./util.tsx";
@@ -239,9 +239,7 @@ export function MenuItem({
       {...(multiple
         ? {
             // A held Return or Space repeats its key; only the first press ticks.
-            onKeyDown: (e: KeyboardEvent) => {
-              if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-            },
+            onKeyDown: onlyFirstPress,
           }
         : {})}
       {...(label ? { label } : {})}

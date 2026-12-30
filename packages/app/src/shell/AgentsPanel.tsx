@@ -188,9 +188,6 @@ export function AgentsPanel({
           else if (paused) a.resume();
           else a.pause();
         }}
-        onKeyDown={(e) => {
-          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-        }}
       >
         {a.resuming
           ? "Resuming…"
@@ -297,9 +294,6 @@ function Done({
           aria-busy={c.pending || undefined}
           onClick={() => {
             if (!c.pending) onUndo(c.undo);
-          }}
-          onKeyDown={(e) => {
-            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
           }}
         >
           {c.pending ? "Undoing…" : "Undo"}

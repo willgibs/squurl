@@ -3,7 +3,7 @@
 import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
 import { countWord, type RediscoverEnd, tileOf } from "@squurl/data";
-import { Button, Icon } from "@squurl/ui";
+import { Button, Icon, once } from "@squurl/ui";
 import { LayoutDashboard } from "lucide-react";
 import {
   type CSSProperties,
@@ -241,7 +241,7 @@ function End(
             size="sm"
             icon={<Icon icon={LayoutDashboard} size={14} />}
             // The second click of a double click would make another.
-            onClick={(e) => e.detail <= 1 && p.onMakeBoard(end.items.map((i) => i.id))}
+            onClick={once(() => p.onMakeBoard(end.items.map((i) => i.id)))}
           >
             Make a Board
           </Button>

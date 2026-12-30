@@ -9,6 +9,7 @@ import {
   Menu,
   MenuTrigger,
   ModeSwitcher,
+  once,
   Popover,
   PopoverTrigger,
   Toolbar,
@@ -244,7 +245,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                   className="sq-shell-wall-button sq-shell-everything"
                   label={SEE_EVERYTHING}
                   aria-pressed={everything.on}
-                  onClick={(e) => e.detail <= 1 && everything.toggle()}
+                  onClick={once(() => everything.toggle())}
                 >
                   <Icon icon={EverythingIcon} />
                 </IconButton>

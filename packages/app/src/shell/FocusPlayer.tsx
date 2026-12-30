@@ -6,7 +6,7 @@
 // never loaded whole. An animated picture is decoded by the platform (ImageDecoder, off the
 // main thread) and its frames drawn to a canvas, so pausing keeps the frame it stopped on. How
 // either moves, frame by frame, is the reel's (reel.ts); the controls are PlayerBar.tsx.
-import { Button, Glass, Icon } from "@squurl/ui";
+import { Button, Glass, Icon, once } from "@squurl/ui";
 import { FileVideo, ImagePlus } from "lucide-react";
 import {
   type HTMLAttributes,
@@ -23,7 +23,7 @@ import { takePlaying } from "../alive.ts";
 import type { OpensIn } from "../host.ts";
 import { usePaletteCommands } from "../palette/registry.ts";
 import { frameAt, frameEnd, frameStart } from "./frameTimes.ts";
-import { type BarParts, FrameNumber, numberOf, once, PlayerBar } from "./PlayerBar.tsx";
+import { type BarParts, FrameNumber, numberOf, PlayerBar } from "./PlayerBar.tsx";
 import {
   clockOf,
   frameOf,
@@ -669,7 +669,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
         <p className="sq-focus-failed-title">{CANNOT_PLAY}</p>
       </div>
       {words ? (
-        <Button variant="neutral" size="sm" {...once(() => latest.current.file?.open())}>
+        <Button variant="neutral" size="sm" onClick={once(() => latest.current.file?.open())}>
           {words}
         </Button>
       ) : null}

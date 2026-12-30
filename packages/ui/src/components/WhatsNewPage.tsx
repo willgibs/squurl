@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactElement, type Ref, useId, useState } from "react";
+import { onlyFirstPress } from "./heldReturn.ts";
 import { Icon } from "./util.tsx";
 
 /** One version's notes, as the app ships them (`release/changes.json`). */
@@ -127,9 +128,7 @@ export function WhatsNewPage(props: WhatsNewPageProps): ReactElement {
             // A double click opens the page once: its second click is not another.
             if (e.detail <= 1) props.onOpenAllVersions();
           }}
-          onKeyDown={(e) => {
-            if (e.repeat && e.key === "Enter") e.preventDefault();
-          }}
+          onKeyDown={onlyFirstPress}
         >
           All Versions
         </a>
