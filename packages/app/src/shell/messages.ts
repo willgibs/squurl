@@ -184,6 +184,8 @@ const VERBS: Partial<Record<CommandName, AgentVerb>> = {
   "items.sheet": "looking",
   "items.imageText": "looking",
   "items.partColors": "looking",
+  "items.subjects": "looking",
+  "items.cutout": "looking",
   "boards.get": "looking",
   "boards.picture": "looking",
 };

@@ -325,6 +325,10 @@ export const BOARD_BYTES_AT_ONCE = 20_000_000;
 export const BOARD_BYTES_PER_DAY = 40_000_000;
 /** The most parts of pictures one items.partColors call measures. */
 export const PART_COLORS_MAX = 24;
+/** The most things told apart in one picture (`items.subjects`), and lifted out of it at once. */
+export const SUBJECTS_MAX = 8;
+/** The longest outline of one of them, in characters. */
+export const SUBJECT_OUTLINE_MAX = 40_000;
 /** The longest side of a board's picture, in pixels; a larger one is drawn at a smaller scale. */
 export const BOARD_PICTURE_MAX_SIDE = 8192;
 /** The most pages a board's PDF has (`boards.pdf`): one for each frame with something in it. */

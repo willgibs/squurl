@@ -223,6 +223,7 @@ function shapeIssues(ops: readonly BoardOp[]): { path: string; message: string }
         issues.push({ path: `${at}.node.frameId`, message: "a frame is never in a frame" });
       }
       cropFits(n.item?.crop, `${at}.node.item.crop`);
+      cropFits(n.item?.lift?.from, `${at}.node.item.lift.from`);
       takeSays(n.item?.take, `${at}.node.item.take`);
     } else if (op.op === "set") {
       const named = Object.entries(op.set).filter(
@@ -233,6 +234,7 @@ function shapeIssues(ops: readonly BoardOp[]): { path: string; message: string }
         issues.push({ path: `${at}.set`, message: "names nothing to change" });
       }
       cropFits(op.set.item?.crop, `${at}.set.item.crop`);
+      cropFits(op.set.item?.lift?.from, `${at}.set.item.lift.from`);
       takeSays(op.set.item?.take, `${at}.set.item.take`);
     }
   });
@@ -311,7 +313,10 @@ function applyOps(lib: MockLibrary, tx: Tx, id: BoardID, ops: readonly BoardOp[]
         ...(n.item
           ? {
               itemId: n.item.itemId,
-              item: n.item.crop ? { crop: n.item.crop } : {},
+              item: {
+                ...(n.item.crop ? { crop: n.item.crop } : {}),
+                ...(n.item.lift ? { lift: n.item.lift } : {}),
+              },
               ...takeOf(n.item.take),
             }
           : {}),

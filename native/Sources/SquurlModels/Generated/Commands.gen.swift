@@ -109,6 +109,10 @@ extension API {
         public static let boardBytesPerDay = 40000000
         /// The longest side of a board's picture, in pixels (BOARD_PICTURE_MAX_SIDE).
         public static let boardPictureMaxSide = 8192
+        /// The most things told apart in one picture, and lifted out of it at once (SUBJECTS_MAX).
+        public static let subjectsMax = 8
+        /// The longest outline of one of them, in characters (SUBJECT_OUTLINE_MAX).
+        public static let subjectOutlineMax = 40000
         /// The most pages a board's PDF has (BOARD_PDF_PAGES_MAX).
         public static let boardPdfPagesMax = 300
         /// The longest a board's movie is, in seconds (BOARD_MOVIE_SECONDS_MAX).
@@ -246,6 +250,20 @@ extension API {
             public typealias Params = API.ItemsPartColorsParams
             public typealias Result = API.ItemsPartColorsResult
             public static let info = CommandInfo(name: "items.partColors", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Find the things in an item's picture, or in a part of it, that stand out from what is around them: up to 8, each with a point on it, the part of the picture close around it and its outline. Found on this Mac. Give a point to boards.applyOps (item.lift) or items.cutout to take the thing out of its picture.
+        public enum ItemsSubjects: APICommand {
+            public typealias Params = API.ItemsSubjectsParams
+            public typealias Result = API.ItemsSubjectsResult
+            public static let info = CommandInfo(name: "items.subjects", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Take the things out of an item's picture as a PNG with a clear ground, at the picture's own sharpness. Agent and cli sessions also get a local file path to read. The saved file is never changed. Refused CONFLICT no_subject when nothing stands out.
+        public enum ItemsCutout: APICommand {
+            public typealias Params = API.ItemsCutoutParams
+            public typealias Result = API.ItemsCutoutResult
+            public static let info = CommandInfo(name: "items.cutout", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
         /// Find runs of screenshots among the items a filter finds: screenshots of one app, each taken at most five minutes after the one before, in that order. Worked out from the items when asked; the items stay single ones everywhere else.
@@ -914,6 +932,8 @@ extension API {
             ItemsSimilar.info,
             ItemsLikePicture.info,
             ItemsPartColors.info,
+            ItemsSubjects.info,
+            ItemsCutout.info,
             ItemsRuns.info,
             ItemsAdd.info,
             ItemsAmendSave.info,

@@ -23,6 +23,7 @@ import type {
   ItemID,
   LibraryID,
   MediaVariant,
+  PictureSubject,
   ResponseEnvelope,
   Scope,
 } from "@squurl/api/types";
@@ -99,6 +100,8 @@ export interface MockOptions {
    * not read. Absent: the seeded library, exactly as without this option.
    */
   library?: GivenLibrary;
+  /** The things in an item's picture (`items.subjects`). Absent: nothing stands out in any. */
+  subjects?: (item: { id: ItemID; title?: string }) => PictureSubject[];
 }
 
 export interface MockClientSpec {
@@ -167,6 +170,8 @@ const READS: Partial<Record<string, (result: never) => number>> = {
   "items.imageText": (r: ResultOf<"items.imageText">) => r.texts.length,
   "items.partColors": (r: ResultOf<"items.partColors">) =>
     r.parts.filter((p) => p.state === "ready").length,
+  "items.subjects": (r: ResultOf<"items.subjects">) => (r.state === "ready" ? 1 : 0),
+  "items.cutout": () => 1,
   "items.pages": () => 1,
   "items.pageText": (r: ResultOf<"items.pageText">) => r.texts.length,
   "items.matches": (r: ResultOf<"items.matches">) => r.matches.length,
@@ -263,6 +268,7 @@ export class MockLibrary {
   readonly boardAllowance = new BoardAllowance();
   /** Where the library package would be; only `items.media` paths use it. */
   readonly root: string;
+  readonly subjects: MockOptions["subjects"];
   readonly id: LibraryID;
   readonly name: string;
   readonly createdAt: number;
@@ -311,6 +317,7 @@ export class MockLibrary {
     this.createdAt = this.clock - 2 * 365 * 86_400_000;
     this.id = this.ids.make("lib", this.createdAt) as LibraryID;
     this.epoch = this.ids.make("ep", this.createdAt).slice(3, 15).toLowerCase();
+    this.subjects = options.subjects;
     this.root = `/mock/${this.id}.squurllibrary`;
     // Off, as the product starts: a story or test whose agent writes passes `agentAccess: true`,
     // or its writes are refused `agents_off` and it hangs waiting for the library to settle.

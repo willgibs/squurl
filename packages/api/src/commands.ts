@@ -26,8 +26,12 @@ import {
   BoardsStateResult,
   BoardsUpdateParams,
   BoardsUpdateResult,
+  ItemsCutoutParams,
+  ItemsCutoutResult,
   ItemsPartColorsParams,
   ItemsPartColorsResult,
+  ItemsSubjectsParams,
+  ItemsSubjectsResult,
 } from "./boards.ts";
 import {
   ClientResult,
@@ -411,6 +415,28 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.subjects",
+    summary:
+      "Find the things in an item's picture, or in a part of it, that stand out from what is around them: up to 8, each with a point on it, the part of the picture close around it and its outline. Found on this Mac. Give a point to boards.applyOps (item.lift) or items.cutout to take the thing out of its picture.",
+    params: ItemsSubjectsParams,
+    result: ItemsSubjectsResult,
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.cutout",
+    summary:
+      "Take the things out of an item's picture as a PNG with a clear ground, at the picture's own sharpness. Agent and cli sessions also get a local file path to read. The saved file is never changed. Refused CONFLICT no_subject when nothing stands out.",
+    params: ItemsCutoutParams,
+    result: ItemsCutoutResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({

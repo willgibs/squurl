@@ -208,7 +208,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension.", "place."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(78);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(80);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {
@@ -478,6 +478,7 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
       "items.sheet",
       "items.imageText",
       "items.partColors",
+      "items.subjects",
       "items.pages",
       "items.pageText",
       "items.matches",

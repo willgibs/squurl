@@ -40,6 +40,7 @@ import type {
   PaletteEntry,
   PartColors,
   PicturePreview,
+  PictureSubject,
   SheetEntry,
   SheetShows,
   Tag,
@@ -1331,6 +1332,25 @@ const SEEDED_MIME: Partial<Record<ItemKind, string>> = {
   video: "video/mp4",
 };
 
+function subjectsIn(
+  lib: MockLibrary,
+  command: CommandName,
+  { id, crop }: ParamsOf<"items.subjects">,
+): ResultOf<"items.subjects"> {
+  if (crop && !fitsPicture(crop)) {
+    throw new MockError("INVALID", `${command}: invalid request`, undefined, [
+      { path: "$.params.crop", message: "a crop ends inside the picture" },
+    ]);
+  }
+  const row = lib.tables.item.get(id);
+  const { palette, analysis } = row ? lib.analysis.fields(row) : {};
+  if (!row || !palette) return { state: analysis === "pending" ? "pending" : "none", subjects: [] };
+  const inside = ({ at }: PictureSubject) =>
+    !crop ||
+    (at.x >= crop.x && at.x <= crop.x + crop.w && at.y >= crop.y && at.y <= crop.y + crop.h);
+  return { state: "ready", subjects: (lib.subjects?.(row) ?? []).filter(inside) };
+}
+
 function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.media"> {
   const lib = ctx.lib;
   const media: MediaFile[] = [];
@@ -2123,6 +2143,45 @@ export const handlers: Handlers = {
       return { id, state: analysis === "pending" ? "pending" : "none", palette: [] };
     }),
   }),
+  // The mock looks at no pixels: it knows the things in the pictures it was told of.
+  "items.subjects": ({ lib }, p) => subjectsIn(lib, "items.subjects", p),
+  "items.cutout": ({ lib, client }, p) => {
+    if (!lib.tables.item.has(p.id)) {
+      throw new MockError("NOT_FOUND", `item ${p.id} does not exist`, { id: p.id });
+    }
+    const { subjects } = subjectsIn(lib, "items.cutout", p);
+    const on = (s: PictureSubject) =>
+      !p.at ||
+      p.at.some(
+        ({ x, y }) =>
+          x >= s.crop.x && x <= s.crop.x + s.crop.w && y >= s.crop.y && y <= s.crop.y + s.crop.h,
+      );
+    const wanted = subjects.filter(on);
+    if (wanted.length === 0) {
+      throw new MockError("CONFLICT", "nothing in this picture stands out", {
+        reason: "no_subject",
+      });
+    }
+    const row = lib.tables.item.get(p.id);
+    const { width, height } = row ? lib.sizeOf(row) : { width: 1, height: 1 };
+    const x = Math.min(...wanted.map((s) => s.crop.x));
+    const y = Math.min(...wanted.map((s) => s.crop.y));
+    const crop = {
+      x,
+      y,
+      w: Math.max(...wanted.map((s) => s.crop.x + s.crop.w)) - x,
+      h: Math.max(...wanted.map((s) => s.crop.y + s.crop.h)) - y,
+    };
+    return {
+      width: Math.max(1, Math.round(width * crop.w)),
+      height: Math.max(1, Math.round(height * crop.h)),
+      bytes: 1,
+      crop,
+      ...(client.kind === "agent" || client.kind === "cli"
+        ? { path: `${lib.root}/tmp/pictures/${p.id}.png` }
+        : {}),
+    };
+  },
   "items.imageText": (ctx, p) => {
     const result: ResultOf<"items.imageText"> = { texts: [], pending: [], none: [], missing: [] };
     for (const id of p.ids) {

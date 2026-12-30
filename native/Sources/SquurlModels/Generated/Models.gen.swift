@@ -1605,17 +1605,20 @@ extension API {
     public struct BoardItemInput: APIPayload {
         public var itemId: ItemID
         public var crop: BoardCrop?
+        public var lift: BoardLift?
         public var take: BoardTake?
 
-        public init(itemId: ItemID, crop: BoardCrop? = nil, take: BoardTake? = nil) {
+        public init(itemId: ItemID, crop: BoardCrop? = nil, lift: BoardLift? = nil, take: BoardTake? = nil) {
             self.itemId = itemId
             self.crop = crop
+            self.lift = lift
             self.take = take
         }
 
         private enum CodingKeys: String, CodingKey {
             case itemId
             case crop
+            case lift
             case take
         }
 
@@ -1623,6 +1626,7 @@ extension API {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.itemId = try c.decode(ItemID.self, forKey: .itemId)
             self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+            self.lift = try c.decodeAbsentOrValue(BoardLift.self, forKey: .lift)
             self.take = try c.decodeAbsentOrValue(BoardTake.self, forKey: .take)
         }
 
@@ -1630,12 +1634,16 @@ extension API {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(itemId, forKey: .itemId)
             try c.encodeIfPresent(crop, forKey: .crop)
+            try c.encodeIfPresent(lift, forKey: .lift)
             try c.encodeIfPresent(take, forKey: .take)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.crop {
                 v.validate(at: path + ".crop", into: &issues)
+            }
+            if let v = self.lift {
+                v.validate(at: path + ".lift", into: &issues)
             }
             if let v = self.take {
                 v.validate(at: path + ".take", into: &issues)
@@ -1645,33 +1653,41 @@ extension API {
 
     public struct BoardItemPatch: APIPayload {
         public var crop: Patch<BoardCrop>
+        public var lift: Patch<BoardLift>
         public var take: Patch<BoardTake>
 
-        public init(crop: Patch<BoardCrop> = .keep, take: Patch<BoardTake> = .keep) {
+        public init(crop: Patch<BoardCrop> = .keep, lift: Patch<BoardLift> = .keep, take: Patch<BoardTake> = .keep) {
             self.crop = crop
+            self.lift = lift
             self.take = take
         }
 
         private enum CodingKeys: String, CodingKey {
             case crop
+            case lift
             case take
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.crop = try c.decodePatch(BoardCrop.self, forKey: .crop)
+            self.lift = try c.decodePatch(BoardLift.self, forKey: .lift)
             self.take = try c.decodePatch(BoardTake.self, forKey: .take)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encodePatch(crop, forKey: .crop)
+            try c.encodePatch(lift, forKey: .lift)
             try c.encodePatch(take, forKey: .take)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if case .set(let v) = self.crop {
                 v.validate(at: path + ".crop", into: &issues)
+            }
+            if case .set(let v) = self.lift {
+                v.validate(at: path + ".lift", into: &issues)
             }
             if case .set(let v) = self.take {
                 v.validate(at: path + ".take", into: &issues)
@@ -1684,6 +1700,46 @@ extension API {
         case rows = "rows"
         case columns = "columns"
         case grid = "grid"
+    }
+
+    /// A thing is taken out of its picture: it stands on the board by itself, and what was around it is clear. The crop beside it is the part of the picture that shows, close around the thing. The file is never changed.
+    public struct BoardLift: APIPayload {
+        public var at: [PicturePoint]?
+        public var from: BoardCrop?
+
+        public init(at: [PicturePoint]? = nil, from: BoardCrop? = nil) {
+            self.at = at
+            self.from = from
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case from
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decodeAbsentOrValue([PicturePoint].self, forKey: .at)
+            self.from = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .from)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(at, forKey: .at)
+            try c.encodeIfPresent(from, forKey: .from)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.at {
+                APICheck.count(v.count, at: path + ".at", min: 1, max: 8, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".at" + "[\(i0)]", into: &issues)
+                }
+            }
+            if let v = self.from {
+                v.validate(at: path + ".from", into: &issues)
+            }
+        }
     }
 
     public struct BoardLoop: APIPayload {
@@ -1965,17 +2021,20 @@ extension API {
     public struct BoardNodeItem: APIPayload {
         public var itemId: ItemID?
         public var crop: BoardCrop?
+        public var lift: BoardLift?
         public var take: BoardTake?
 
-        public init(itemId: ItemID? = nil, crop: BoardCrop? = nil, take: BoardTake? = nil) {
+        public init(itemId: ItemID? = nil, crop: BoardCrop? = nil, lift: BoardLift? = nil, take: BoardTake? = nil) {
             self.itemId = itemId
             self.crop = crop
+            self.lift = lift
             self.take = take
         }
 
         private enum CodingKeys: String, CodingKey {
             case itemId
             case crop
+            case lift
             case take
         }
 
@@ -1983,6 +2042,7 @@ extension API {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.itemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .itemId)
             self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+            self.lift = try c.decodeAbsentOrValue(BoardLift.self, forKey: .lift)
             self.take = try c.decodeAbsentOrValue(BoardTake.self, forKey: .take)
         }
 
@@ -1990,12 +2050,16 @@ extension API {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encodeIfPresent(itemId, forKey: .itemId)
             try c.encodeIfPresent(crop, forKey: .crop)
+            try c.encodeIfPresent(lift, forKey: .lift)
             try c.encodeIfPresent(take, forKey: .take)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.crop {
                 v.validate(at: path + ".crop", into: &issues)
+            }
+            if let v = self.lift {
+                v.validate(at: path + ".lift", into: &issues)
             }
             if let v = self.take {
                 v.validate(at: path + ".take", into: &issues)
@@ -7087,6 +7151,102 @@ extension API {
         }
     }
 
+    public struct ItemsCutoutParams: APIPayload {
+        public var id: ItemID
+        public var crop: BoardCrop?
+        public var at: [PicturePoint]?
+
+        public init(id: ItemID, crop: BoardCrop? = nil, at: [PicturePoint]? = nil) {
+            self.id = id
+            self.crop = crop
+            self.at = at
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case crop
+            case at
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+            self.at = try c.decodeAbsentOrValue([PicturePoint].self, forKey: .at)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(crop, forKey: .crop)
+            try c.encodeIfPresent(at, forKey: .at)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.crop {
+                v.validate(at: path + ".crop", into: &issues)
+            }
+            if let v = self.at {
+                APICheck.count(v.count, at: path + ".at", min: 1, max: 8, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".at" + "[\(i0)]", into: &issues)
+                }
+            }
+        }
+    }
+
+    public struct ItemsCutoutResult: APIPayload {
+        public var width: Int
+        public var height: Int
+        public var bytes: Int
+        public var crop: BoardCrop
+        public var path: String?
+
+        public init(width: Int, height: Int, bytes: Int, crop: BoardCrop, path: String? = nil) {
+            self.width = width
+            self.height = height
+            self.bytes = bytes
+            self.crop = crop
+            self.path = path
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case width
+            case height
+            case bytes
+            case crop
+            case path
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.width = try c.decode(Int.self, forKey: .width)
+            self.height = try c.decode(Int.self, forKey: .height)
+            self.bytes = try c.decode(Int.self, forKey: .bytes)
+            self.crop = try c.decode(BoardCrop.self, forKey: .crop)
+            self.path = try c.decodeAbsentOrValue(String.self, forKey: .path)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(width, forKey: .width)
+            try c.encode(height, forKey: .height)
+            try c.encode(bytes, forKey: .bytes)
+            try c.encode(crop, forKey: .crop)
+            try c.encodeIfPresent(path, forKey: .path)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.width), at: path + ".width", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.bytes), at: path + ".bytes", min: 1, max: 9007199254740991, into: &issues)
+            self.crop.validate(at: path + ".crop", into: &issues)
+            if let v = self.path {
+                APICheck.string(v, at: path + ".path", min: 1, max: 4096, into: &issues)
+            }
+        }
+    }
+
     public struct ItemsDeleteForeverResult: APIPayload {
         public var deleted: Int
         public var notInTrash: [ItemID]
@@ -8128,6 +8288,56 @@ extension API {
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.stopped), at: path + ".stopped", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct ItemsSubjectsParams: APIPayload {
+        public var id: ItemID
+        public var crop: BoardCrop?
+
+        public init(id: ItemID, crop: BoardCrop? = nil) {
+            self.id = id
+            self.crop = crop
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case crop
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(crop, forKey: .crop)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.crop {
+                v.validate(at: path + ".crop", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsSubjectsResult: APIPayload {
+        public var state: PartColorsState
+        public var subjects: [PictureSubject]
+
+        public init(state: PartColorsState, subjects: [PictureSubject]) {
+            self.state = state
+            self.subjects = subjects
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.subjects.count, at: path + ".subjects", max: 8, into: &issues)
+            for (i0, e0) in self.subjects.enumerated() {
+                e0.validate(at: path + ".subjects" + "[\(i0)]", into: &issues)
+            }
         }
     }
 
@@ -9884,6 +10094,22 @@ extension API {
         }
     }
 
+    /// A point in a picture, as fractions of its width and height from its top left.
+    public struct PicturePoint: APIPayload {
+        public var x: Double
+        public var y: Double
+
+        public init(x: Double, y: Double) {
+            self.x = x
+            self.y = y
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.x), at: path + ".x", min: 0, max: 1, into: &issues)
+            APICheck.number(Double(self.y), at: path + ".y", min: 0, max: 1, into: &issues)
+        }
+    }
+
     /// A small copy of a picture, at most LIKE_PREVIEW_SIDE px on its longer side.
     public struct PicturePreview: APIPayload {
         public var mime: String
@@ -9902,6 +10128,25 @@ extension API {
             APICheck.string(self.base64, at: path + ".base64", format: .base64, into: &issues)
             APICheck.number(Double(self.width), at: path + ".width", min: 1, max: 192, into: &issues)
             APICheck.number(Double(self.height), at: path + ".height", min: 1, max: 192, into: &issues)
+        }
+    }
+
+    /// A thing in a picture that can be taken out of it.
+    public struct PictureSubject: APIPayload {
+        public var at: PicturePoint
+        public var crop: BoardCrop
+        public var outline: String
+
+        public init(at: PicturePoint, crop: BoardCrop, outline: String) {
+            self.at = at
+            self.crop = crop
+            self.outline = outline
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.at.validate(at: path + ".at", into: &issues)
+            self.crop.validate(at: path + ".crop", into: &issues)
+            APICheck.string(self.outline, at: path + ".outline", max: 40000, into: &issues)
         }
     }
 

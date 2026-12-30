@@ -1082,6 +1082,9 @@
         "itemId": {
           "$ref": "#/$defs/ItemID"
         },
+        "lift": {
+          "$ref": "#/$defs/BoardLift"
+        },
         "take": {
           "$ref": "#/$defs/BoardTake"
         }
@@ -1097,6 +1100,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/BoardCrop"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lift": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardLift"
             },
             {
               "type": "null"
@@ -1124,6 +1137,23 @@
         "grid"
       ],
       "type": "string"
+    },
+    "BoardLift": {
+      "description": "A thing is taken out of its picture: it stands on the board by itself, and what was around it is clear. The crop beside it is the part of the picture that shows, close around the thing. The file is never changed.",
+      "properties": {
+        "at": {
+          "items": {
+            "$ref": "#/$defs/PicturePoint"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "from": {
+          "$ref": "#/$defs/BoardCrop"
+        }
+      },
+      "type": "object"
     },
     "BoardLoop": {
       "properties": {
@@ -1324,6 +1354,9 @@
         },
         "itemId": {
           "$ref": "#/$defs/ItemID"
+        },
+        "lift": {
+          "$ref": "#/$defs/BoardLift"
         },
         "take": {
           "$ref": "#/$defs/BoardTake"
@@ -5213,6 +5246,62 @@
       ],
       "type": "object"
     },
+    "ItemsCutoutParams": {
+      "properties": {
+        "at": {
+          "items": {
+            "$ref": "#/$defs/PicturePoint"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ItemsCutoutResult": {
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "bytes",
+        "crop"
+      ],
+      "type": "object"
+    },
     "ItemsDeleteForeverResult": {
       "properties": {
         "activityId": {
@@ -6029,6 +6118,39 @@
       },
       "required": [
         "stopped"
+      ],
+      "type": "object"
+    },
+    "ItemsSubjectsParams": {
+      "properties": {
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ItemsSubjectsResult": {
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/PartColorsState"
+        },
+        "subjects": {
+          "items": {
+            "$ref": "#/$defs/PictureSubject"
+          },
+          "maxItems": 8,
+          "type": "array"
+        }
+      },
+      "required": [
+        "state",
+        "subjects"
       ],
       "type": "object"
     },
@@ -7494,6 +7616,26 @@
       ],
       "type": "object"
     },
+    "PicturePoint": {
+      "description": "A point in a picture, as fractions of its width and height from its top left.",
+      "properties": {
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
     "PicturePreview": {
       "description": "A small copy of a picture, at most LIKE_PREVIEW_SIDE px on its longer side.",
       "properties": {
@@ -7522,6 +7664,27 @@
         "base64",
         "width",
         "height"
+      ],
+      "type": "object"
+    },
+    "PictureSubject": {
+      "description": "A thing in a picture that can be taken out of it.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/PicturePoint"
+        },
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "outline": {
+          "maxLength": 40000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "crop",
+        "outline"
       ],
       "type": "object"
     },
