@@ -192,16 +192,6 @@ export function connectionFromFailure(state: State): Connection {
  */
 export const APP_VERSION_PATTERN = /^\d{1,4}(\.\d{1,4}){1,2}$/;
 
-/**
- * The app's version from a status reply (`appVersion`), or undefined when the app is older than
- * the field or the value is not one: an unknown version, never an error.
- */
-export function appVersionFromStatus(reply: unknown): string | undefined {
-  if (!isObj(reply)) return undefined;
-  const version = reply["appVersion"];
-  return typeof version === "string" && APP_VERSION_PATTERN.test(version) ? version : undefined;
-}
-
 /** The state after a status question (`{host:"status"}`). */
 export function stateFromStatus(reply: unknown): State {
   if (!isObj(reply) || reply["host"] !== "status" || typeof reply["paired"] !== "boolean") {

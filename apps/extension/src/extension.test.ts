@@ -20,23 +20,8 @@ import {
   MAX_URL_LENGTH,
   nextRequestId,
 } from "./request.ts";
-import {
-  askStatus,
-  checkStatus,
-  HOST_NAME,
-  REPLY_TIMEOUT_MS,
-  save,
-  withExtensionVersion,
-} from "./save.ts";
-import {
-  appVersionFromStatus,
-  badgeFor,
-  CHECK,
-  PROBLEM,
-  stateFromSave,
-  stateFromStatus,
-  TITLES,
-} from "./state.ts";
+import { askStatus, HOST_NAME, REPLY_TIMEOUT_MS, save, withExtensionVersion } from "./save.ts";
+import { badgeFor, CHECK, PROBLEM, stateFromSave, stateFromStatus, TITLES } from "./state.ts";
 
 /** A fake native port: records what was sent and answers with a canned reply or error. */
 function fakePort(reply: unknown) {
@@ -446,8 +431,8 @@ describe("saving through a fake port", () => {
       reason: "not_installed",
     });
     const forbidden = new Error("Access to the specified native messaging host is forbidden.");
-    expect((await checkStatus(fakePort(forbidden).send)).kind).toBe("problem");
-    expect(await checkStatus(fakePort(new Error("Native host has exited.")).send)).toEqual({
+    expect((await askStatus(fakePort(forbidden).send)).state.kind).toBe("problem");
+    expect((await askStatus(fakePort(new Error("Native host has exited.")).send)).state).toEqual({
       kind: "problem",
       reason: "unknown",
     });
@@ -462,7 +447,7 @@ describe("saving through a fake port", () => {
 
   test("status asks the host and maps the answer", async () => {
     const port = fakePort({ host: "status", app: "closed", paired: true, spooled: 0 });
-    expect(await checkStatus(port.send)).toEqual({ kind: "idle" });
+    expect((await askStatus(port.send)).state).toEqual({ kind: "idle" });
     expect(port.sent).toEqual([{ host: "status" }]);
   });
 
@@ -475,9 +460,9 @@ describe("saving through a fake port", () => {
       const pending = save(silent, "page", { pageUrl: page }, "T");
       await vi.advanceTimersByTimeAsync(REPLY_TIMEOUT_MS);
       expect(await pending).toEqual({ kind: "problem", reason: "timeout" });
-      const status = checkStatus(silent);
+      const status = askStatus(silent);
       await vi.advanceTimersByTimeAsync(REPLY_TIMEOUT_MS);
-      expect(await status).toEqual({ kind: "problem", reason: "timeout" });
+      expect((await status).state).toEqual({ kind: "problem", reason: "timeout" });
     });
   });
 });
@@ -639,32 +624,6 @@ describe("versions between the extension and the app", () => {
     expect(request["extensionVersion"]).toBe("1.2.3");
     expect(request["command"]).toBe("items.add");
     expect(RequestEnvelope.safeParse(request).success).toBe(true);
-  });
-
-  test("the app's version is learned from status; a reply without it is an unknown version", async () => {
-    const base = { host: "status", app: "running", paired: true, spooled: 0 };
-    const known = await askStatus(fakePort({ ...base, appVersion: "1.4.0" }).send);
-    expect(known).toEqual({
-      state: { kind: "idle" },
-      connection: "connected",
-      appVersion: "1.4.0",
-      waiting: 0,
-    });
-    const older = await askStatus(fakePort(base).send);
-    expect(older).toEqual({
-      state: { kind: "idle" },
-      connection: "connected",
-      appVersion: undefined,
-      waiting: 0,
-    });
-    for (const written of ["0.9", "1.0", "1.4", "1.0.1", "1.4.0"]) {
-      expect(appVersionFromStatus({ ...base, appVersion: written })).toBe(written);
-    }
-    const odds = [7, "", "1", "1.2.3.4", "1.", ".4", "1.4.0<b>", " 1.4", "1.4\n", "12345.0"];
-    for (const odd of [...odds, null, { v: 1 }]) {
-      expect(appVersionFromStatus({ ...base, appVersion: odd })).toBeUndefined();
-      expect(stateFromStatus({ ...base, appVersion: odd })).toEqual({ kind: "idle" });
-    }
   });
 
   test("an app without the command, and an app too new for this extension, each say what to do", () => {

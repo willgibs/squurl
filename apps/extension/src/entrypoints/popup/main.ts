@@ -29,6 +29,8 @@ let last: LastSave | undefined;
 let reading = false;
 /** Whether the tab the popup opened over can be saved; a web page until the browser says. */
 let tab: TabKind = "web";
+/** Its address, once the browser has said it. */
+let front: string | undefined;
 
 const place = byId("place") as HTMLSelectElement;
 const note = byId("note") as HTMLTextAreaElement;
@@ -223,7 +225,7 @@ function show(session: Session): void {
   last = session.last;
   reading = session.reading !== undefined;
   if (last?.phase === "saving") begun = last.id;
-  render(viewFor({ ...session, tab }), session.last?.kind);
+  render(viewFor({ ...session, tab, front }), session.last?.kind);
 }
 
 /** The switch stands as it was left before anything is shown, whoever asks for it first. */
@@ -318,6 +320,7 @@ if (still) {
       const asTab =
         import.meta.env.MODE === "e2e" && active?.url?.startsWith(`${location.origin}/popup.html`);
       tab = asTab ? "web" : kindOf(active?.url);
+      if (!asTab) front = active?.url;
     })
     .catch(() => undefined)
     .finally(() => void load());

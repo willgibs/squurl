@@ -22,7 +22,6 @@ import {
   STATUS_REQUEST,
 } from "./request.ts";
 import {
-  appVersionFromStatus,
   type Connection,
   connectionFromFailure,
   connectionFromStatus,
@@ -298,7 +297,6 @@ export async function askStatus(
 ): Promise<{
   state: State;
   connection: Connection;
-  appVersion?: string | undefined;
   waiting?: number | undefined;
 }> {
   try {
@@ -306,18 +304,10 @@ export async function askStatus(
     return {
       state: stateFromStatus(reply),
       connection: connectionFromStatus(reply),
-      appVersion: appVersionFromStatus(reply),
       waiting: waitingFromStatus(reply),
     };
   } catch (error) {
     const state = fromError(error);
     return { state, connection: connectionFromFailure(state) };
   }
-}
-
-export async function checkStatus(
-  send: Send,
-  timeoutMs: number = REPLY_TIMEOUT_MS,
-): Promise<State> {
-  return (await askStatus(send, timeoutMs)).state;
 }

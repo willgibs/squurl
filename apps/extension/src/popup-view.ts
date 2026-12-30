@@ -374,14 +374,16 @@ function readingView(status: View["status"], { name, done, of, thumb }: Reading)
   };
 }
 
+/** What the popup shows. `front` is the address of the tab it opened over, where that is known. */
 export function viewFor({
   last,
   connection = "unknown",
   waiting = 0,
   tab = "web",
+  front,
   reading,
   places,
-}: Session & { tab?: TabKind | undefined }): View {
+}: Session & { tab?: TabKind | undefined; front?: string | undefined }): View {
   const status = STATUS[connection];
   if (reading !== undefined) return readingView(status, reading);
   if (connection === "not_connected") return connect(status);
@@ -456,17 +458,21 @@ export function viewFor({
       const reason = REASONS[last.reason ?? "unknown"] ?? "time";
       // Not connected when it failed; once the browser is connected, Try again is the way on.
       if (reason === "connect" && !reachable) return connect(STATUS.not_connected);
+      // A picture is taken of the tab in front, which may be another page by now.
+      const elsewhere =
+        isPicture(last.kind) && front !== undefined && front !== last.retry.info.pageUrl;
+      const actions: Action[] = elsewhere ? [] : ["retry"];
+      if (last.address !== "") actions.push("copy");
       return {
         ...base(
           status,
           isPicture(last.kind)
-            ? "Could not capture this page"
+            ? `Could not capture ${elsewhere ? "the" : "this"} page`
             : `Could not save ${noun(last.kind)}`,
           [REASON_LINES[lineOf(last)]],
         ),
         row: row(last),
-        actions:
-          last.reason === "streams" ? [] : last.address === "" ? ["retry"] : ["retry", "copy"],
+        actions: last.reason === "streams" ? [] : actions,
       };
     }
   }
