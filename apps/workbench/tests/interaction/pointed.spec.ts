@@ -1247,6 +1247,16 @@ test("a video's moment is gone to, and a lost picture leaves the words and offer
   await expect(page.getByRole("menuitem")).toHaveText(["Remove Detail"]);
 });
 
+/** The open video came to this moment, in seconds, and does not go on from there. */
+async function standsAt(page: Page, moment: number): Promise<void> {
+  const video = page.locator("video.sq-focus-media");
+  const at = () => video.evaluate((v: HTMLVideoElement) => [v.paused, v.currentTime]);
+  await expect.poll(async () => (await at())[1]).toBeCloseTo(moment, 1);
+  await page.waitForTimeout(300);
+  expect((await at())[0]).toBe(true);
+  expect((await at())[1]).toBeCloseTo(moment, 1);
+}
+
 test("a moment asked for before the video has a frame is where it opens, standing", async ({
   page,
 }) => {
@@ -1259,16 +1269,69 @@ test("a moment asked for before the video has a frame is where it opens, standin
     await route.continue();
   });
   await open(page, "Dusk over the bay");
-  const video = page.locator("video.sq-focus-media");
   await crop(page, 0).click();
   await expect(crop(page, 0)).toHaveAttribute("aria-pressed", "true");
   release();
-  const at = () => video.evaluate((v: HTMLVideoElement) => [v.paused, v.currentTime]);
-  await expect.poll(async () => (await at())[1]).toBeCloseTo(2.4, 1);
-  // It does not go on from there.
-  await page.waitForTimeout(300);
-  expect((await at())[0]).toBe(true);
-  expect((await at())[1]).toBeCloseTo(2.4, 1);
+  await standsAt(page, 2.4);
+});
+
+test("a moment asked for in the instant the video begins is gone to as well", async ({ page }) => {
+  let release = () => {};
+  const released = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(/dusk[^/]*\.mp4/, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await open(page, "Dusk over the bay");
+  await expect(crop(page, 0)).toBeVisible();
+  // Pressed once it has its first frame, and before the page has drawn that it has.
+  await page.evaluate(() => {
+    const of = HTMLMediaElement.prototype;
+    const { play } = of;
+    of.play = function () {
+      of.play = play;
+      const begun = play.call(this);
+      document.querySelector<HTMLElement>(".sq-pointed-crop")?.click();
+      return begun;
+    };
+  });
+  release();
+  await standsAt(page, 2.4);
+});
+
+test("a moment asked for while a video that played on its card still opens is gone to", async ({
+  page,
+}) => {
+  // Opened once before, so that nothing of the view is still to be loaded.
+  await open(page, "Dusk over the bay");
+  await expect(crop(page, 0)).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(view(page)).toHaveCount(0);
+  const card = page.getByRole("option", { name: /Dusk over the bay/ });
+  await page.mouse.move(0, 0);
+  await card.hover();
+  await expect(card.locator("video[data-shown]")).toBeAttached();
+  await card.focus();
+  const early = await page.evaluate(
+    () =>
+      new Promise<boolean>((done) => {
+        new MutationObserver((_, watch) => {
+          const crop = document.querySelector<HTMLElement>(".sq-pointed-crop");
+          if (!crop) return;
+          watch.disconnect();
+          done(!document.querySelector(".sq-focus-bar"));
+          crop.click();
+        }).observe(document.body, { childList: true, subtree: true });
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+        );
+      }),
+  );
+  // Else the player was there already, and this proves nothing.
+  expect(early).toBe(true);
+  await standsAt(page, 2.4);
 });
 
 test("a step to the next picture leaves nothing of a frame, and keeps what was written", async ({
