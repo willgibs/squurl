@@ -9,18 +9,18 @@
 //
 // A core without the app-level service refuses `clients.list`. That is not something to show:
 // the store keeps what it had and reads again on the next hint.
-import type { PairingRequest, PairingRequestID } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import type { ClientsListResult, Event, PairingRequestID } from "@squurl/api/types";
 import {
   type PairingLevel,
   type PairingRequestView,
-  requestView,
+  requestViews,
   scopesFor,
 } from "./pairingRequest.ts";
+import { type ReadStatus, ReadStore } from "./readStore.ts";
 
 export interface PairingSnapshot {
   /** error: the last read failed. Nothing to show; the panel simply stays away. */
-  status: "loading" | "ready" | "error";
+  status: ReadStatus;
   error: unknown;
   /** Every pending request, oldest first. */
   pending: readonly PairingRequestView[];
@@ -30,95 +30,56 @@ export interface PairingSnapshot {
   answering: PairingRequestID | null;
 }
 
-const INITIAL: PairingSnapshot = {
-  status: "loading",
-  error: null,
-  pending: [],
-  current: null,
-  answering: null,
-};
-
-export class PairingStore {
-  private snap: PairingSnapshot = INITIAL;
-  private readonly listeners = new Set<() => void>();
+export class PairingStore extends ReadStore<ClientsListResult, PairingSnapshot> {
+  private waiting: readonly PairingRequestView[] = [];
+  private answering: PairingRequestID | null = null;
   private readonly dismissed = new Set<PairingRequestID>();
   /** Requests answered here; hidden even if a read that started earlier still lists them. */
   private readonly answered = new Set<PairingRequestID>();
   /** The request Settings asked to see: shown next, ahead of older ones. */
   private reviewing: PairingRequestID | null = null;
-  private unsubscribe: (() => void) | null = null;
-  private offReconnect: (() => void) | null = null;
-  private loads = 0;
-  private inFlight = 0;
-  private disposed = false;
+  private reading = 0;
 
-  constructor(readonly client: CoreClient) {}
-
-  // useSyncExternalStore
-  subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
-  };
-  getSnapshot = (): PairingSnapshot => this.snap;
-
-  private set(patch: Partial<PairingSnapshot>): void {
-    if (this.disposed) return;
-    const next = { ...this.snap, ...patch };
-    const pending = next.pending.filter((r) => !this.answered.has(r.requestId));
-    next.pending = pending;
-    // The request on screen stays the current one while it is pending, whatever order the list
-    // comes back in; only then does the oldest waiting one take its place.
-    const shown = this.snap.current;
-    const kept = shown
-      ? pending.find((r) => r.requestId === shown.requestId && !this.dismissed.has(r.requestId))
-      : undefined;
-    const asked = this.reviewing
-      ? pending.find((r) => r.requestId === this.reviewing && !this.dismissed.has(r.requestId))
-      : undefined;
-    next.current = kept ?? asked ?? pending.find((r) => !this.dismissed.has(r.requestId)) ?? null;
-    this.snap = next;
-    for (const l of this.listeners) l();
+  protected compute(before: PairingSnapshot | null): PairingSnapshot {
+    const pending = this.waiting.filter((r) => !this.answered.has(r.requestId));
+    const offered = pending.filter((r) => !this.dismissed.has(r.requestId));
+    const find = (id: PairingRequestID | null | undefined) =>
+      offered.find((r) => r.requestId === id);
+    return {
+      status: this.status,
+      error: this.error,
+      pending,
+      // The request on screen stays the current one while it is pending, whatever order the list
+      // comes back in; only then does the oldest waiting one take its place.
+      current: find(before?.current?.requestId) ?? find(this.reviewing) ?? offered[0] ?? null,
+      answering: this.answering,
+    };
   }
 
-  /** Subscribes to events (before the first read, so nothing is missed) and reads the list. */
-  async start(): Promise<void> {
-    this.unsubscribe = this.client.subscribe((event) => {
-      if (
-        event.event === "client.pairingRequested" ||
-        event.event === "client.pairingResolved" ||
-        event.event === "client.presence"
-      ) {
-        void this.refresh();
-      }
-    });
-    this.offReconnect = this.client.onReconnect?.(() => void this.refresh()) ?? null;
-    await this.refresh();
-  }
-
-  /** Reads the pending list again. Only the latest read started may write. */
-  async refresh(): Promise<void> {
-    const n = ++this.loads;
-    this.inFlight++;
+  protected async read(): Promise<ClientsListResult> {
+    this.reading++;
     try {
-      const res = await this.client.call("clients.list", {});
-      if (n !== this.loads) return;
-      const live = new Set(res.pending.map((r) => r.requestId));
-      // Forget what the service no longer lists.
-      for (const id of this.dismissed) if (!live.has(id)) this.dismissed.delete(id);
-      for (const id of this.answered) if (!live.has(id)) this.answered.delete(id);
-      if (this.reviewing && !live.has(this.reviewing)) this.reviewing = null;
-      this.set({
-        status: "ready",
-        error: null,
-        pending: oldestFirst(res.pending).map(requestView),
-      });
-    } catch (error) {
-      if (n !== this.loads) return;
-      // Keep what was shown; a later read may succeed. Never shown to the person.
-      this.set({ status: this.snap.status === "ready" ? "ready" : "error", error });
+      return await this.client.call("clients.list", {});
     } finally {
-      this.inFlight--;
+      this.reading--;
     }
+  }
+
+  protected take(answer: ClientsListResult): void {
+    const live = new Set(answer.pending.map((r) => r.requestId));
+    // Forget what the service no longer lists.
+    for (const id of this.dismissed) if (!live.has(id)) this.dismissed.delete(id);
+    for (const id of this.answered) if (!live.has(id)) this.answered.delete(id);
+    if (this.reviewing && !live.has(this.reviewing)) this.reviewing = null;
+    this.waiting = requestViews(answer.pending);
+  }
+
+  protected hears(event: Event): boolean {
+    return (
+      event.event === "client.pairingRequested" ||
+      event.event === "client.pairingResolved" ||
+      event.event === "client.presence"
+    );
   }
 
   /**
@@ -127,7 +88,7 @@ export class PairingStore {
    * core never piles reads up) and when nothing is shown.
    */
   poll(): Promise<void> {
-    if (this.disposed || this.inFlight > 0 || !this.snap.current) return Promise.resolve();
+    if (this.disposed || this.reading > 0 || !this.getSnapshot().current) return Promise.resolve();
     return this.refresh();
   }
 
@@ -135,7 +96,7 @@ export class PairingStore {
   dismiss(id: PairingRequestID): void {
     this.dismissed.add(id);
     if (this.reviewing === id) this.reviewing = null;
-    this.set({});
+    this.emit();
   }
 
   /**
@@ -147,15 +108,15 @@ export class PairingStore {
   review(id: PairingRequestID): Promise<void> {
     this.dismissed.delete(id);
     this.reviewing = id;
-    this.set({});
-    if (this.snap.pending.some((r) => r.requestId === id)) return Promise.resolve();
+    this.emit();
+    if (this.getSnapshot().pending.some((r) => r.requestId === id)) return Promise.resolve();
     return this.refresh();
   }
 
   /** The window became active: dismissed requests come back, and the list is read again. */
   reactivate(): Promise<void> {
     this.dismissed.clear();
-    this.set({});
+    this.emit();
     return this.refresh();
   }
 
@@ -169,11 +130,12 @@ export class PairingStore {
   ): Promise<void> {
     // A second press (a double click, a key held down) while one answer is on its way, or after
     // this request was answered, sends nothing.
-    if (this.snap.answering || this.answered.has(id)) return;
-    if (!this.snap.pending.some((r) => r.requestId === id)) {
+    if (this.answering || this.answered.has(id)) return;
+    if (!this.getSnapshot().pending.some((r) => r.requestId === id)) {
       throw new Error("That request is no longer waiting.");
     }
-    this.set({ answering: id });
+    this.answering = id;
+    this.emit();
     try {
       await this.client.call(
         "clients.answerPairing",
@@ -182,29 +144,15 @@ export class PairingStore {
           : { requestId: id, allow: false },
       );
     } catch (error) {
-      this.set({ answering: null });
+      this.answering = null;
+      this.emit();
       // The request may have gone (answered elsewhere, or dropped): read the list again.
       void this.refresh();
       throw error;
     }
     this.answered.add(id);
-    this.set({ answering: null });
+    this.answering = null;
+    this.emit();
     void this.refresh();
   }
-
-  dispose(): void {
-    this.loads++;
-    this.disposed = true;
-    this.unsubscribe?.();
-    this.unsubscribe = null;
-    this.offReconnect?.();
-    this.offReconnect = null;
-    this.listeners.clear();
-  }
-}
-
-function oldestFirst(list: readonly PairingRequest[]): PairingRequest[] {
-  // Stable, so requests with the same time keep the service's order.
-  const at = (r: PairingRequest) => Date.parse(r.requestedAt) || 0;
-  return [...list].sort((a, b) => at(a) - at(b));
 }

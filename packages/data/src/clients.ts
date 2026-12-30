@@ -12,14 +12,15 @@
 // the last one the service gave; the answer then becomes the state, and a refusal leaves the old
 // state in place and rethrows. Pairing requests are answered only in the pairing panel
 // (PairingStore), never here.
-import type { ClientID, ClientRecord, PairingRequest } from "@squurl/api/types";
+import type { ClientID, ClientRecord, ClientsListResult, Event } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type PairingLevel,
   type PairingRequestView,
-  requestView,
+  requestViews,
   scopesFor,
 } from "./pairingRequest.ts";
+import { type ReadStatus, ReadStore } from "./readStore.ts";
 import { markWorking, systemClock, WORKING_MS } from "./working.ts";
 
 /** A paired app as the store shows it: `paused` is always there (absent on the wire is false). */
@@ -31,7 +32,7 @@ export function clientView(c: ClientRecord): ClientView {
 
 export interface ClientsSnapshot {
   /** error: the last read failed and nothing was read before it. */
-  status: "loading" | "ready" | "error";
+  status: ReadStatus;
   error: unknown;
   /** Agents may connect at all. Off until the person turns it on. */
   agentAccess: boolean;
@@ -107,38 +108,20 @@ export interface ClientsStoreOptions {
 /** The stores that read from one core. It says nothing when access changes: they tell each other. */
 const readers = new WeakMap<CoreClient, Set<ClientsStore>>();
 
-export class ClientsStore {
+export class ClientsStore extends ReadStore<ClientsListResult, ClientsSnapshot> {
   private server: Server = EMPTY;
-  private status: ClientsSnapshot["status"] = "loading";
-  private error: unknown = null;
   /** Changes on their way, by what they change: one at a time for each. */
   private readonly inFlight = new Map<ChangeKey, Promise<void>>();
   private changing: ClientsChanging = { clients: new Map() };
   private readonly working = new Map<ClientID, unknown>();
-  private snap: ClientsSnapshot;
-  private readonly listeners = new Set<() => void>();
-  private unsubscribe: (() => void) | null = null;
-  private offReconnect: (() => void) | null = null;
-  private loads = 0;
-  private disposed = false;
   private readonly workingMs: number;
 
-  constructor(
-    readonly client: CoreClient,
-    options: ClientsStoreOptions = {},
-  ) {
+  constructor(client: CoreClient, options: ClientsStoreOptions = {}) {
+    super(client);
     this.workingMs = options.workingMs ?? WORKING_MS;
-    this.snap = this.compute();
   }
 
-  // useSyncExternalStore
-  subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
-  };
-  getSnapshot = (): ClientsSnapshot => this.snap;
-
-  private compute(): ClientsSnapshot {
+  protected compute(): ClientsSnapshot {
     return {
       status: this.status,
       error: this.error,
@@ -152,67 +135,41 @@ export class ClientsStore {
     };
   }
 
-  private emit(): void {
-    if (this.disposed) return;
-    this.snap = this.compute();
-    for (const l of this.listeners) l();
-  }
-
-  /** Subscribes to events (before the first read, so nothing is missed) and reads the list. */
-  async start(): Promise<void> {
+  override start(): Promise<void> {
     const all = readers.get(this.client) ?? new Set();
     readers.set(this.client, all.add(this));
-    this.unsubscribe = this.client.subscribe((event) => {
-      if (event.event === "client.presence") {
-        const known = this.server.clients.some((c) => c.id === event.clientId);
-        if (known) {
-          this.server = {
-            ...this.server,
-            clients: this.server.clients.map((c) =>
-              c.id === event.clientId ? { ...c, sessions: event.sessions } : c,
-            ),
-          };
-        }
-        if (!event.connected) this.stopWorking(event.clientId);
-        this.emit();
-        void this.refresh();
-      } else if (event.event === "agent.activity") {
-        this.markWorking(event.clientId);
-      } else if (
-        event.event === "client.pairingRequested" ||
-        event.event === "client.pairingResolved"
-      ) {
-        // A request came or went (an approval adds an app): the list says how.
-        void this.refresh();
-      }
-    });
-    this.offReconnect = this.client.onReconnect?.(() => void this.refresh()) ?? null;
-    await this.refresh();
+    return super.start();
   }
 
-  /** Reads the list again. Only the latest read started may write. */
-  async refresh(): Promise<void> {
-    const n = ++this.loads;
-    try {
-      const res = await this.client.call("clients.list", {});
-      if (n !== this.loads || this.disposed) return;
+  protected read(): Promise<ClientsListResult> {
+    return this.client.call("clients.list", {});
+  }
+
+  protected take(answer: ClientsListResult): void {
+    this.server = {
+      agentAccess: answer.agentAccess,
+      agentsPaused: answer.agentsPaused,
+      registryUnavailable: answer.registryUnavailable ?? false,
+      clients: answer.clients.map(clientView),
+      pending: requestViews(answer.pending),
+    };
+    if (answer.agentsPaused) this.stopAllWorking();
+  }
+
+  protected hears(event: Event): boolean {
+    if (event.event === "agent.activity") this.markWorking(event.clientId);
+    if (event.event === "client.presence") {
+      const { clientId, sessions } = event;
       this.server = {
-        agentAccess: res.agentAccess,
-        agentsPaused: res.agentsPaused,
-        registryUnavailable: res.registryUnavailable ?? false,
-        clients: res.clients.map(clientView),
-        pending: oldestFirst(res.pending).map(requestView),
+        ...this.server,
+        clients: this.server.clients.map((c) => (c.id === clientId ? { ...c, sessions } : c)),
       };
-      if (res.agentsPaused) this.stopAllWorking();
-      this.status = "ready";
-      this.error = null;
-    } catch (error) {
-      if (n !== this.loads || this.disposed) return;
-      // Keep what was shown; a later read may succeed.
-      this.status = this.status === "ready" ? "ready" : "error";
-      this.error = error;
+      if (!event.connected) this.stopWorking(clientId);
+      this.emit();
+      return true;
     }
-    this.emit();
+    // A request came or went (an approval adds an app): the list says how.
+    return event.event === "client.pairingRequested" || event.event === "client.pairingResolved";
   }
 
   /** Turns agent access on or off. Off closes every agent session. */
@@ -301,8 +258,7 @@ export class ClientsStore {
     const running = this.inFlight.get(key);
     if (running) return running;
     this.mark(what, true);
-    // A read already on its way began before this change: it must not be the last word.
-    this.loads++;
+    this.overtake();
     this.emit();
     const done = (async () => {
       try {
@@ -370,21 +326,10 @@ export class ClientsStore {
     this.emit();
   }
 
-  dispose(): void {
-    this.loads++;
-    this.disposed = true;
+  override dispose(): void {
+    super.dispose();
     readers.get(this.client)?.delete(this);
-    this.unsubscribe?.();
-    this.unsubscribe = null;
-    this.offReconnect?.();
-    this.offReconnect = null;
     for (const t of this.working.values()) systemClock.clearTimeout(t);
     this.working.clear();
-    this.listeners.clear();
   }
-}
-
-function oldestFirst(list: readonly PairingRequest[]): PairingRequest[] {
-  const at = (r: PairingRequest) => Date.parse(r.requestedAt) || 0;
-  return [...list].sort((a, b) => at(a) - at(b));
 }
