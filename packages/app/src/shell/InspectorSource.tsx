@@ -68,6 +68,8 @@ export function AddressLink(p: {
   wide?: boolean;
   /** The tooltip opens above it, where what is under it must stay clear. */
   above?: boolean;
+  /** Set over several lines, it is still read as one address. */
+  whole?: boolean;
   className?: string;
 }): ReactElement {
   const href = httpAddress(p.url);
@@ -105,6 +107,7 @@ export function AddressLink(p: {
         href={href}
         target="_blank"
         rel="noreferrer"
+        aria-label={p.whole ? p.parts.join("/") : undefined}
         {...once}
       >
         {text}

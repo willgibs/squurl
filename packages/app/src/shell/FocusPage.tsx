@@ -1,12 +1,12 @@
-// What the focused view shows for a save with no picture, set as type on the bare
-// ground: a note's words, a link's address with Open Link, a file's type and name with the host's
-// verbs. Each says only what the Inspector's label beside it does not; `alone`, with the label
+// What the focused view shows for a save with no picture: a note's words, set as type on the bare
+// ground; a link as a sheet in a page's shape, with its site as large as the sheet lets it be; a file
+// as a sheet of paper with its type on it. Each says only what the Inspector's label beside it does not; `alone`, with the label
 // hidden, it says its title and facts too. The words come from focusPage.ts.
 import { Button, Glass, Icon, once } from "@squurl/ui";
 import { FileText } from "lucide-react";
 import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
 import type { OpensIn } from "../host.ts";
-import type { FocusPage } from "./focusPage.ts";
+import { emsWide, type FocusPage } from "./focusPage.ts";
 import { AddressLink } from "./InspectorSource.tsx";
 import { cleanName } from "./labels.ts";
 import { NoteField } from "./NoteField.tsx";
@@ -75,7 +75,8 @@ export interface PagePicture {
 }
 
 /**
- * A link with no picture: its address, the site in ink and the path quiet, Open Link and Get Picture.
+ * A link with no picture, as the page it leads to: the site in ink, as wide as the sheet if it can be,
+ * its path quiet under it, Open Link and Get Picture.
  * What becomes of the visit is said in a line under them that has its place from the start, so
  * nothing moves as it comes; the picture itself takes the page's place.
  */
@@ -88,16 +89,17 @@ export function LinkPage(p: {
   const { url, parts, title } = p.page;
   const { picture } = p;
   const visiting = picture?.visiting ?? null;
-  const length = parts.join("/").length;
   return (
-    <article className="sq-focus-page" data-kind="link">
+    <article
+      className="sq-focus-page"
+      data-kind="link"
+      data-visiting={visiting ? "" : undefined}
+      style={{ "--ems": Math.max(2, emsWide(parts[0] ?? "")).toFixed(2) } as CSSProperties}
+    >
       {title && (p.alone || !url) ? <h2 className="sq-focus-page-title">{title}</h2> : null}
       {url ? (
         <>
-          <p
-            className="sq-focus-page-display"
-            data-step={length > 60 ? "3" : length > 32 ? "2" : undefined}
-          >
+          <p className="sq-focus-page-display">
             <AddressLink
               url={url}
               tip={cleanName(url, 512)}
@@ -105,6 +107,7 @@ export function LinkPage(p: {
               className="sq-focus-page-address"
               wide
               above
+              whole
             />
           </p>
           <div className="sq-focus-page-verbs">
@@ -176,7 +179,7 @@ export function PdfPanel(p: { why: string; file: PageFile; style: CSSProperties 
   );
 }
 
-/** A file with no preview: its type large, its name, and the host's verbs. */
+/** A file with no preview, as a sheet of paper: its type large, its name, and the host's verbs. */
 export function FilePage(p: {
   page: Extract<FocusPage, { kind: "file" }>;
   alone: boolean;
@@ -186,17 +189,20 @@ export function FilePage(p: {
 }): ReactElement {
   const { open, reveal } = p.file;
   const words = useOpenWords(p.file);
-  const { name, type, facts } = p.page;
+  const { name, facts } = p.page;
+  const type = p.page.type || "File";
   return (
-    <article className="sq-focus-page" data-kind="file">
-      {type ? (
-        <p className="sq-focus-page-display" data-quiet="" aria-hidden="true">
-          {type}
-        </p>
-      ) : null}
+    <article
+      className="sq-focus-page"
+      data-kind="file"
+      style={{ "--ems": Math.max(2, emsWide(type)).toFixed(2) } as CSSProperties}
+    >
+      <p className="sq-focus-page-display" aria-hidden="true">
+        {type}
+      </p>
       <h2 className="sq-focus-page-title">{name}</h2>
       {p.why ? <p className="sq-focus-page-facts">{p.why}</p> : null}
-      {p.alone && facts ? <p className="sq-focus-page-facts">{facts}</p> : null}
+      {p.alone && facts && facts !== type ? <p className="sq-focus-page-facts">{facts}</p> : null}
       {(words && open) || reveal ? (
         <div className="sq-focus-page-verbs">
           {words && open ? (

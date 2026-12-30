@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { emsWide } from "../../../../packages/app/src/shell/focusPage.ts";
 import { openStory } from "../helpers/story.ts";
 
 // A save without a picture opens as what it is. The stories' stand-in host
@@ -101,12 +102,41 @@ test("a note reads from the stage's top third; a link sits where a picture at Fi
   const link = await placeOf(page, ".sq-focus-page[data-kind='link']");
   expect(link.dx).toBeLessThanOrEqual(1);
   expect(link.dy).toBeLessThanOrEqual(1);
-  // A link with no preview is its address, as large as its length lets it be.
-  const size = () =>
-    page.locator(".sq-focus-page-display").evaluate((el) => getComputedStyle(el).fontSize);
-  expect(await size()).toBe("44px");
+  // On a sheet in a page's shape, as wide as its words and its room allow.
+  expect(link.box.width / link.box.height).toBeCloseTo(1.6, 1);
+  // Its site is as large as it can be on one line, whatever letters it has.
+  const site = page.locator(".sq-focus-page-address > bdi").first();
+  const sheet = page.locator(".sq-focus-page[data-kind='link']");
+  for (const name of [
+    "ok.ai",
+    "example.org",
+    "mmwwmmww.com",
+    "illinitillit.it",
+    "MÜNCHEN-WEB.DE",
+  ]) {
+    const ems = emsWide(name);
+    const { lines, fills } = await sheet.evaluate(
+      (el, [text, wide]) => {
+        const own = el.querySelector<HTMLElement>(".sq-focus-page-address > bdi");
+        if (!own) throw new Error("no site");
+        el.style.setProperty("--ems", wide);
+        own.textContent = text;
+        const range = document.createRange();
+        range.selectNodeContents(own);
+        const { fontSize, lineHeight } = getComputedStyle(own);
+        const free = fontSize !== "184px";
+        return {
+          lines: Math.round(own.offsetHeight / Number.parseFloat(lineHeight)),
+          fills: free ? range.getBoundingClientRect().width / own.offsetWidth : 1,
+        };
+      },
+      [name, ems.toFixed(2)] as const,
+    );
+    expect(lines, name).toBe(1);
+    expect(fills, name).toBeGreaterThan(0.8);
+  }
+  await expect(site).toBeVisible();
   await openStory(page, story("link"));
-  expect(await size()).toBe("34px");
   // Taller than the room: from the same top as a short note, its first line first.
   await openStory(page, story("note-longest"));
   const longest = await page.locator(".sq-focus-page[data-kind='note']").boundingBox();

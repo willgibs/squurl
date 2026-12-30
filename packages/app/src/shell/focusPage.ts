@@ -27,6 +27,22 @@ const TITLE_MAX = 1000;
 const LINE_MAX = 100_000;
 const BREAK = /\r\n|[\n\r\u2028\u2029]/;
 
+/**
+ * How many times its type size a word is wide, set in the semibold as closely as on a sheet, and never
+ * less than it is: letters by their real widths in a few groups, a script beyond Latin as a square.
+ */
+export function emsWide(word: string): number {
+  let ems = 0;
+  for (const ch of word) {
+    if (/[ijlI1.,:;'|!-]/.test(ch)) ems += 0.26;
+    else if (/[frt/]/.test(ch)) ems += 0.36;
+    else if (/[mwMW@%]/.test(ch)) ems += 0.87;
+    else if (/[a-z0-9]/.test(ch)) ems += 0.54;
+    else ems += ch.charCodeAt(0) < 0x250 ? 0.7 : 1;
+  }
+  return ems;
+}
+
 // Records are replaced, never mutated, when they change (as labels.ts relies on).
 const pages = new WeakMap<Item, FocusPage | null>();
 

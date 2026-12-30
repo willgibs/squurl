@@ -332,7 +332,7 @@ In order: title, source, collections and tags in one row of chips, what can be a
 - Command-I hides and shows it at any width, the picture glides to its new room, and the choice is remembered. Left alone, it steps aside under 832 px. Shown there, it still stands beside the picture, never over it.
 - While it is hidden, one line under the picture gives its name and source, and recedes with the controls.
 - Close and the Inspector's button share a capsule at the top right that never recedes.
-- A note's words, a link's address and a file's type are set large on the ground, each saying only what the label does not.
+- **Without a picture:** a note's words are set large on the ground. A link stands on a sheet in a page's shape (16 by 10), its site as large as one line lets it be and the path quiet under it, and a file on a sheet of paper (4 by 5) with its type large at the top. Each stands where its picture would and says only what the label does not. While a page is visited for its picture a light goes over its sheet, and the picture takes the sheet's place.
 
 **Details** (the parts of a picture somebody pointed at, `packages/app/src/pointed`):
 
