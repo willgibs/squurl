@@ -470,7 +470,7 @@ export class GridController<Id, R> implements Ground<Id> {
       this.opts.recordCapacity,
       () => this.retryRecords(),
     );
-    if (had) this.records.takeOver(had);
+    if (had) this.records.takeOver(had, new Set(this.visible.flatMap((i) => this.rows.idsAt(i))));
     if (holds) this.holding ||= window.setTimeout(() => this.letGo(), HOLD_MS);
     this.loadPages(null);
     if (!holds) this.refreshMapping();
@@ -478,6 +478,8 @@ export class GridController<Id, R> implements Ground<Id> {
   }
   /** The timer that runs while the rows are still those of the query before. */
   private holding = 0;
+  /** The query whose rows the grid has: for a moment still the one before. */
+  rowsOf: GridSource<Id, R> | null = null;
   /** The rows of the query before have gone, and those of this one are not here yet. */
   private bare = false;
   /** The place the rows are of (`GridSource.place`), and whether they are to be another's. */
@@ -639,6 +641,7 @@ export class GridController<Id, R> implements Ground<Id> {
       this.clearRows((id) => next.has(id));
     }
     this.bare = false;
+    this.rowsOf = this.source;
     this.resumeCursor = page.nextCursor;
     this.pageAttempts = 0;
     this.total = page.total;

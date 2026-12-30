@@ -14,14 +14,14 @@ const shown = (page: Page) =>
     if (!ctl) return [] as string[];
     return Array.from({ length: ctl.rows.count }, (_, i) => String(ctl.rows.idAt(i)));
   });
-/** What the core answers for the story's picture (the window's rows must equal it). */
+/** The story's picture and what the core finds nearest to it: the window's rows must equal it. */
 const nearest = (page: Page, limit: number, filter: ItemFilter = {}) =>
   page.evaluate(
     async ([limit, filter]) => {
       const m = window.__likeMock;
       if (!m) return [] as string[];
       const r = await m.client.call("items.similar", { id: m.source, limit, filter });
-      return r.rows.map((row) => String(row[0]));
+      return [String(m.source), ...r.rows.map((row) => String(row[0]))];
     },
     [limit, filter] as const,
   );
@@ -31,7 +31,7 @@ async function open(page: Page, story: string): Promise<void> {
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
 }
 
-test("More like this in the card's menu gives the chip and the nearest pictures first", async ({
+test("More like this in the card's menu gives the chip, and the nearest pictures after the picture itself", async ({
   page,
 }) => {
   await openStory(page, "app-collections--item-menu-picture");
@@ -56,8 +56,7 @@ test("More like this in the card's menu gives the chip and the nearest pictures 
     return (r?.rows ?? []).map((x) => String(x[0]));
   }, id);
   expect(want.length).toBeGreaterThan(0);
-  await expect.poll(() => shown(page)).toEqual(want);
-  expect(want).not.toContain(id);
+  await expect.poll(() => shown(page)).toEqual([id, ...want]);
 });
 
 test("a tag chip narrows the pictures compared; × leaves and the window's order returns", async ({
@@ -183,7 +182,8 @@ test("while pictures are read the end line says so; what was read then waits abo
   // The story stands at the end of the rows, where nothing that comes by itself moves them.
   const before = await shown(page);
   await page.evaluate(() => window.__likeMock?.library.finishAnalysis());
-  await expect(endLine(page)).toContainText(`These are the ${before.length + 2} pictures`);
+  // The picture asked about is not one of those that look like it.
+  await expect(endLine(page)).toContainText(`These are the ${before.length + 1} pictures`);
   await expect
     .poll(() => page.evaluate(() => window.__squurlShell?.grid?.controller.waiting))
     .toBe(2);

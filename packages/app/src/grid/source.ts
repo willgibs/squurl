@@ -115,9 +115,10 @@ export class RecordCache<Id, R> {
    * What another list read of the same library stands in until it has been read here: a card in both
    * keeps its picture.
    */
-  takeOver(other: RecordCache<Id, R>): void {
-    for (const [id, record] of other.cache) {
-      if (this.cache.has(id)) continue;
+  takeOver(other: RecordCache<Id, R>, ids: Iterable<Id>): void {
+    for (const id of ids) {
+      const record = other.cache.get(id);
+      if (record === undefined || this.cache.has(id)) continue;
       this.cache.set(id, record);
       this.old.add(id);
     }
