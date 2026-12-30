@@ -4,6 +4,7 @@
 // "Squurl labels" chunk or written by hand for those sample items. Nothing here looks at pixels:
 // the sample labels illustrate, they are not claimed to be true of the generated pictures.
 
+import { colorPlace, NO_COLOR } from "@squurl/api/color-order";
 import { removeInvisible } from "@squurl/api/invisible";
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import { isPage } from "@squurl/api/page-card";
@@ -59,7 +60,12 @@ interface Reading {
   palette?: PaletteEntry[];
   /** Its distance to other items, measured by the Swift core and given with the library. */
   apart?: ReadonlyMap<ItemID, number>;
+  /** Its place in the order `by_likeness`, worked out by the Swift core and given with the library. */
+  likeness?: number;
 }
+
+/** The pictures without a given place in the order `by_likeness` begin here: past any that has one. */
+const AFTER_GIVEN = 1_000_000;
 
 /** A reading of `text` in `languages`, cut once to the contract's limit. */
 function reading(
@@ -298,11 +304,12 @@ export class MockAnalysis {
    */
   seed(given?: Map<ItemID, GivenReading>): void {
     if (given) {
-      for (const [id, { palette, text, languages, labels, apart }] of given) {
+      for (const [id, { palette, text, languages, labels, apart, likeness }] of given) {
         this.readings.set(id, {
           ...reading("done", text, languages, labels),
           ...(palette ? { palette } : {}),
           ...(apart ? { apart } : {}),
+          ...(likeness === undefined ? {} : { likeness }),
         });
       }
       return;
@@ -404,6 +411,18 @@ export class MockAnalysis {
   /** How far apart two pictures look, where the library came with that; else undefined. */
   measuredDistance(a: ItemID, b: ItemID): number | undefined {
     return this.readings.get(a)?.apart?.get(b);
+  }
+
+  /**
+   * A picture's place in the order `by_likeness`: the one the library came with. The mock sees no
+   * likeness in any other, and gathers those by color after them. What has no picture that was read
+   * comes last.
+   */
+  likenessPlace(row: ItemRow): number {
+    const place = this.readings.get(row.id)?.likeness;
+    if (place !== undefined) return place;
+    const color = colorPlace(this.fields(row).palette);
+    return (color === NO_COLOR ? 2 : 1) * AFTER_GIVEN + color;
   }
 
   /** What a search reads as the picture's labels, once the reading is done. */

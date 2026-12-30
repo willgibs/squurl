@@ -5,7 +5,7 @@ generated from them or tested against them. The contract's version is `API_VERSI
 It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards"), the
 pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textAmount` and
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
-a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
+a search by how well it fits (see "Best match") and any query by color (see "By color") or by likeness (see "By likeness"), says what
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
 picture (see "Contact sheets"), points at parts of one (see "Details"), says what one shows (see
 "Descriptions"), visits the page of a link for its picture when the person asks (see "The picture of
@@ -1132,6 +1132,24 @@ one thin orange line is black. The lightness is the whole picture's, because tha
 has beside another. No color lies nearer than 0.00000002 to an edge where step 1 rounds, so the
 arithmetic of the machine does not matter. `conformance/color-order.json` holds palettes with their
 place, which both cores' unit tests read.
+
+**By likeness.** `ItemSort` `by_likeness` (since 1.1.0) is one walk through every picture on which what
+looks alike lies near each other, and one kind passes into the next. It goes with every filter and
+changes no result: a filter leaves pictures out of the walk and keeps the others in its order. It is
+never the order when `sort` is left out. An item with no picture that has been read has no place on the
+walk and comes after it, `newest` first. Paging skips and repeats nothing while the library stays the
+same.
+
+- **How near is what `items.similar` measures.** The rule promises neighbors, and no numbers: which
+  picture the walk begins with, and which way it goes, is the core's to choose, and another core may
+  walk another way. The same library gives the same walk.
+- **It holds still.** The walk is kept with the library's derived files and goes on from there: a new
+  picture is put beside the one most like it, one that goes leaves its neighbors as they were. Only when
+  many have come since is it straightened, in small steps from where all of them were.
+- **It fills a square as well as a line.** Laid along a Hilbert curve, picture `i` of `n` at the share
+  `(i + 0.5) / n` of its length, neighbors on every side look alike, and one picture more moves each
+  other by one step at most. `src/likeness-order.ts` says where on the square a share of the curve lies;
+  the app's wall is drawn by it.
 
 **Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
 A record is `active` or `revoked`; the person may delete a revoked one (`clients.remove`, CONFLICT

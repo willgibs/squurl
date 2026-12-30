@@ -323,8 +323,8 @@ function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
 /**
  * A row's place: numbers compared in turn, then the item id. For `nearest_color` the numbers are
  * the rounded distance in tenths (VIVID_AFTER more for a picture found only by its vivid color), the
- * matching entry's share negated and the added time negated, for `best_match` how the words fit (`matchRank`) and for `by_color` the palette's place
- * (`colorPlace`), each with the added time negated, all ascending; every other order has one number.
+ * matching entry's share negated and the added time negated, for `best_match` how the words fit (`matchRank`), for `by_color` the palette's place
+ * (`colorPlace`) and for `by_likeness` the picture's (`likenessPlace`), each with the added time negated, all ascending; every other order has one number.
  * What comes closest to a search has its own (`closest`), ascending too.
  */
 type Key = [number[], string];
@@ -337,6 +337,7 @@ const KEY_WIDTH: Partial<Record<ItemSort, number>> = {
   nearest_color: 3,
   best_match: 2,
   by_color: 2,
+  by_likeness: 2,
 };
 
 function sortKey(lib: MockLibrary, row: ItemRow, q: Query, text: string[]): number[] {
@@ -346,6 +347,7 @@ function sortKey(lib: MockLibrary, row: ItemRow, q: Query, text: string[]): numb
   if (q.sort === "by_color") {
     return [colorPlace(lib.analysis.fields(row).palette), -row.addedAt];
   }
+  if (q.sort === "by_likeness") return [lib.analysis.likenessPlace(row), -row.addedAt];
   if (q.sort === "nearest_color") {
     const m = colorMatch(lib.analysis.fields(row).palette, q.filter.color as number);
     if (!m) throw new Error("a row past the color filter has a match");

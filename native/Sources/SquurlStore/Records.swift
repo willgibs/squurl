@@ -227,15 +227,18 @@ extension ItemFilter {
 /// `byColor` orders by a number worked out from an item's palette, the smallest first, then as
 /// `newest`. The store has no color science of its own: who asks brings the rule
 /// (`queryLayout`'s `place`), and without it this orders as `newest`.
+///
+/// `byLikeness` orders by the places who asks brings (`queryLayout`'s `places`): items without one
+/// come last, as `newest` has them, and without any this orders as `newest`.
 public enum ItemSort: String, Hashable, Sendable, Codable {
-    case newest, oldest, mostViewed, nearestColor, bestMatch, byColor
+    case newest, oldest, mostViewed, nearestColor, bestMatch, byColor, byLikeness
 }
 
 /// Where the next page starts. Opaque to clients; `token` is safe to send over the wire.
 public struct PageCursor: Hashable, Sendable, Codable {
     var key: Int64
     /// The keys after the first, for an order with more than one (`nearestColor`, `bestMatch`,
-    /// `byColor`, and what comes closest).
+    /// `byColor`, `byLikeness`, and what comes closest).
     var rest: [Int64] = []
     var id: String
 

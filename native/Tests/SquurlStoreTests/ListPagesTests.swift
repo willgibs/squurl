@@ -247,7 +247,8 @@ enum ChanceLibrary {
             case .bestMatch where !phrases.isEmpty || match != nil: keys = [fits[id] ?? 0, -added]
             case .byColor where place != nil: keys = [Int64(place!(colors)), -added]
             case .mostViewed: keys = [row["view_count"]]
-            case .newest, .oldest, .nearestColor, .bestMatch, .byColor: keys = [added]
+            // Nor has any picture a place where none are brought.
+            case .newest, .oldest, .nearestColor, .bestMatch, .byColor, .byLikeness: keys = [added]
             }
             list.append((LibraryStore.layoutRow(row), keys))
         }
