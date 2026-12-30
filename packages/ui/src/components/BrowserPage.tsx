@@ -112,17 +112,17 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
   return (
     <section ref={page} className="sq-settings-page" aria-labelledby={id}>
       <header className="sq-settings-page-header">
-        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-settings-title">
           Browser
         </h1>
-        <p className="sq-agents-lede">
+        <p className="sq-settings-lede">
           Save images, links and pages from your browser with the Squurl extension. They arrive in
           your library.
         </p>
       </header>
       {(props.notices ?? []).map((n) => (
-        <div key={n.id} className="sq-agents-panel sq-agents-banner" role="alert">
-          <span className="sq-agents-grow">{n.text}</span>
+        <div key={n.id} className="sq-settings-panel sq-settings-banner" role="alert">
+          <span className="sq-settings-grow">{n.text}</span>
           <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
             Dismiss
           </Button>
@@ -136,8 +136,8 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
               {props.onGetExtension && !props.browsers.some((b) => b.extensionSeenAt) ? (
                 <ExtensionRow onGet={props.onGetExtension} />
               ) : null}
-              <h2 className="sq-agents-h2">Browsers on this Mac</h2>
-              <ul className="sq-agents-panel sq-agents-list">
+              <h2 className="sq-settings-h2">Browsers on this Mac</h2>
+              <ul className="sq-settings-panel sq-settings-list">
                 {props.browsers.map((b) => (
                   <BrowserRow
                     key={b.id}
@@ -170,7 +170,7 @@ export function BrowserPage(props: BrowserPageProps): ReactElement {
 function ExtensionRow({ onGet }: { onGet: () => void }): ReactElement {
   const id = useId();
   return (
-    <div className="sq-agents-panel sq-browser-extension">
+    <div className="sq-settings-panel sq-browser-extension">
       <div className="sq-settings-row">
         <div className="sq-settings-row-text">
           <span className="sq-settings-row-title">The Squurl extension</span>
@@ -216,7 +216,7 @@ function BrowserRow({
   const name = browserName(browser.name);
   return (
     <li className="sq-settings-row sq-browser-row" aria-busy={pending || undefined}>
-      <AppTile className="sq-agents-tile" icon={browser.icon}>
+      <AppTile className="sq-settings-tile" icon={browser.icon}>
         {tileLetter(browser.name)}
       </AppTile>
       <div className="sq-settings-row-text">
@@ -264,7 +264,7 @@ function PlaceNote({
 }): ReactElement {
   const id = useId();
   return (
-    <div className="sq-agents-panel sq-browser-place">
+    <div className="sq-settings-panel sq-browser-place">
       <Icon icon={Info} />
       <div className="sq-settings-row-text">
         <span id={`${id}-title`} className="sq-browser-place-title">
@@ -303,18 +303,18 @@ function NoBrowser({
   // Still, with its label, while its read is on its way (as a switch is while its change is).
   const reading = useRef(false);
   return (
-    <section className="sq-agents-panel sq-agents-fault" role="status" aria-labelledby={id}>
-      <span className="sq-agents-fault-icon" aria-hidden="true">
+    <section className="sq-settings-panel sq-settings-fault" role="status" aria-labelledby={id}>
+      <span className="sq-settings-fault-icon" aria-hidden="true">
         <Icon icon={Globe} />
       </span>
-      <h2 id={id} className="sq-agents-fault-title">
+      <h2 id={id} className="sq-settings-fault-title">
         No browser on this Mac can use the extension
       </h2>
-      <p className="sq-agents-fault-text">
+      <p className="sq-settings-fault-text">
         Squurl’s extension works in Google Chrome, Microsoft Edge, Brave, Arc and Chromium. Install
         one of them, then choose Look Again.
       </p>
-      <span className="sq-agents-fault-actions">
+      <span className="sq-settings-fault-actions">
         <Button
           variant="ink"
           onClick={(e) => {

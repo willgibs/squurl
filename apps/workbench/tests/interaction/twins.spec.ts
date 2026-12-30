@@ -21,7 +21,7 @@ test("twins show their pairing dates, a line under the rows, and Rename… first
   await open(page);
   const rows = paired(page).getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  const subs = rows.locator(".sq-agents-sub");
+  const subs = rows.locator(".sq-settings-sub");
   await expect(subs.nth(0)).toHaveText(/^Read · (last used .+|not used yet)$/);
   const twin = /^Read · paired [A-Z][a-z]{2} \d{1,2} · (used .+|not used yet)$/;
   await expect(subs.nth(1)).toHaveText(twin);
@@ -82,7 +82,7 @@ test("Rename sends once, the name changes once the core confirms, and the line g
   const list = await page.evaluate(() => window.__settingsMock?.list());
   expect(list?.clients.map((c) => c.name)).toContain("Claude Code (garden site)");
   await expect(paired(page).getByText(LINE)).toHaveCount(0);
-  await expect(rows.locator(".sq-agents-sub").nth(1)).toHaveText(
+  await expect(rows.locator(".sq-settings-sub").nth(1)).toHaveText(
     /^Read · (last used .+|not used yet)$/,
   );
   await expect(more).toHaveCount(0);

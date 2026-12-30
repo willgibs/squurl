@@ -26,11 +26,11 @@ const insets = (page: Page) =>
       ),
     ].filter(seen);
     return {
-      headings: [...main.querySelectorAll("h1, h2, .sq-agents-lede")]
-        .filter((el) => seen(el) && !el.closest(".sq-agents-panel, .sq-settings-about"))
+      headings: [...main.querySelectorAll("h1, h2, .sq-settings-lede")]
+        .filter((el) => seen(el) && !el.closest(".sq-settings-panel, .sq-settings-about"))
         .map((el) => Math.round(text(el).left - left)),
       rows: rows.map((row) => {
-        const card = (row.closest(".sq-agents-panel") as HTMLElement).getBoundingClientRect();
+        const card = (row.closest(".sq-settings-panel") as HTMLElement).getBoundingClientRect();
         const things = [...row.children].filter(seen).map((el) => el.getBoundingClientRect());
         return {
           of: row.textContent?.slice(0, 40),

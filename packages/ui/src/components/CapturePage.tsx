@@ -94,17 +94,17 @@ export function CapturePage(props: CapturePageProps): ReactElement {
   return (
     <section className="sq-settings-page sq-capture" aria-labelledby={id}>
       <header className="sq-settings-page-header">
-        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-settings-title">
           Capture
         </h1>
-        <p className="sq-agents-lede">
+        <p className="sq-settings-lede">
           Squurl adds what appears in the folders you choose, and what you save on your iPhone. It
           keeps its own copy of every file.
         </p>
       </header>
       {(props.notices ?? []).map((n) => (
-        <div key={n.id} className="sq-agents-panel sq-agents-banner" role="alert">
-          <span className="sq-agents-grow">{n.text}</span>
+        <div key={n.id} className="sq-settings-panel sq-settings-banner" role="alert">
+          <span className="sq-settings-grow">{n.text}</span>
           <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
             Dismiss
           </Button>
@@ -112,14 +112,14 @@ export function CapturePage(props: CapturePageProps): ReactElement {
       ))}
       {props.status !== "ready" ? null : (
         <>
-          <div className="sq-agents-h2-row">
-            <h2 className="sq-agents-h2">Folders Squurl watches</h2>
+          <div className="sq-settings-h2-row">
+            <h2 className="sq-settings-h2">Folders Squurl watches</h2>
             {props.folders.length > 0 && props.onAdd ? (
               <AddFolder onAdd={props.onAdd} limit={props.limit} />
             ) : null}
           </div>
           {props.folders.length === 0 ? (
-            <div className="sq-agents-panel sq-capture-empty">
+            <div className="sq-settings-panel sq-capture-empty">
               <Icon icon={FolderDown} size={22} />
               <h3 className="sq-capture-empty-title">No folders yet</h3>
               <p className="sq-settings-row-detail">
@@ -129,13 +129,13 @@ export function CapturePage(props: CapturePageProps): ReactElement {
               {props.onAdd ? <AddFolder onAdd={props.onAdd} limit={props.limit} /> : null}
             </div>
           ) : (
-            <ul className="sq-agents-panel sq-agents-list">
+            <ul className="sq-settings-panel sq-settings-list">
               {props.folders.map((f) => (
                 <FolderRow key={f.id} folder={f} {...props} />
               ))}
             </ul>
           )}
-          <h2 className="sq-agents-h2">From your iPhone</h2>
+          <h2 className="sq-settings-h2">From your iPhone</h2>
           <PhoneSection {...props} />
         </>
       )}
@@ -296,7 +296,7 @@ function PhoneSection({
 }: CapturePageProps): ReactElement {
   if (phone.state === "off") {
     return (
-      <div className="sq-agents-panel">
+      <div className="sq-settings-panel">
         <PhoneRow
           icon={<Icon icon={CloudOff} size={18} />}
           title="iCloud Drive is off on this Mac"
@@ -307,7 +307,7 @@ function PhoneSection({
   }
   if (phone.state === "new" || phone.code) {
     return (
-      <div className="sq-agents-panel sq-capture-code">
+      <div className="sq-settings-panel sq-capture-code">
         <IphoneCode />
         <div className="sq-capture-steps">
           <ol>
@@ -328,7 +328,7 @@ function PhoneSection({
   }
   if (phone.state === "wait") {
     return (
-      <div className="sq-agents-panel">
+      <div className="sq-settings-panel">
         <PhoneRow
           icon={<Icon icon={Smartphone} size={18} />}
           title="Waiting for the first item"
@@ -343,7 +343,7 @@ function PhoneSection({
     );
   }
   return (
-    <div className="sq-agents-panel">
+    <div className="sq-settings-panel">
       <PhoneRow
         icon={<Icon icon={Smartphone} size={18} />}
         title={phone.title}

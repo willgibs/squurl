@@ -202,8 +202,8 @@ function ConnectBody({
         />
         <p className="sq-connect-where">{entry?.where}</p>
         {shown?.state === "failed" ? (
-          <div className="sq-agents-panel sq-agents-banner sq-connect-fault" role="alert">
-            <span className="sq-agents-grow">
+          <div className="sq-settings-panel sq-settings-banner sq-connect-fault" role="alert">
+            <span className="sq-settings-grow">
               Could not get the text for {entry?.label}. {shown.message}
             </span>
           </div>
@@ -218,15 +218,15 @@ function ConnectBody({
           copy this again.
         </p>
         {copied === "refused" ? (
-          <div className="sq-agents-panel sq-agents-banner sq-connect-fault" role="alert">
-            <span className="sq-agents-grow">
+          <div className="sq-settings-panel sq-settings-banner sq-connect-fault" role="alert">
+            <span className="sq-settings-grow">
               Could not copy. Select the text above and copy it yourself.
             </span>
           </div>
         ) : null}
       </div>
       <div className="sq-connect-foot">
-        <span className="sq-agents-sub" role="status">
+        <span className="sq-settings-sub" role="status">
           {copied === "copied" ? (entry?.after ?? "") : ""}
         </span>
         <span className="sq-connect-actions">

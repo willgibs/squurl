@@ -110,7 +110,7 @@ test("a license of 400 lines scrolls in the page; a long name ends in an ellipsi
 test("a file the host cannot read shows the sentence in place of the box", async ({ page }) => {
   await openStory(page, "app-settings--licenses-refused");
   await expect(settings(page).getByRole("alert")).toHaveText("Could not read the licenses.");
-  await expect(settings(page).locator(".sq-agents-panel")).toHaveCount(0);
+  await expect(settings(page).locator(".sq-settings-panel")).toHaveCount(0);
 });
 
 test("a file with no packages leaves the box out and counts none", async ({ page }) => {
@@ -118,7 +118,7 @@ test("a file with no packages leaves the box out and counts none", async ({ page
   await expect(settings(page)).toContainText(
     "0 libraries. The list is made from the app’s own build.",
   );
-  await expect(settings(page).locator(".sq-agents-panel")).toHaveCount(0);
+  await expect(settings(page).locator(".sq-settings-panel")).toHaveCount(0);
 });
 
 test("without the host member the licenses row is absent", async ({ page }) => {

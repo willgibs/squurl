@@ -88,16 +88,16 @@ export function WhatsNewPage(props: WhatsNewPageProps): ReactElement {
         About
       </button>
       <header className="sq-settings-page-header">
-        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-settings-title">
           What’s New
         </h1>
-        <p className="sq-agents-lede">
+        <p className="sq-settings-lede">
           Notes for each version, newest first. They come with the app, so reading them needs no
           connection.
         </p>
       </header>
       {latest ? (
-        <div className="sq-agents-panel sq-whatsnew-latest">
+        <div className="sq-settings-panel sq-whatsnew-latest">
           <h2 className="sq-whatsnew-version">
             Version {latest.version}
             {latest.date ? <span className="sq-whatsnew-date">{latest.date}</span> : null}
@@ -107,8 +107,8 @@ export function WhatsNewPage(props: WhatsNewPageProps): ReactElement {
       ) : null}
       {earlier.length > 0 ? (
         <>
-          <h2 className="sq-agents-h2">Earlier versions</h2>
-          <div className="sq-agents-panel">
+          <h2 className="sq-settings-h2">Earlier versions</h2>
+          <div className="sq-settings-panel">
             {earlier.map((n) => (
               <Earlier key={n.version} notes={n} />
             ))}

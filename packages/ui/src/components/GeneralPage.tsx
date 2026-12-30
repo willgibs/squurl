@@ -223,8 +223,8 @@ function UpdatesGroup({ view }: { view: UpdatesGroupView }): ReactElement {
   const auto = view.automatic ? <AutomaticRow {...view.automatic} /> : null;
   return (
     <>
-      <h2 className="sq-agents-h2">Updates</h2>
-      <div className="sq-agents-panel">
+      <h2 className="sq-settings-h2">Updates</h2>
+      <div className="sq-settings-panel">
         {view.statusFirst ? row : auto}
         {view.statusFirst ? auto : row}
       </div>
@@ -319,14 +319,14 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
   return (
     <section className="sq-settings-page" aria-labelledby={id}>
       <header className="sq-settings-page-header">
-        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-settings-title">
           General
         </h1>
-        <p className="sq-agents-lede">
+        <p className="sq-settings-lede">
           How Squurl looks, where your library lives, and how Squurl stays up to date.
         </p>
       </header>
-      <div className="sq-agents-panel">
+      <div className="sq-settings-panel">
         <SettingsRow
           title="Appearance"
           end={
@@ -343,8 +343,8 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
         ) : null}
         {props.anyApp ? <AnyAppRow {...props.anyApp} /> : null}
       </div>
-      <h2 className="sq-agents-h2">Library</h2>
-      <div className="sq-agents-panel">
+      <h2 className="sq-settings-h2">Library</h2>
+      <div className="sq-settings-panel">
         <SettingsRow
           title="Location"
           detail={
@@ -375,8 +375,8 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           <EarlierLibraryRow key={view.id} view={view} />
         ))}
       </div>
-      <h2 className="sq-agents-h2">Backups and history</h2>
-      <div className="sq-agents-panel">
+      <h2 className="sq-settings-h2">Backups and history</h2>
+      <div className="sq-settings-panel">
         <SettingsRow title="Backups" detail={props.backupLine} />
         <SettingsRow title="Items in the Trash" detail={props.trashLine} />
         <SettingsRow title="Agent activity" detail={props.activityLine} />

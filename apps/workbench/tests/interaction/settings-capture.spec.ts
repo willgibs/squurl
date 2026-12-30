@@ -345,7 +345,7 @@ test("hostile names and paths keep the row's shape and the sentence's order", as
     ),
   );
   await expect(rows(page)).toHaveCount(2);
-  const panel = settings(page).locator(".sq-capture .sq-agents-list");
+  const panel = settings(page).locator(".sq-capture .sq-settings-list");
   const fit = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth);
   expect(fit).toBe(true);
   const name = rows(page).first().locator(".sq-capture-name");

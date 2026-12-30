@@ -79,10 +79,10 @@ export function LicensesPage(props: LicensesPageProps): ReactElement {
         About
       </button>
       <header className="sq-settings-page-header">
-        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-settings-title">
           Open-Source Licenses
         </h1>
-        <p className="sq-agents-lede">
+        <p className="sq-settings-lede">
           Squurl is built with these libraries and uses each under the license shown. Choose one to
           read it.
         </p>
@@ -94,7 +94,7 @@ export function LicensesPage(props: LicensesPageProps): ReactElement {
       ) : props.libraries ? (
         <>
           {props.libraries.length > 0 ? (
-            <div className="sq-agents-panel">
+            <div className="sq-settings-panel">
               {props.libraries.map((l, i) => (
                 // Names may repeat across versions; the file's order is the identity.
                 // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.

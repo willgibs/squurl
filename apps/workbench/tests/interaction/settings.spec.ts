@@ -502,7 +502,7 @@ test("hostile names are plain text and never break the layout", async ({ page })
   }
   expect(names).toContain("Unnamed app");
   // Every row keeps its controls inside the panel, however long the name.
-  const panelBox = await s.locator(".sq-agents-list").first().boundingBox();
+  const panelBox = await s.locator(".sq-settings-list").first().boundingBox();
   const more = s.getByRole("button", { name: /^More for / });
   for (const b of await more.all()) {
     const box = await b.boundingBox();

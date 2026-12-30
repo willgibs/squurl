@@ -62,7 +62,7 @@ function DetailsBox({
     return () => clearTimeout(timer);
   }, [copied, initialCopied]);
   return (
-    <div className="sq-agents-panel">
+    <div className="sq-settings-panel">
       <div className="sq-settings-row">
         <div className="sq-settings-row-text">
           <span className="sq-settings-row-title">Details</span>
@@ -154,13 +154,13 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           <BrandMark height={40} />
         </span>
         <div>
-          <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+          <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-settings-title">
             Squurl
           </h1>
           {props.version ? <VersionLine line={props.version} /> : null}
         </div>
       </header>
-      <div className="sq-agents-panel">
+      <div className="sq-settings-panel">
         <button
           ref={props.whatsNewRef}
           type="button"
@@ -177,8 +177,8 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           <Icon icon={ChevronRight} />
         </button>
       </div>
-      <h2 className="sq-agents-h2">Credits</h2>
-      <div className="sq-agents-panel">
+      <h2 className="sq-settings-h2">Credits</h2>
+      <div className="sq-settings-panel">
         {props.onLicenses ? (
           <button
             ref={props.licensesRef}
