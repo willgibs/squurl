@@ -84,39 +84,44 @@ const GROUNDS = {
 } as const satisfies Record<TileWords["kind"], readonly (readonly [string, string])[]>;
 
 const FACES = {
-  note: '500 100px ui-serif, "New York", Georgia, serif',
-  link: "600 100px system-ui, -apple-system, sans-serif",
-  file: "700 100px system-ui, -apple-system, sans-serif",
+  note: (size: number) => `500 ${size}px ui-serif, "New York", Georgia, serif`,
+  link: (size: number) => `600 ${size}px system-ui, -apple-system, sans-serif`,
+  file: (size: number) => `700 ${size}px system-ui, -apple-system, sans-serif`,
 } as const;
-/** The space between two lines, in sizes of the type; and the largest type, in shares of the tile. */
-const LEADING = { note: 1.12, link: 1.08, file: 1 } as const;
-const LARGEST = { note: 0.24, link: 0.2, file: 0.34 } as const;
+/** In sizes of the type: the space between two lines, and that between two letters. */
+const LEADING = { note: 1.14, link: 1.1, file: 1 } as const;
+const TRACKING = { note: -0.005, link: -0.015, file: -0.02 } as const;
+/** The largest type, in shares of the tile's side. */
+const LARGEST = { note: 0.24, link: 0.2, file: 0.36 } as const;
 /** Smaller than this, in points, type is lines. */
 const LINES = 3.2;
+/** Each try is this much smaller than the one before. */
+const LESS = 0.93;
 
 type Draws = Pick<
   OffscreenCanvasRenderingContext2D,
   "font" | "fillStyle" | "fillRect" | "fillText" | "measureText" | "textBaseline" | "globalAlpha"
 > & { letterSpacing: string };
 
-/** The words in lines no wider than `room`; null where one word is wider than that by itself. */
+/** Where a line may end: at a space, before a dot and after a hyphen of an address, and between the
+ * letters of scripts that are written without spaces. */
+const ENDS =
+  /(?<=\s)|(?<=\S)(?=\.\S)|(?<=-)(?=\S)|(?<=[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}])(?=[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}])/u;
+
+/** The words in lines no wider than `room`; null where a part is wider than that by itself. */
 export function linesOf(
   words: string,
   room: number,
   wide: (text: string) => number,
 ): string[] | null {
-  // A site is cut at its dots, for it has no spaces.
-  const parts = words.includes(" ") ? words.split(" ") : words.split(/(?<=.)(?=\.)/);
-  const between = words.includes(" ") ? " " : "";
   const lines: string[] = [];
-  for (const part of parts) {
-    const last = lines.at(-1);
-    const joined = last === undefined ? part : `${last}${between}${part}`;
-    if (last !== undefined && wide(joined) <= room) lines[lines.length - 1] = joined;
-    else if (wide(part) <= room) lines.push(part);
+  for (const part of words.split(ENDS)) {
+    const joined = (lines.at(-1) ?? "") + part;
+    if (lines.length > 0 && wide(joined.trimEnd()) <= room) lines[lines.length - 1] = joined;
+    else if (wide(part.trimEnd()) <= room) lines.push(part);
     else return null;
   }
-  return lines;
+  return lines.map((line) => line.trimEnd());
 }
 
 /**
@@ -132,41 +137,29 @@ export function drawWords(at: Draws, { kind, words, ground }: TileWords, w: numb
   const side = Math.min(w, h);
   const inset = side * 0.1;
   const [room, high] = [w - 2 * inset, h - 2 * inset];
-  at.font = FACES[kind];
-  at.letterSpacing = kind === "note" ? "-0.5px" : "-2px";
-  // Measured once at 100 points: a width grows with the size.
-  const measured = new Map<string, number>();
-  const wide = (text: string) => {
-    let width = measured.get(text);
-    if (width === undefined) {
-      width = at.measureText(text).width / 100;
-      measured.set(text, width);
-    }
-    return width;
-  };
+  const face = FACES[kind];
+  // Measured at each size: the system's faces have other shapes for small type, and those are wider.
+  const wide = (text: string) => at.measureText(text).width;
   let size = Math.sqrt(w * h) * LARGEST[kind];
-  let lines: string[] | null = null;
-  for (let step = 0; step < 24; step++) {
-    lines = linesOf(words, room, (text) => wide(text) * size);
-    if (lines && lines.length * size * LEADING[kind] <= high) break;
-    size *= 0.92;
-  }
-  if (!lines) {
-    // One word that never fits is as large as the room is wide.
-    size = Math.min(size, room / Math.max(0.01, wide(words)));
-    lines = [words];
+  let lines: string[] = [];
+  for (let step = 0; step < 40; step++, size *= LESS) {
+    at.font = face(size);
+    at.letterSpacing = `${TRACKING[kind] * size}px`;
+    const fit = linesOf(words, room, wide);
+    if (fit && fit.length * size * LEADING[kind] <= high) {
+      lines = fit;
+      break;
+    }
   }
   const leading = size * LEADING[kind];
   if (size < LINES) {
     at.globalAlpha = 0.45;
     lines.slice(0, Math.max(1, Math.floor(high / leading))).forEach((line, i) => {
-      at.fillRect(inset, inset + i * leading, Math.min(room, wide(line) * size), leading * 0.45);
+      at.fillRect(inset, inset + i * leading, Math.min(room, wide(line)), leading * 0.45);
     });
     at.globalAlpha = 1;
     return;
   }
-  at.font = FACES[kind].replace("100px", `${size}px`);
-  at.letterSpacing = `${(kind === "note" ? -0.005 : -0.02) * size}px`;
   at.textBaseline = "alphabetic";
   // A note begins at the top as a page does; a name stands at the foot as a label does.
   const top = kind === "note" ? inset : h - inset - lines.length * leading;
