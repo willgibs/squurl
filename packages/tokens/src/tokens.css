@@ -452,6 +452,7 @@
   --sq-rise-bar: 0px;
   --sq-shift-panel: 0px;
   --sq-rise-line: 0px;
+  --sq-press-scale: 1;
   --sq-scale-palette-from: 1;
   --sq-scale-tick-from: 1;
 }
@@ -473,6 +474,7 @@
     --sq-rise-bar: 0px;
     --sq-shift-panel: 0px;
     --sq-rise-line: 0px;
+    --sq-press-scale: 1;
     --sq-scale-palette-from: 1;
     --sq-scale-tick-from: 1;
   }
