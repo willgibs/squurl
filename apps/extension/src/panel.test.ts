@@ -85,6 +85,22 @@ describe("what the panel shows", () => {
     expect(view.actions).toEqual(["show"]);
   });
 
+  test("a failed capture is tried again only over its own page; a failed save anywhere", () => {
+    const failed = { phase: "failed", reason: "capture_refused" } as const;
+    for (const kind of ["capture", "whole"] as const) {
+      const over = (front?: string) =>
+        viewFor({ last: capture(kind, failed), connection: "connected", front });
+      expect(over(PAGE.pageUrl).actions).toEqual(["retry", "copy"]);
+      expect(over(PAGE.pageUrl).title).toBe("Could not capture this page");
+      expect(over().actions).toEqual(["retry", "copy"]);
+      expect(over("https://example.com/another").actions).toEqual(["copy"]);
+      expect(over("https://example.com/another").title).toBe("Could not capture the page");
+    }
+    const page = capture("page", { phase: "failed", reason: "fetch_failed" });
+    const view = viewFor({ last: page, connection: "connected", front: "https://example.com/b" });
+    expect(view.actions).toEqual(["retry", "copy"]);
+  });
+
   test("a save with no item id (an older app) offers no Show", () => {
     expect(viewFor({ last: capture("page"), connection: "connected" }).actions).toEqual([]);
   });

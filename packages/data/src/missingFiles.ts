@@ -17,7 +17,8 @@ const soon: Later = (fn) => void setTimeout(fn, 0);
  * (a `changes` event), when a `media.ready` names it (its media changed: the core also says so
  * when an original leaves the library folder or comes back while it runs), when its card's picture
  * fails (`failed`), and on `recheck` (the focused view's original failed, a host command refused
- * it, or an add found it a duplicate).
+ * it, or an add found it a duplicate). After a gap in the core's events the missing are asked about
+ * again: a file that came back meanwhile was not announced.
  * A failed ask marks nothing (it is asked again on the next of those). `getSnapshot` is the set of missing ids; it changes identity only when that set does.
  */
 export class MissingFiles {
@@ -43,7 +44,10 @@ export class MissingFiles {
     readonly client: CoreClient,
     private readonly later: Later = soon,
   ) {
-    this.off.push(client.subscribe((e) => this.onEvent(e)));
+    this.off.push(
+      client.subscribe((e) => this.onEvent(e)),
+      client.onReconnect?.(() => void this.recheck([...this.missing])) ?? (() => {}),
+    );
   }
 
   subscribe = (fn: () => void): (() => void) => {

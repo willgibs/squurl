@@ -188,7 +188,7 @@ describe("MissingFiles", () => {
     expect(calls[2]?.ids).toEqual([id(2)]);
   });
 
-  it("asks about every missing save after a truncated media.ready, and never on a reconnect", async () => {
+  it("asks about every missing save after a truncated media.ready, and after a gap in the events", async () => {
     const { client, calls, send, reconnect } = heldClient();
     const files = new MissingFiles(client, now);
     files.want([rec(1), rec(2), rec(3)]);
@@ -196,8 +196,17 @@ describe("MissingFiles", () => {
     await settle();
     send(ready([], true));
     expect(calls[1]?.ids).toEqual([id(1), id(3)]);
+    calls[1]?.answer([id(1), id(3)]);
+    await settle();
+    // What came back while nothing was heard shows as there again.
     reconnect();
-    expect(calls).toHaveLength(2);
+    expect(calls[2]?.ids).toEqual([id(1), id(3)]);
+    calls[2]?.answer([id(3)]);
+    await settle();
+    expect([...files.getSnapshot()]).toEqual([id(3)]);
+    files.dispose();
+    reconnect();
+    expect(calls).toHaveLength(3);
   });
 
   it("asks again about a save whose picture failed, whatever it answered before", async () => {
