@@ -138,23 +138,27 @@ export function TagsPage(props: TagsPageProps): ReactElement {
   return (
     <section ref={page} className="sq-settings-page sq-tags" aria-labelledby={id}>
       <header className="sq-settings-page-header">
-        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-settings-title">
           Tags
         </h1>
-        <p className="sq-agents-lede">
+        <p className="sq-settings-lede">
           Rename or delete the tags on your items. A change reaches every item that carries the tag.
         </p>
       </header>
       {(props.notices ?? []).map((n) => (
-        <div key={n.id} className="sq-agents-panel sq-agents-banner sq-tags-notice" role="alert">
-          <span className="sq-agents-grow">{n.text}</span>
+        <div
+          key={n.id}
+          className="sq-settings-panel sq-settings-banner sq-tags-notice"
+          role="alert"
+        >
+          <span className="sq-settings-grow">{n.text}</span>
           <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
             Dismiss
           </Button>
         </div>
       ))}
       {!ready ? null : props.none ? (
-        <div className="sq-agents-panel sq-capture-empty">
+        <div className="sq-settings-panel sq-capture-empty">
           <Icon icon={Tag} size={22} />
           <h3 className="sq-capture-empty-title">No tags yet</h3>
           <p className="sq-settings-row-detail">
@@ -212,7 +216,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
             />
           </div>
           {props.noMatch ? (
-            <div className="sq-agents-panel sq-tags-none">
+            <div className="sq-settings-panel sq-tags-none">
               <p>{props.noMatch}</p>
             </div>
           ) : (
@@ -249,7 +253,7 @@ function TagList({ children }: { children: ReactNode }): ReactElement {
   const box = useRef<HTMLUListElement>(null);
   useOneStop(box, "[data-act]", TWO_ACROSS);
   return (
-    <ul ref={box} className="sq-agents-panel sq-agents-list sq-tags-list">
+    <ul ref={box} className="sq-settings-panel sq-settings-list sq-tags-list">
       {children}
     </ul>
   );

@@ -52,9 +52,9 @@
     min-width: 0;
   }
   .sq-activity-app,
-  .sq-activity-who .sq-agents-sub,
+  .sq-activity-who .sq-settings-sub,
   .sq-activity-words,
-  .sq-activity-text .sq-agents-sub {
+  .sq-activity-text .sq-settings-sub {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -202,14 +202,14 @@
     text-overflow: ellipsis;
   }
   /* A refused undo is said in view, however far down the list it was. */
-  .sq-activity-page > .sq-agents-banner {
+  .sq-activity-page > .sq-settings-banner {
     position: sticky;
     top: 0;
     z-index: 1;
   }
   /* In a narrow page words without a note under them may take its line. */
   @container sq-agents (width < 516px) {
-    .sq-activity-text:not(:has(> .sq-agents-sub)) .sq-activity-words {
+    .sq-activity-text:not(:has(> .sq-settings-sub)) .sq-activity-words {
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;

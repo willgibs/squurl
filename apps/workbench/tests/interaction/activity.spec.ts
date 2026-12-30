@@ -176,15 +176,15 @@ test("an app's own undo is its own row with no Undo, and the change says who und
   await expect(undid.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   const tagged = rows.filter({ hasText: "Tagged 3 items with wayfinding", hasNotText: "Undid" });
   const time = /\d{1,2}:\d{2}(\s?[AP]M)?$/;
-  await expect(tagged.locator(".sq-agents-sub")).toHaveText(/^Undone by Cursor at /);
-  await expect(tagged.locator(".sq-agents-sub")).toHaveText(time);
+  await expect(tagged.locator(".sq-settings-sub")).toHaveText(/^Undone by Cursor at /);
+  await expect(tagged.locator(".sq-settings-sub")).toHaveText(time);
   await expect(tagged.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   // The person's own undo names "you", with its time.
   const added = rows.filter({ hasText: "Added 2 items to Picks" }).last();
   await added.hover();
   await added.getByRole("button", { name: "Undo: Added 2 items to Picks" }).click();
-  await expect(added.locator(".sq-agents-sub")).toHaveText(/^Undone by you at /);
-  await expect(added.locator(".sq-agents-sub")).toHaveText(time);
+  await expect(added.locator(".sq-settings-sub")).toHaveText(/^Undone by you at /);
+  await expect(added.locator(".sq-settings-sub")).toHaveText(time);
 });
 
 test("a history that cannot be read shows its panel on both surfaces, and Try again brings the list", async ({
@@ -459,7 +459,7 @@ for (const [story, width, height] of [
     const drawn = await page.locator(".sq-activity-row").evaluateAll((rows) =>
       (rows as HTMLElement[]).map((row) => {
         const words = row.querySelector<HTMLElement>(".sq-activity-words");
-        const note = row.querySelector(".sq-agents-sub")?.getBoundingClientRect();
+        const note = row.querySelector(".sq-settings-sub")?.getBoundingClientRect();
         const at = words?.getBoundingClientRect();
         return {
           says: words?.textContent ?? "",

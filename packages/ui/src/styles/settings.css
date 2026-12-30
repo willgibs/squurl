@@ -77,32 +77,32 @@
     min-width: 0;
   }
   /* The title and the intro, then the Allow agents card (or Activity's Show filter) under them. */
-  .sq-agents-header {
+  .sq-settings-header {
     display: flex;
     flex-direction: column;
     gap: var(--sq-space-6);
   }
-  .sq-agents-intro {
+  .sq-settings-intro {
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
-  .sq-agents-title {
+  .sq-settings-title {
     margin: 0;
     font: var(--sq-type-title);
     letter-spacing: var(--sq-type-title-tracking);
   }
-  .sq-agents-title:focus-visible {
+  .sq-settings-title:focus-visible {
     outline: none;
   }
-  .sq-agents-lede {
+  .sq-settings-lede {
     margin: 0;
     max-width: 520px;
     font: var(--sq-type-body);
     color: var(--sq-text-secondary);
     text-wrap: pretty;
   }
-  .sq-agents-panel {
+  .sq-settings-panel {
     border-radius: var(--sq-radius-group);
     background: var(--sq-surface-raised);
     box-shadow: var(--sq-panel-shadow);
@@ -122,14 +122,14 @@
     gap: 2px;
     min-width: 0;
   }
-  .sq-agents-grow {
+  .sq-settings-grow {
     flex: 1;
     min-width: 0;
   }
-  .sq-agents-strong {
+  .sq-settings-strong {
     font-weight: var(--sq-weight-semibold);
   }
-  .sq-agents-sub {
+  .sq-settings-sub {
     font: var(--sq-type-caption);
     color: var(--sq-text-secondary);
   }
@@ -177,7 +177,7 @@
   }
 
   /* R4 state 6: everything paused */
-  .sq-agents-banner {
+  .sq-settings-banner {
     display: flex;
     align-items: center;
     gap: var(--sq-space-4);
@@ -210,7 +210,7 @@
     gap: var(--sq-space-6);
     min-width: 0;
   }
-  .sq-agents-h2 {
+  .sq-settings-h2 {
     display: flex;
     align-items: center;
     height: 28px;
@@ -218,7 +218,7 @@
     font: var(--sq-type-ui);
     font-weight: var(--sq-weight-semibold);
   }
-  .sq-agents-list {
+  .sq-settings-list {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -245,7 +245,7 @@
     gap: 4px;
   }
   /* A row's line under its name is one line too, ending as the name does; it never wraps. */
-  .sq-agents-row .sq-agents-sub {
+  .sq-agents-row .sq-settings-sub {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -265,7 +265,7 @@
     padding: 0 16px;
     text-wrap: pretty;
   }
-  .sq-agents-tile {
+  .sq-settings-tile {
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -301,7 +301,7 @@
     flex-shrink: 0;
   }
   /* A paused or revoked app keeps its row, dimmed. */
-  .sq-agents-row[data-dimmed] .sq-agents-tile,
+  .sq-agents-row[data-dimmed] .sq-settings-tile,
   .sq-agents-row[data-dimmed] .sq-agents-levels {
     opacity: 0.4;
   }
@@ -379,14 +379,14 @@
     color: var(--sq-text-primary);
   }
   /* The list of paired apps cannot be read. One panel in place of the lists. */
-  .sq-agents-fault {
+  .sq-settings-fault {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
     padding: 16px;
   }
-  .sq-agents-fault-icon {
+  .sq-settings-fault-icon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -396,7 +396,7 @@
     background: var(--sq-surface-key);
     color: var(--sq-text-primary);
   }
-  .sq-agents-fault-icon svg {
+  .sq-settings-fault-icon svg {
     display: block;
     fill: none;
     stroke: currentColor;
@@ -404,16 +404,16 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .sq-agents-fault-title {
+  .sq-settings-fault-title {
     margin: 0;
     font: var(--sq-type-card-title);
   }
-  .sq-agents-fault-text {
+  .sq-settings-fault-text {
     margin: 0;
     font: var(--sq-type-body);
     color: var(--sq-text-secondary);
   }
-  .sq-agents-fault-actions {
+  .sq-settings-fault-actions {
     display: flex;
     gap: var(--sq-space-2);
     margin-top: var(--sq-space-2);
@@ -471,11 +471,11 @@
   .sq-agents-request-head > .sq-agents-stack {
     flex: 1 1 150px;
   }
-  .sq-agents-request .sq-agents-strong {
+  .sq-agents-request .sq-settings-strong {
     overflow-wrap: anywhere;
     text-wrap: pretty;
   }
-  .sq-agents-request .sq-agents-strong .sq-agents-name {
+  .sq-agents-request .sq-settings-strong .sq-agents-name {
     display: inline;
     overflow: visible;
     white-space: normal;
@@ -503,14 +503,14 @@
   }
 
   /* "Paired apps" with its "Connect an app" button at the right. */
-  .sq-agents-h2-row {
+  .sq-settings-h2-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--sq-space-3);
     margin: 0 0 var(--sq-space-2);
   }
-  .sq-agents-h2-row .sq-agents-h2 {
+  .sq-settings-h2-row .sq-settings-h2 {
     margin: 0;
   }
   .sq-agents-empty .sq-button {
@@ -622,7 +622,7 @@
     gap: 6px;
     margin-bottom: 22px;
   }
-  .sq-settings-page .sq-agents-panel + .sq-agents-h2 {
+  .sq-settings-page .sq-settings-panel + .sq-settings-h2 {
     margin-top: 22px;
   }
   .sq-settings-row {
@@ -921,7 +921,7 @@
     height: 100%;
   }
   /* The board's lede runs the box's width on one line. */
-  .sq-tags .sq-agents-lede {
+  .sq-tags .sq-settings-lede {
     max-width: none;
   }
   .sq-tags-bar {
@@ -1137,10 +1137,10 @@
       row-gap: var(--sq-space-3);
       padding-block: 14px;
     }
-    .sq-agents .sq-agents-app > .sq-agents-tile {
+    .sq-agents .sq-agents-app > .sq-settings-tile {
       grid-area: tile;
     }
-    .sq-agents .sq-agents-app > .sq-agents-grow {
+    .sq-agents .sq-agents-app > .sq-settings-grow {
       grid-area: stack;
     }
     .sq-agents .sq-agents-app > .sq-agents-levels,
@@ -1154,7 +1154,7 @@
   }
 
   /* About's two groups (What's new; the site) sit apart as the board's boxes do. */
-  .sq-settings-page .sq-agents-panel + .sq-agents-panel {
+  .sq-settings-page .sq-settings-panel + .sq-settings-panel {
     margin-top: 22px;
   }
   button.sq-settings-link {

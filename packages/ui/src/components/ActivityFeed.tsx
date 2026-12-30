@@ -275,7 +275,7 @@ function Session({
           <bdi id={id} className="sq-activity-app">
             {name}
           </bdi>
-          <span className="sq-agents-sub">
+          <span className="sq-settings-sub">
             {sessionWhen(s, props.now ?? Date.now(), props.timeZone, props.locale)}
           </span>
         </span>
@@ -348,9 +348,9 @@ function Session({
                   <span className="sq-activity-words">{said}</span>
                 )}
                 {c.read ? (
-                  <span className="sq-agents-sub">Reading changes nothing</span>
+                  <span className="sq-settings-sub">Reading changes nothing</span>
                 ) : undone ? (
-                  <span className="sq-agents-sub">
+                  <span className="sq-settings-sub">
                     {undone[0]}
                     {undone[1] === null ? null : <bdi>{undone[1]}</bdi>}
                     {undone[2]}
@@ -439,7 +439,7 @@ function Sessions(props: ActivityFeedProps & OnPage): ReactElement {
   return (
     <ul
       ref={list}
-      className="sq-agents-panel sq-activity-panel"
+      className="sq-settings-panel sq-activity-panel"
       data-hours={twelveHours(props.locale) ? "12" : "24"}
       style={{ "--sq-left-out": `${view.after}px` } as CSSProperties}
       onKeyDown={(e) => {
@@ -526,21 +526,21 @@ function Unreadable({
   return (
     <section
       ref={panel}
-      className="sq-agents-panel sq-agents-fault sq-activity-fault"
+      className="sq-settings-panel sq-settings-fault sq-activity-fault"
       role="status"
       aria-labelledby={id}
     >
-      <span className="sq-agents-fault-icon" aria-hidden="true">
+      <span className="sq-settings-fault-icon" aria-hidden="true">
         <History size={16} absoluteStrokeWidth focusable="false" />
       </span>
-      <Title id={id} className="sq-agents-fault-title">
+      <Title id={id} className="sq-settings-fault-title">
         Recent activity cannot be read
       </Title>
-      <p className="sq-agents-fault-text">
+      <p className="sq-settings-fault-text">
         Squurl could not open its record of what apps did. Your library is not affected.
       </p>
-      <p className="sq-agents-fault-text">Until it can be read, nothing here can be undone.</p>
-      <span className="sq-agents-fault-actions">
+      <p className="sq-settings-fault-text">Until it can be read, nothing here can be undone.</p>
+      <span className="sq-settings-fault-actions">
         <Button
           variant="neutral"
           aria-disabled={trying || undefined}
@@ -556,9 +556,9 @@ function Unreadable({
 
 function Empty({ kept, onPage }: { kept?: string | undefined; onPage: boolean }): ReactElement {
   return (
-    <div className="sq-agents-panel sq-activity-empty">
-      <span className="sq-agents-strong">Nothing yet</span>
-      <span className="sq-agents-sub">
+    <div className="sq-settings-panel sq-activity-empty">
+      <span className="sq-settings-strong">Nothing yet</span>
+      <span className="sq-settings-sub">
         {onPage
           ? "What agents do and the folders you bring in appear here, each with Undo."
           : "What agents do appears here, each change with Undo."}
@@ -574,9 +574,9 @@ export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => voi
   // It stands on the page about agents: what the person did is on the Activity page.
   const last = props.sessions.filter((s) => s.clientKind !== "app").slice(0, 1);
   return (
-    <section aria-labelledby={id} className="sq-activity sq-agents-section">
-      <div className="sq-agents-h2-row">
-        <h2 id={id} className="sq-agents-h2">
+    <section aria-labelledby={id} className="sq-activity sq-settings-section">
+      <div className="sq-settings-h2-row">
+        <h2 id={id} className="sq-settings-h2">
           Recent activity
         </h2>
         {last.length > 0 && props.status !== "error" ? (
@@ -624,18 +624,18 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
   }, [hasMore, onLoadMore]);
   return (
     <section className="sq-agents sq-activity sq-activity-page" aria-labelledby={id}>
-      <header className="sq-agents-header sq-activity-page-header">
-        <div className="sq-agents-intro">
+      <header className="sq-settings-header sq-activity-page-header">
+        <div className="sq-settings-intro">
           <h1
             id={id}
             ref={props.headingRef}
             tabIndex={-1}
-            className="sq-agents-title"
+            className="sq-settings-title"
             data-sq-focus-home=""
           >
             Activity
           </h1>
-          <p className="sq-agents-lede">
+          <p className="sq-settings-lede">
             Everything agents did in your library, and every folder you brought in, newest first.
             Undo one change or a whole session.
             {props.kept ? ` ${props.kept}` : ""}
@@ -655,8 +655,8 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
         ) : null}
       </header>
       {(props.notices ?? []).map((n) => (
-        <div key={n.id} className="sq-agents-panel sq-agents-banner" role="alert">
-          <span className="sq-agents-grow">{n.text}</span>
+        <div key={n.id} className="sq-settings-panel sq-settings-banner" role="alert">
+          <span className="sq-settings-grow">{n.text}</span>
           <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
             Dismiss
           </Button>

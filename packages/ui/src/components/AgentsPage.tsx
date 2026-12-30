@@ -192,18 +192,18 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
   const id = useId();
   return (
     <section className="sq-agents" aria-labelledby={`${id}-title`}>
-      <header className="sq-agents-header">
-        <div className="sq-agents-intro">
+      <header className="sq-settings-header">
+        <div className="sq-settings-intro">
           <h1
             id={`${id}-title`}
             ref={props.headingRef}
             tabIndex={-1}
-            className="sq-agents-title"
+            className="sq-settings-title"
             data-sq-focus-home=""
           >
             Agents
           </h1>
-          <p className="sq-agents-lede">
+          <p className="sq-settings-lede">
             Apps on this Mac can work with your library through Squurl’s built-in MCP server. You
             see every change as it happens. A change can be undone, and the Trash keeps things for
             30 days.
@@ -216,8 +216,8 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
         ) : null}
       </header>
       {(props.notices ?? []).map((n) => (
-        <div key={n.id} className="sq-agents-panel sq-agents-banner" role="alert">
-          <span className="sq-agents-grow">{n.text}</span>
+        <div key={n.id} className="sq-settings-panel sq-settings-banner" role="alert">
+          <span className="sq-settings-grow">{n.text}</span>
           <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
             Dismiss
           </Button>
@@ -265,12 +265,12 @@ function MasterSwitch({
 }): ReactElement {
   const id = useId();
   return (
-    <div className="sq-agents-panel sq-agents-master">
+    <div className="sq-settings-panel sq-agents-master">
       <span className="sq-agents-stack">
-        <span id={`${id}-label`} className="sq-agents-strong">
+        <span id={`${id}-label`} className="sq-settings-strong">
           Allow agents
         </span>
-        <span id={`${id}-desc`} className="sq-agents-sub" aria-live="polite">
+        <span id={`${id}-desc`} className="sq-settings-sub" aria-live="polite">
           {unavailable
             ? "Cannot be turned on right now"
             : turningOff
@@ -300,28 +300,28 @@ function AgentsOff({
   onTurnOn: () => void;
 }): ReactElement {
   return (
-    <section className="sq-agents-panel sq-agents-off" aria-label="Agents are off">
+    <section className="sq-settings-panel sq-agents-off" aria-label="Agents are off">
       <span className="sq-agents-off-mark" aria-hidden="true">
         <AgentMark size={40} />
       </span>
       <div className="sq-agents-off-text">
         <p className="sq-agents-off-title">Agents are off</p>
-        <p className="sq-agents-lede">
+        <p className="sq-settings-lede">
           Turn them on to let apps on this Mac work with your library.
         </p>
       </div>
       <ul className="sq-agents-points">
         <li>
-          <span className="sq-agents-strong">Each app asks once</span>
-          <span className="sq-agents-sub">You answer here in Squurl</span>
+          <span className="sq-settings-strong">Each app asks once</span>
+          <span className="sq-settings-sub">You answer here in Squurl</span>
         </li>
         <li>
-          <span className="sq-agents-strong">You set its access</span>
-          <span className="sq-agents-sub">Read, Add or Organize</span>
+          <span className="sq-settings-strong">You set its access</span>
+          <span className="sq-settings-sub">Read, Add or Organize</span>
         </li>
         <li>
-          <span className="sq-agents-strong">Every change is listed</span>
-          <span className="sq-agents-sub">And most can be undone</span>
+          <span className="sq-settings-strong">Every change is listed</span>
+          <span className="sq-settings-sub">And most can be undone</span>
         </li>
       </ul>
       {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
@@ -379,16 +379,16 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
   return (
     <>
       {agentsPaused ? (
-        <div className="sq-agents-panel sq-agents-banner" role="status">
+        <div className="sq-settings-panel sq-settings-banner" role="status">
           <span className="sq-agents-banner-icon" aria-hidden="true">
             <svg width="12" height="12" viewBox="0 0 12 12" focusable="false" aria-hidden="true">
               <rect x="2.5" y="1.5" width="2.5" height="9" rx="1" fill="currentColor" />
               <rect x="7" y="1.5" width="2.5" height="9" rx="1" fill="currentColor" />
             </svg>
           </span>
-          <span className="sq-agents-stack sq-agents-grow">
-            <span className="sq-agents-strong">All agents are paused</span>
-            <span className="sq-agents-sub">
+          <span className="sq-agents-stack sq-settings-grow">
+            <span className="sq-settings-strong">All agents are paused</span>
+            <span className="sq-settings-sub">
               Apps stay paired but cannot read or change anything until you resume.
             </span>
           </span>
@@ -425,17 +425,17 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
             action={apps.length > 0 ? connectButton("neutral") : undefined}
           >
             {apps.length === 0 ? (
-              <div className="sq-agents-panel sq-agents-empty">
-                <span className="sq-agents-strong">No apps yet</span>
+              <div className="sq-settings-panel sq-agents-empty">
+                <span className="sq-settings-strong">No apps yet</span>
                 {props.connect ? (
                   <>
-                    <span className="sq-agents-sub">
+                    <span className="sq-settings-sub">
                       Connect an app, and it asks you here before it can do anything.
                     </span>
                     {connectButton("ink")}
                   </>
                 ) : (
-                  <span className="sq-agents-sub">
+                  <span className="sq-settings-sub">
                     When an app on this Mac asks to connect, you answer here.
                   </span>
                 )}
@@ -466,7 +466,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
               </PairedList>
             )}
             {apps.length > 0 && !agentsPaused ? (
-              <p className="sq-agents-sub sq-agents-say">
+              <p className="sq-settings-sub sq-agents-say">
                 An app can ask what you have selected or open. Tell your agent: “Make the header
                 like the ones I have selected.”
               </p>
@@ -474,7 +474,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
           </Section>
           {revoked.length > 0 ? (
             <Section title="Revoked">
-              <ul className="sq-agents-panel sq-agents-list">
+              <ul className="sq-settings-panel sq-settings-list">
                 {revoked.map((a) => (
                   <RevokedRow
                     key={a.id}
@@ -597,15 +597,15 @@ function Descriptions({
         ) : undefined
       }
     >
-      <div className="sq-agents-panel sq-agents-described">
-        <p className="sq-agents-strong">
+      <div className="sq-settings-panel sq-agents-described">
+        <p className="sq-settings-strong">
           {all
             ? "Every picture has one"
             : some
               ? `${n(written)} of ${n(pictures)} pictures have one`
               : "Find a picture by what you remember of it"}
         </p>
-        <p className="sq-agents-sub">
+        <p className="sq-settings-sub">
           {!canAsk
             ? "A search reads them, and VoiceOver says them."
             : all
@@ -614,7 +614,7 @@ function Descriptions({
                 ? `A search reads them, and VoiceOver says them. To go on, ask your agent: “${ask}”`
                 : `An app that can organize can say in a sentence what each picture shows. A search reads it, and VoiceOver says it. Ask your agent: “${ask}”`}
         </p>
-        {all || !canAsk ? null : <p className="sq-agents-sub">{takes}</p>}
+        {all || !canAsk ? null : <p className="sq-settings-sub">{takes}</p>}
       </div>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent
@@ -654,18 +654,18 @@ function Descriptions({
 function NeverRules(): ReactElement {
   return (
     <Section title="No agent can ever">
-      <ul className="sq-agents-panel sq-agents-list sq-agents-rules">
+      <ul className="sq-settings-panel sq-settings-list sq-agents-rules">
         <li className="sq-agents-row">
           <Icon icon={Trash2} />
-          <span className="sq-agents-grow">Delete anything forever</span>
+          <span className="sq-settings-grow">Delete anything forever</span>
         </li>
         <li className="sq-agents-row">
           <Icon icon={Lock} />
-          <span className="sq-agents-grow">Change their own access or another app’s</span>
+          <span className="sq-settings-grow">Change their own access or another app’s</span>
         </li>
         <li className="sq-agents-row">
           <Icon icon={Settings} />
-          <span className="sq-agents-grow">Change Squurl’s settings</span>
+          <span className="sq-settings-grow">Change Squurl’s settings</span>
         </li>
       </ul>
     </Section>
@@ -699,24 +699,24 @@ function RegistryUnreadable({
   return (
     <div className="sq-agents-columns">
       <div className="sq-agents-column">
-        <section className="sq-agents-panel sq-agents-fault" role="status" aria-labelledby={id}>
-          <span className="sq-agents-fault-icon" aria-hidden="true">
+        <section className="sq-settings-panel sq-settings-fault" role="status" aria-labelledby={id}>
+          <span className="sq-settings-fault-icon" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 16 16" focusable="false" aria-hidden="true">
               <path d="M3 4h10M3 8h6M3 12h4" />
               <path d="M11 10l3 3M14 10l-3 3" />
             </svg>
           </span>
-          <h2 id={id} className="sq-agents-fault-title">
+          <h2 id={id} className="sq-settings-fault-title">
             Squurl cannot read its list of paired apps
           </h2>
-          <p className="sq-agents-fault-text">
+          <p className="sq-settings-fault-text">
             Agents are off until it can, and no app can connect or ask to. Your library and Inbox
             are not affected.
           </p>
-          <p className="sq-agents-fault-text">
+          <p className="sq-settings-fault-text">
             If trying again does not help, reset the list. Every app will need to ask again.
           </p>
-          <span className="sq-agents-fault-actions">
+          <span className="sq-settings-fault-actions">
             <Button variant="ink" onClick={() => onRetry?.()}>
               Try Again
             </Button>
@@ -785,14 +785,14 @@ function Section({
 }) {
   const id = useId();
   const heading = (
-    <h2 id={id} className="sq-agents-h2">
+    <h2 id={id} className="sq-settings-h2">
       {title}
     </h2>
   );
   return (
-    <section aria-labelledby={id} className="sq-agents-section">
+    <section aria-labelledby={id} className="sq-settings-section">
       {action ? (
-        <div className="sq-agents-h2-row">
+        <div className="sq-settings-h2-row">
           {heading}
           {action}
         </div>
@@ -807,11 +807,11 @@ function Section({
 /** The app's own icon or its letter, or the terminal glyph for a tool. */
 function AgentTile({ app }: { app: AgentAppView | AgentRequestView }): ReactElement {
   return app.kind === "cli" ? (
-    <AppTile className="sq-agents-tile" kind="cli">
+    <AppTile className="sq-settings-tile" kind="cli">
       <Terminal size={16} strokeWidth={1.5} absoluteStrokeWidth focusable="false" />
     </AppTile>
   ) : (
-    <AppTile className="sq-agents-tile" icon={app.icon}>
+    <AppTile className="sq-settings-tile" icon={app.icon}>
       {tileLetter(app.name)}
     </AppTile>
   );
@@ -864,8 +864,8 @@ function PairedList({
   children: ReactNode;
 }): ReactElement {
   return (
-    <div className="sq-agents-panel">
-      <ul className="sq-agents-list">{children}</ul>
+    <div className="sq-settings-panel">
+      <ul className="sq-settings-list">{children}</ul>
       {twins.map((t) => {
         const [before, after] = twinsLine(t.count);
         return (
@@ -1061,7 +1061,7 @@ function AppRow({
       aria-busy={change ? true : undefined}
     >
       <AgentTile app={app} />
-      <span className="sq-agents-stack sq-agents-grow">
+      <span className="sq-agents-stack sq-settings-grow">
         <span className="sq-agents-name-line">
           <AppName name={app.name} />
           {!quiet && app.presence === "working" ? (
@@ -1073,7 +1073,7 @@ function AppRow({
             <span className="sq-agents-presence">Connected</span>
           ) : null}
         </span>
-        <span className="sq-agents-sub" aria-live="polite">
+        <span className="sq-settings-sub" aria-live="polite">
           {sub}
         </span>
       </span>
@@ -1185,9 +1185,9 @@ function RevokedRow({
   return (
     <li className="sq-agents-row" data-dimmed="" aria-busy={removing || undefined}>
       <AgentTile app={app} />
-      <span className="sq-agents-stack sq-agents-grow">
+      <span className="sq-agents-stack sq-settings-grow">
         <AppName name={app.name} />
-        <span className="sq-agents-sub" aria-live="polite">
+        <span className="sq-settings-sub" aria-live="polite">
           {removing ? "Removing…" : "It must ask again to reconnect."}
         </span>
       </span>
@@ -1297,14 +1297,14 @@ function WaitingRequest({
 }): ReactElement {
   const name = shownName(request.name);
   return (
-    <div className="sq-agents-panel sq-agents-request">
+    <div className="sq-settings-panel sq-agents-request">
       <div className="sq-agents-request-head">
         <AgentTile app={request} />
-        <span className="sq-agents-stack sq-agents-grow">
-          <span className="sq-agents-strong">
+        <span className="sq-agents-stack sq-settings-grow">
+          <span className="sq-settings-strong">
             <bdi className="sq-agents-name">{name}</bdi> is asking to connect
           </span>
-          <span className="sq-agents-sub">{asked(request.requestedAt, now, timeZone)}</span>
+          <span className="sq-settings-sub">{asked(request.requestedAt, now, timeZone)}</span>
         </span>
         <Button
           variant="neutral"
@@ -1327,9 +1327,9 @@ function LoadFailed({
   onRetry: (() => void) | undefined;
 }): ReactElement {
   return (
-    <div className="sq-agents-panel sq-agents-empty" role="alert">
-      <span className="sq-agents-strong">Agent settings could not be read</span>
-      {message ? <span className="sq-agents-sub">{cleanUntrustedText(message, 200)}</span> : null}
+    <div className="sq-settings-panel sq-agents-empty" role="alert">
+      <span className="sq-settings-strong">Agent settings could not be read</span>
+      {message ? <span className="sq-settings-sub">{cleanUntrustedText(message, 200)}</span> : null}
       {onRetry ? (
         <Button variant="neutral" className={cx("sq-agents-retry")} onClick={onRetry}>
           Try Again

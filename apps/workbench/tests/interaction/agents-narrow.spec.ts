@@ -41,7 +41,7 @@ test("at 720 the Agents page is one column and each app's name and line are one 
   page,
 }) => {
   await open(page, "agents-narrow", 720);
-  const lede = await box(page.locator(".sq-agents-lede"));
+  const lede = await box(page.locator(".sq-settings-lede"));
   const card = await box(page.locator(".sq-agents-master"));
   expect(card.y).toBeGreaterThanOrEqual(lede.bottom);
   expect(Math.abs(card.width - lede.width)).toBeLessThan(1);
@@ -52,7 +52,7 @@ test("at 720 the Agents page is one column and each app's name and line are one 
 
   const rows = paired(page).locator(".sq-agents-app");
   const names = await lines(rows.locator(".sq-agents-name"));
-  const subs = await lines(rows.locator(".sq-agents-sub"));
+  const subs = await lines(rows.locator(".sq-settings-sub"));
   for (const l of [...names, ...subs]) expect(l.lines, l.text).toBe(1);
   // The 40-character name ends in an ellipsis; every line under a name would, and the longest the
   // stories give (the twins') still reads whole with the control under it.
@@ -65,7 +65,7 @@ test("at 720 the Agents page is one column and each app's name and line are one 
   // Beside the control the working app's name would keep under 120 px here, so the
   // control goes under the name and its line, left aligned with them; More stays at the right.
   const row = rows.filter({ hasText: "Moodboard" });
-  const stack = await box(row.locator(".sq-agents-grow"));
+  const stack = await box(row.locator(".sq-settings-grow"));
   const levels = await box(row.locator(".sq-agents-levels"));
   const more = await box(row.getByRole("button", { name: /^More for / }));
   expect(levels.y).toBeGreaterThanOrEqual(stack.bottom);
@@ -98,7 +98,7 @@ test("from 516 px of page the control stands beside the name, which keeps 120 px
   // Settings' content is the window less 284 px.
   await open(page, "agents-narrow", 284 + 516);
   const row = page.locator(".sq-agents-app").filter({ hasText: "Moodboard" });
-  const stack = await box(row.locator(".sq-agents-grow"));
+  const stack = await box(row.locator(".sq-settings-grow"));
   expect((await box(row.locator(".sq-agents-levels"))).x).toBeGreaterThan(stack.right);
   expect((await box(row.locator(".sq-agents-name"))).width).toBeGreaterThanOrEqual(119.5);
 });
@@ -118,7 +118,7 @@ const atWidths = (page: Page, widths: readonly number[]) =>
     const around = main.getBoundingClientRect().width - own.getBoundingClientRect().width;
     return widths.map((width) => {
       main.style.width = `${width + around}px`;
-      const header = own.querySelector(".sq-agents-header");
+      const header = own.querySelector(".sq-settings-header");
       const grid = own.querySelector(".sq-agents-columns");
       const points = own.querySelector(".sq-agents-points");
       const app = own.querySelector(".sq-agents-app");
@@ -169,7 +169,7 @@ test("at 1280 the Agents page is one centred column: the card under the intro, R
   expect(own.width).toBe(760);
   expect(Math.abs(own.x - main.x - (main.right - own.right))).toBeLessThan(1);
   expect((await box(page.locator(".sq-agents-master"))).y).toBeGreaterThanOrEqual(
-    (await box(page.locator(".sq-agents-lede"))).bottom,
+    (await box(page.locator(".sq-settings-lede"))).bottom,
   );
   expect((await box(recent(page))).y).toBeGreaterThanOrEqual((await box(paired(page))).bottom);
 });
@@ -200,7 +200,7 @@ test("the Activity page's Show filter goes under its intro at 720 and at 1280", 
     await open(page, "activity-narrow", width);
     const filter = page.getByRole("group", { name: "Show" });
     await expect(filter).toBeVisible();
-    const lede = await box(page.locator(".sq-agents-lede"));
+    const lede = await box(page.locator(".sq-settings-lede"));
     const under = await box(filter);
     expect(under.y, `${width}`).toBeGreaterThanOrEqual(lede.bottom);
     expect(Math.abs(under.x - lede.x), `${width}`).toBeLessThan(1);
