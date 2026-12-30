@@ -40,6 +40,8 @@ grep -qa UnseenKeeper "$bin" || {
   exit 64
 }
 
+# The run must leave the real folders as it found them.
+source "$(dirname "$0")/real-folders.sh"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/squurl-boards.XXXXXX")"
 pid=""
 cleanup() {
@@ -83,4 +85,5 @@ if [ -n "${SQUURL_BENCH_BOARDS_LINES:-}" ]; then
   { cat "$tmp/out"; [ "$what" != memory ] || grep -r . "$tmp/memory"; } >> "$SQUURL_BENCH_BOARDS_LINES"
 fi
 node native/App/scripts/bench-boards-table.mjs "$what" "$tmp/out" "$tmp/memory"
+real_folders_same bench-boards || failed=1
 exit "$failed"

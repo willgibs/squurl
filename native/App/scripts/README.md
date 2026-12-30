@@ -1,6 +1,8 @@
 # The app's scripts
 
 `smoke.sh` and `smoke-debug.sh` are `just smoke` (see their headers). `bench.sh` is `just bench`.
+Every script that starts the app sources `real-folders.sh` first and asks it last whether the
+folders of a Squurl in use are as they were.
 
 ## `just bench`
 

@@ -26,30 +26,8 @@ for need in "$bin" "$debug_app/Contents/MacOS/Squurl"; do
   fi
 done
 
-# The real folders the app serves from: the run must leave each exactly as it found it.
-support="$HOME/Library/Application Support"
-real=("$support/Squurl" "$support/Squurl Debug" "$(getconf DARWIN_USER_TEMP_DIR)com.squurl.app")
-for browser in "Google/Chrome" "Google/Chrome Beta" "Google/Chrome Canary" "Chromium" \
-  "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
-  real+=("$support/$browser/NativeMessagingHosts")
-done
-# A browser's NativeMessagingHosts folder is shared with other apps: there the snapshot holds the
-# name of every entry (a file Squurl adds or removes is caught whatever its name) and the facts of
-# Squurl's own `com.squurl.*` entries only, so another app rewriting its manifest is no failure.
-snapshot() {
-  local folder
-  for folder in "${real[@]}"; do
-    if [ ! -e "$folder" ]; then
-      echo "absent: $folder"
-    elif [ "${folder##*/}" = NativeMessagingHosts ]; then
-      find "$folder" -mindepth 1 2>&1 | LC_ALL=C sort
-      find "$folder" -mindepth 1 -name 'com.squurl.*' -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
-    else
-      find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
-    fi
-  done
-}
-before="$(snapshot)"
+# The run must leave the real folders as it found them.
+source "$(dirname "$0")/real-folders.sh"
 
 # Every process started below is stopped however the run ends, and one still running at the end
 # fails it (smoke-processes.sh).
@@ -98,12 +76,6 @@ shopt -u nullglob
 source "$(dirname "$0")/smoke-debug.sh"
 debug_checks "$debug_app" "$app" || status=1
 
-if [ "$(snapshot)" = "$before" ]; then
-  echo "smoke: real support and browser manifest folders unchanged (${#real[@]} checked)"
-else
-  echo "smoke: FAIL a real support or browser manifest folder changed during the run"
-  diff <(echo "$before") <(snapshot) | head -20 || true
-  status=1
-fi
+real_folders_same smoke || status=1
 none_left_running || status=1
 exit "$status"

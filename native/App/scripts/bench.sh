@@ -108,28 +108,8 @@ fact() { printf 'bench\tfact\t%s\t%s\n' "$1" "$2" >> "$lines"; }
 div() { awk -v n="$1" -v d="$2" 'BEGIN { printf "%.1f", n / d }'; }
 figure() { printf 'bench\tfigure\t%s\t%s\t%s\t%s\n' "$1" "$2" "$(load)" "${3:-}" >> "$lines"; }
 
-# The real folders the app could serve from: the run must leave each as it found it (smoke.sh).
-support="$HOME/Library/Application Support"
-real=("$support/Squurl" "$support/Squurl Debug" "$HOME/Pictures/Squurl" "$(getconf DARWIN_USER_TEMP_DIR)com.squurl.app")
-for browser in "Google/Chrome" "Google/Chrome Beta" "Chromium" "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
-  real+=("$support/$browser/NativeMessagingHosts")
-done
-# In a browser's shared NativeMessagingHosts folder: every entry's name, and the facts of Squurl's
-# own `com.squurl.*` entries only (as smoke.sh does).
-snapshot() {
-  local folder
-  for folder in "${real[@]}"; do
-    if [ ! -e "$folder" ]; then
-      echo "absent: $folder"
-    elif [ "${folder##*/}" = NativeMessagingHosts ]; then
-      find "$folder" -mindepth 1 2>&1 | LC_ALL=C sort
-      find "$folder" -mindepth 1 -name 'com.squurl.*' -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
-    else
-      find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
-    fi
-  done
-}
-before="$(snapshot)"
+# The run must leave the real folders as it found them.
+source "$(dirname "$0")/real-folders.sh"
 
 fact loadBefore "$(load)"
 echo "building (just build)..."
@@ -238,9 +218,5 @@ status=0
 echo "written: bench/latest.json"
 # A missed click budget fails the run as a missed budget does (report never fails).
 if [ "$mode" = judge ] && [ "$status" = 0 ] && [ "$clicked" != 0 ]; then status=1; fi
-if [ "$(snapshot)" != "$before" ]; then
-  echo "bench: FAIL a real Squurl, library or browser folder changed during the run" >&2
-  diff <(echo "$before") <(snapshot) | grep '^[<>]' | cut -c1-200 | head -n 10 >&2 || true
-  exit 3
-fi
+real_folders_same bench || exit 3
 exit "$status"
