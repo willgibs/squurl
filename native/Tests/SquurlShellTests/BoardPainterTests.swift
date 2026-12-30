@@ -194,7 +194,7 @@ import WebKit
     @Test func aPictureIsWrittenBesideTheAppAndLeavesNothingWhenGivenUp() async throws {
         let page = try Page(Self.red(60, 40, density: 1))
         defer { page.remove() }
-        let painter = page.painter(limit: .seconds(2))
+        let painter = page.painter(limit: .seconds(600))
         let go = Mutex(false)
         let onMain = Mutex<[Bool]>([])
         let first = page.file
@@ -203,11 +203,15 @@ import WebKit
             while file == first, !go.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) }
             return Easel.write(image, to: file)
         }
+        // Given up once it is being written, however long the page took until then on a busy Mac.
+        let given = Task {
+            while onMain.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(5)) }
+            painter.easel?.fail(.tookTooLong)
+        }
         await #expect(throws: BoardArtistError.tookTooLong) {
             try await painter.draw(sheet(), to: first, person: false)
         }
-        // Only the first is to be given up: the page of the next may take long on a busy Mac.
-        painter.limit = nil
+        given.cancel()
         let second = page.folder.appending(path: "second.png")
         #expect(try await painter.draw(sheet(), to: second, person: true).width == 60)
         #expect(painter.leaving.count == 1)
