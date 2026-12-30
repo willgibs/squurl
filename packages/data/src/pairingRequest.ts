@@ -18,6 +18,10 @@ export function scopesFor(level: PairingLevel): Scope[] {
 /** A pairing request as the stores show it: `nameInUse` is always there (absent is false). */
 export type PairingRequestView = PairingRequest & { nameInUse: boolean };
 
-export function requestView(r: PairingRequest): PairingRequestView {
-  return { ...r, nameInUse: r.nameInUse ?? false };
+/** The waiting requests, oldest first; of the same time, in the service's order. */
+export function requestViews(list: readonly PairingRequest[]): PairingRequestView[] {
+  const at = (r: PairingRequest) => Date.parse(r.requestedAt) || 0;
+  return [...list]
+    .sort((a, b) => at(a) - at(b))
+    .map((r) => ({ ...r, nameInUse: r.nameInUse ?? false }));
 }

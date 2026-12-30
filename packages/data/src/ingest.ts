@@ -141,6 +141,41 @@ export interface AddPathsOptions extends AddOptions {
   unsupported?: readonly string[] | undefined;
 }
 
+/** One thing to add: what is sent, what it is called in the report, its place among those given. */
+interface Given<Input extends AddInput = AddInput> {
+  input: Input;
+  name: string;
+  at: number;
+}
+
+/** Sends one call's worth and writes what became of each into the report. Never throws. */
+async function send(
+  client: CoreClient,
+  report: AddReport,
+  batchId: BatchID,
+  options: AddOptions,
+  given: readonly Given[],
+): Promise<void> {
+  try {
+    const inputs = given.map((g) => g.input);
+    const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
+    if (res.activityId) report.activityIds.push(res.activityId);
+    placed(report, res);
+    for (const o of res.outcomes) {
+      const { name = "", at } = given[o.index] ?? {};
+      if (at !== undefined && o.status !== "failed") report.ids[at] = o.id;
+      if (o.status === "added") report.added.push(o.id);
+      else if (o.status === "duplicate") {
+        report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
+      } else report.failed.push(refused(name, o.error));
+    }
+  } catch (error) {
+    for (const { name } of given) {
+      report.failed.push({ name, reason: "refused", message: messageOf(error) });
+    }
+  }
+}
+
 const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 /**
@@ -156,7 +191,7 @@ export async function addPaths(
 ): Promise<AddReport> {
   const report = newReport(paths.length);
   const batchId = options.batchId ?? newBatchId();
-  const media: { path: string; at: number }[] = [];
+  const media: Given[] = [];
   const collections = new Set(options.collections);
   const unsupported = new Set(options.unsupported);
   for (const [at, path] of paths.entries()) {
@@ -164,32 +199,11 @@ export async function addPaths(
       report.failed.push({ name: baseName(path), reason: "collection" });
     else if (unsupported.has(path))
       report.failed.push({ name: baseName(path), reason: "unsupported" });
-    else media.push({ path, at });
+    else
+      media.push({ input: { kind: "file", path, ...sourceOf(options) }, name: baseName(path), at });
   }
   for (const group of chunk(media, LIMITS.addInputs)) {
-    try {
-      const inputs = group.map(({ path }) => ({
-        kind: "file" as const,
-        path,
-        ...sourceOf(options),
-      }));
-      const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
-      if (res.activityId) report.activityIds.push(res.activityId);
-      placed(report, res);
-      for (const o of res.outcomes) {
-        const given = group[o.index];
-        const name = baseName(given?.path ?? "");
-        if (given && o.status !== "failed") report.ids[given.at] = o.id;
-        if (o.status === "added") report.added.push(o.id);
-        else if (o.status === "duplicate") {
-          report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
-        } else report.failed.push(refused(name, o.error));
-      }
-    } catch (error) {
-      for (const { path } of group) {
-        report.failed.push({ name: baseName(path), reason: "refused", message: messageOf(error) });
-      }
-    }
+    await send(client, report, batchId, options, group);
   }
   return finish(client, report, batchId, options.collectionId);
 }
@@ -202,33 +216,12 @@ export async function addFiles(
 ): Promise<AddReport> {
   const report = newReport(files.length);
   const batchId = options.batchId ?? newBatchId();
-  let batch: { input: AddDataInput; file: IngestFile; at: number }[] = [];
+  let batch: Given<AddDataInput>[] = [];
   let bytes = OVERHEAD;
-
-  const send = async () => {
-    if (batch.length === 0) return;
-    const sent = batch;
+  const flush = async () => {
+    if (batch.length > 0) await send(client, report, batchId, options, batch);
     batch = [];
     bytes = OVERHEAD;
-    try {
-      const inputs = sent.map((b) => b.input);
-      const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
-      if (res.activityId) report.activityIds.push(res.activityId);
-      placed(report, res);
-      for (const o of res.outcomes) {
-        const given = sent[o.index];
-        const name = given?.file.name ?? "";
-        if (given && o.status !== "failed") report.ids[given.at] = o.id;
-        if (o.status === "added") report.added.push(o.id);
-        else if (o.status === "duplicate") {
-          report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
-        } else report.failed.push(refused(name, o.error));
-      }
-    } catch (error) {
-      for (const b of sent) {
-        report.failed.push({ name: b.file.name, reason: "refused", message: messageOf(error) });
-      }
-    }
   };
 
   for (const [at, file] of files.entries()) {
@@ -261,12 +254,12 @@ export async function addFiles(
       ...sourceOf(options),
     };
     const size = base64.length + PER_INPUT + (input.fileName?.length ?? 0) * 3;
-    if (batch.length >= LIMITS.addInputs || bytes + size > LIMITS.requestBytes) await send();
-    batch.push({ input, file, at });
+    if (batch.length >= LIMITS.addInputs || bytes + size > LIMITS.requestBytes) await flush();
+    batch.push({ input, name: file.name, at });
     bytes += size;
     options.onInput?.(input, file);
   }
-  await send();
+  await flush();
   return finish(client, report, batchId, options.collectionId);
 }
 
@@ -281,31 +274,12 @@ export async function addLinks(
 ): Promise<AddReport> {
   const report = newReport(links.length);
   const batchId = options.batchId ?? newBatchId();
-  for (const group of chunk([...links.entries()], LIMITS.addInputs)) {
-    const name = (l: IngestLink | undefined) => l?.title || l?.url || "";
-    try {
-      const inputs: AddInput[] = group.map(([, l]) => ({
-        kind: "url",
-        url: l.url,
-        ...(l.title ? { title: l.title } : {}),
-      }));
-      const res = await client.call("items.add", { inputs, ...into(options) }, { batchId });
-      if (res.activityId) report.activityIds.push(res.activityId);
-      placed(report, res);
-      for (const o of res.outcomes) {
-        const [at, link] = group[o.index] ?? [];
-        const n = name(link);
-        if (at !== undefined && o.status !== "failed") report.ids[at] = o.id;
-        if (o.status === "added") report.added.push(o.id);
-        else if (o.status === "duplicate") {
-          report.duplicates.push({ id: o.id, name: n, trashed: o.trashed, hidden: o.hidden });
-        } else report.failed.push({ name: n, reason: "refused", message: o.error.message });
-      }
-    } catch (error) {
-      for (const [, l] of group) {
-        report.failed.push({ name: name(l), reason: "refused", message: messageOf(error) });
-      }
-    }
+  const given = links.map((l, at): Given => {
+    const input = { kind: "url" as const, url: l.url, ...(l.title ? { title: l.title } : {}) };
+    return { input, name: l.title || l.url, at };
+  });
+  for (const group of chunk(given, LIMITS.addInputs)) {
+    await send(client, report, batchId, options, group);
   }
   return finish(client, report, batchId, options.collectionId);
 }
