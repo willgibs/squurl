@@ -594,7 +594,8 @@ final class CollectionAgent: Sendable {
         var meta: [[String: Any]] = []
         var asking = ids
         var calls = 0
-        while !asking.isEmpty, calls < 240 {
+        // Ten minutes: a busy Mac takes more than two for what this one takes in seconds.
+        while !asking.isEmpty, calls < 1_200 {
             if calls > 0 { try await Task.sleep(for: .milliseconds(500)) }
             let result = try await call("view_image", ["ids": asking, "size": size])
             calls += 1
@@ -606,6 +607,7 @@ final class CollectionAgent: Sendable {
             #expect(missing.isEmpty && unavailable.isEmpty, "\(result.structured)")
             asking = result.structured["pending"] as? [String] ?? []
         }
+        #expect(asking.isEmpty, "never made: \(asking)")
         return (images, meta, calls)
     }
 

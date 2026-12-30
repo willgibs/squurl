@@ -219,7 +219,7 @@ import Testing
         #expect(refusals.allSatisfy { $0["id"] == .null && $0["error"]?["code"] == -32700 })
         gate.continuation.yield()
         gate.continuation.finish()
-        #expect(await h.idle(within: .seconds(20)))
+        #expect(await h.idle(within: Harness.patience))
         let own = h.take().compactMap { JSON.parse($0) }
         #expect(own.count == 1 && own.first?["id"] == 7 && own.first?["result"] != nil)
         // Answered, its id is free: the next broken message with it is refused under it.

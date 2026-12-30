@@ -227,7 +227,7 @@ import Testing
         var line = Data()
         for unit in text.utf16 { line.append(contentsOf: [UInt8(unit & 0xFF), UInt8(unit >> 8)]) }
         h.server.receive(line)
-        #expect(await h.idle(within: .seconds(20)))
+        #expect(await h.idle(within: Harness.patience))
         let out = h.take().map { JSON.parse($0) ?? ["unparsable": .string($0)] }
         #expect(out.count == 1 && out.first?["error"]?["code"] == -32700)
         #expect(out.first?["id"] == .null)
@@ -324,7 +324,7 @@ import Testing
             if let id = JSON.parse(Data(line))?["id"] { sentIDs.insert(id) }
             h.server.receive(Data(line))
         }
-        #expect(await h.idle(within: .seconds(20)))
+        #expect(await h.idle(within: Harness.patience))
         await h.server.finish(grace: .seconds(5))
         for text in h.output {
             #expect(text.hasSuffix("\n") && !text.dropLast().contains("\n"))

@@ -658,7 +658,7 @@ final class PaintingArtist: BoardArtist {
             ]
             agent.server.receive(message.data)
         }
-        #expect(await agent.idle(within: .seconds(20)))
+        #expect(await agent.idle(within: Harness.patience))
         let answers = agent.take().compactMap(JSON.parse)
         #expect(answers.count == 20)
         #expect(answers.allSatisfy { $0["result"] != nil && $0["result"]?["isError"] != true })
