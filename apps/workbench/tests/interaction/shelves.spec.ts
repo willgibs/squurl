@@ -207,11 +207,15 @@ test("a drag shows the order it would make; Escape puts the shelf back and sends
   await page.mouse.move(from.x + 10, from.y + 8);
   await page.mouse.down();
   await page.mouse.move(from.x + 14, from.y + 30, { steps: 3 });
+  // Said apart from the order below: a drag that never began, and one that something else ended.
+  const held = list(page).locator(".sq-collection[data-dragging]");
+  await expect(held).toHaveCount(1);
   // Half way to where the next one stands: the family moves whole, past it and no further.
   await page.mouse.move(from.x + 14, (from.y + to.y) / 2, { steps: 8 });
   await expect
     .poll(async () => (await names(page)).slice(0, 3))
     .toEqual(["Interiors", "Typography", "Motion"]);
+  await expect(held).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect.poll(() => names(page)).toEqual(order);
   await page.mouse.up();
