@@ -112,7 +112,7 @@ extension ShellSmoke {
     private static let ownSizeMilliseconds = 40_000
 
     private static let ownSizes =
-        boardTools + #"""
+        boardTools + flies + #"""
             const canvas = Object.assign(document.createElement("canvas"), { width: 240, height: 120 });
             const g = canvas.getContext("2d");
             g.fillStyle = "#1f6f5c";
@@ -131,7 +131,7 @@ extension ShellSmoke {
             const image = () => document.querySelector(".sq-morph[data-open] .sq-morph-image");
             let [was, same] = ["", 0];
             const rests = () => {
-              const r = image()?.getBoundingClientRect();
+              const r = flies() ? undefined : image()?.getBoundingClientRect();
               const at = r && r.width > 0 ? `${r.x} ${r.y} ${r.width}` : "";
               same = at && at === was ? same + 1 : 0;
               was = at;
