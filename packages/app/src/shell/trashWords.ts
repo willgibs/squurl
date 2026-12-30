@@ -14,11 +14,17 @@ export function deleteForeverTitle(count: number, title?: string): string {
   return shown ? `Delete “\u2068${shown}\u2069” forever?` : "Delete this item forever?";
 }
 
-export const DELETE_FOREVER_TEXT =
-  "They leave your library and this Mac, and every collection they were in.";
+/** The Delete Forever question's body. */
+export function deleteForeverText(count: number): string {
+  return count === 1
+    ? "It leaves your library, its collections and this Mac."
+    : "They leave your library, their collections and this Mac.";
+}
 
 /** The Empty Trash question's body, with what the Trash holds. */
 export function emptyTrashText(items: number, boards = 0): string {
+  if (items + boards === 1)
+    return `The only ${boards ? "board" : "item"} in the Trash will be deleted forever.`;
   const all = [
     ...(items > 0 || boards === 0 ? [plural(items, "item")] : []),
     ...(boards > 0 ? [plural(boards, "board")] : []),

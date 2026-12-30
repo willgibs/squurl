@@ -7,7 +7,7 @@ import { Button, Dialog, DialogClose, DialogContent, swallowHeldReturn } from "@
 import { type ReactElement, useEffect, useRef } from "react";
 import {
   CANNOT_UNDO,
-  DELETE_FOREVER_TEXT,
+  deleteForeverText,
   deleteForeverTitle,
   emptyTrashText,
 } from "./trashWords.ts";
@@ -66,7 +66,9 @@ export function TrashQuestion({
             : deleteForeverTitle(shown?.ids.length ?? 0, shown?.title)
         }
         description={
-          shown?.kind === "empty" ? emptyTrashText(shown.count, shown.boards) : DELETE_FOREVER_TEXT
+          shown?.kind === "empty"
+            ? emptyTrashText(shown.count, shown.boards)
+            : deleteForeverText(shown?.ids.length ?? 0)
         }
         finalFocus={() => focusAfter(answered.current)}
         actions={

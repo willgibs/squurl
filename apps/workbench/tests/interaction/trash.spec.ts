@@ -123,9 +123,7 @@ test("Delete Forever: the cards leave once the core has deleted them, with no Un
   expect(offered).toEqual(["Clear Selection", "Restore", "Delete Forever…"]);
   await setHook(page, "hold", "items.deleteForever");
   const dialog = await askDelete(page);
-  await expect(dialog).toContainText(
-    "They leave your library and this Mac, and every collection they were in.",
-  );
+  await expect(dialog).toContainText("They leave your library, their collections and this Mac.");
   // Nothing leaves before the core answers: every change of the grid's rows is watched, so a
   // card that left and came back with the next read is seen too.
   await page.evaluate((ids) => {

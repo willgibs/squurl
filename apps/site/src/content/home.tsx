@@ -470,7 +470,7 @@ function Agents({ parts }: { parts: Parts }): ReactElement {
           <h3 className="sub">An agent reads the same</h3>
           <p className="text">
             The picture, your words and its colors. Agents are off until you turn them on, and every
-            change they make is listed and can be undone.
+            change they make is listed. Most can be undone.
           </p>
         </div>
       </div>

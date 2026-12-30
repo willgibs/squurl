@@ -693,9 +693,9 @@ export function Privacy(): ReactElement {
         <p className="doc-p">
           Agent apps cannot reach your library until you turn on Allow agents and allow each app,
           once. You choose Read, Add or Organize. What an agent searches, looks at and changes is
-          listed in Activity for 30 days, and a change can be undone there. What you have selected
-          or open, Squurl tells an app only when it asks. Turning agents off disconnects every app
-          at once.
+          listed in Activity for 30 days, and most changes can be undone there. What you have
+          selected or open, Squurl tells an app only when it asks. Turning agents off disconnects
+          every app at once.
         </p>
         <p className="doc-p">
           An agent app may send what it reads to its own service, under its own terms.
