@@ -46,6 +46,7 @@ import {
 } from "./settingsWords.ts";
 import {
   deletedForever,
+  deleteForeverText,
   deleteForeverTitle,
   deletingText,
   emptyTrashText,
@@ -181,6 +182,11 @@ describe("the Trash's words", () => {
     // Boards are in the Trash too, and Empty Trash takes them.
     expect(emptyTrashText(13, 1)).toMatch(/^All 13 items and 1 board in the Trash will be /);
     expect(emptyTrashText(0, 2)).toMatch(/^All 2 boards in the Trash will be /);
+    // Of a single thing the question does not say "all".
+    expect(emptyTrashText(1)).toBe("The only item in the Trash will be deleted forever.");
+    expect(emptyTrashText(0, 1)).toBe("The only board in the Trash will be deleted forever.");
+    expect(deleteForeverText(1)).toMatch(/^It leaves your library, its /);
+    expect(deleteForeverText(2)).toMatch(/^They leave your library, their /);
     expect(deletedForever(13, 1)).toBe("Deleted 13 items and 1 board forever");
     expect(deletedForever(0, 2)).toBe("Deleted 2 boards forever");
     // While a long one is under way, the Trash's line counts down.

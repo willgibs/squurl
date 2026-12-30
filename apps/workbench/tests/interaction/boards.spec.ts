@@ -544,7 +544,7 @@ test("a board goes to the Trash and comes back from it; Empty Trash takes boards
   await page.getByRole("link", { name: "Trash", exact: true }).click();
   await page.getByRole("button", { name: "Empty Trash…" }).click();
   const question = page.getByRole("dialog", { name: "Empty the Trash?" });
-  await expect(question).toContainText("All 1 board in the Trash will be deleted forever");
+  await expect(question).toContainText("The only board in the Trash will be deleted forever");
   await forget(page);
   await question.getByRole("button", { name: "Empty Trash" }).click();
   await expect(toast(page, "Deleted 1 board forever.")).toBeVisible();
