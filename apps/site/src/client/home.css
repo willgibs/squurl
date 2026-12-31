@@ -11,8 +11,8 @@ main {
 }
 
 main > section + section {
-  margin-top: 88px;
-  padding-top: 84px;
+  margin-top: 92px;
+  padding-top: 88px;
   border-top: 1px solid var(--line);
 }
 
@@ -391,7 +391,7 @@ main > .wall {
 /* The day begins again under it, without a line. */
 main > .wall + section {
   margin-top: 0;
-  padding-top: 100px;
+  padding-top: 88px;
   border-top: 0;
 }
 
@@ -1160,7 +1160,7 @@ main > .wall + section {
 .end {
   display: grid;
   justify-items: center;
-  padding-bottom: 88px;
+  padding-bottom: 64px;
   text-align: center;
 }
 
@@ -1387,10 +1387,6 @@ main > .wall + section {
 
   .hero {
     padding-top: 108px;
-  }
-
-  .end {
-    padding-bottom: 64px;
   }
 
   .hero .lede {
