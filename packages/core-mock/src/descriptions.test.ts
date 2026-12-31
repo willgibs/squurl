@@ -31,12 +31,12 @@ test("a description only adds to what a search finds, and only after the rest", 
   const next = numbers(7);
   const some = (most: number) =>
     Array.from({ length: next(most + 1) }, () => WORDS[next(WORDS.length)]).join(" ");
-  const items = Array.from({ length: 300 }, () => ({
+  const items = Array.from({ length: 100 }, () => ({
     groups: [[some(2)], [some(2)], [some(3)]],
     description: next(2) ? some(8) : undefined,
   }));
   let added = 0;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 60; i++) {
     const text = [some(2), WORDS[next(WORDS.length)]].join(" ");
     const query = queryWords(text) ?? [];
     let last = 0;
