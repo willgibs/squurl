@@ -44,7 +44,7 @@ import Testing
         let listed = Set(Catalog.tools.map(\.name))
         let values: Set = [
             "last_batch", "nearest_color", "best_match", "by_color", "by_likeness",
-            "not_this",
+            "not_this", "put_back",
         ]
         let pattern = try Regex(#"\b[a-z]+(?:_[a-z]+)+\b"#)
         for text in Self.everything {
