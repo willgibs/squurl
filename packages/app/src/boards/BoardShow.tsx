@@ -22,6 +22,7 @@ import {
 } from "react";
 import type { HostServices } from "../host.ts";
 import { usePaletteCommands } from "../palette/registry.ts";
+import { useAwake } from "../shell/awake.ts";
 import { isMeta, take } from "../shell/keys.ts";
 import type { BoardDrawing } from "./draw.tsx";
 import { newNodeID } from "./ids.ts";
@@ -37,15 +38,12 @@ import {
 import { PicksTogether } from "./PicksTogether.tsx";
 import { boardOf, type Picked, pickOf, toggled } from "./picks.ts";
 import type { Boards } from "./useBoards.ts";
-import { STILL_MS } from "./useStillness.ts";
 import { boardOfPicks, picksName } from "./words.ts";
 
 /** P by its place: with Option, what it types is another letter. */
 const P = 80;
 /** A press that moves so far is no click. */
 const CLICK_PX = 5;
-/** The pointer stays so long as the show begins. */
-const FIRST_MS = 900;
 /** The small sign stays so long. */
 const SIGN_MS = 1100;
 /** The bar stays longer as the picks come: it holds what makes a board of them. */
@@ -53,8 +51,6 @@ const PICKS_MS = 4000;
 /** The names of what is on a stop that a screen reader can go through. */
 const NAMES_MOST = 100;
 const NEARER = 1.5;
-/** Where the window's own buttons are, from its top left corner. */
-const BUTTONS = { w: 92, h: 52 };
 
 const STEPS: Record<string, PresentStep | undefined> = {
   ArrowRight: "next",
@@ -129,8 +125,6 @@ function Show(
   const { view, drawing, state } = p;
   const show = view.presenting;
   const sheet = useRef<HTMLDivElement>(null);
-  /** The pointer is in use: it shows, and once it has moved the bar does too. */
-  const [awake, setAwake] = useState<"pointer" | "bar" | null>("pointer");
   /** Which end was gone past, until the next step. */
   const [end, setEnd] = useState<PresentStep | null>(null);
   /** What was picked. It is gone with the show, unless a board is made of it. */
@@ -142,31 +136,12 @@ function Show(
   /** The key was pressed at this stop. */
   const [told, setTold] = useState(false);
 
-  /** Where the pointer was last. */
-  const seen = useRef({ x: Number.NaN, y: Number.NaN });
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const sleep = useEffectEvent(() => {
-    const bar = sheet.current?.querySelector(".sq-board-show-bar");
-    const { x, y } = seen.current;
-    // Over the window's own buttons, too: they go and come with the pointer.
-    const atButtons = p.hideWindowButtons && x < BUTTONS.w && y < BUTTONS.h;
-    if (atButtons || bar?.matches(":hover, :focus-within")) wake("bar");
-    else setAwake(null);
+  const { awake, wake, moved } = useAwake({
+    box: sheet,
+    bar: ".sq-board-show-bar",
+    hideWindowButtons: p.hideWindowButtons,
   });
-  const wake = (as: "pointer" | "bar", ms: number = STILL_MS) => {
-    setAwake(as);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => sleep(), ms);
-  };
-  const begin = useEffectEvent(() => wake("pointer", FIRST_MS));
-  useEffect(() => {
-    begin();
-    return () => clearTimeout(timer.current);
-  }, []);
-
-  const { hideWindowButtons, presentingBoard } = p;
-  useEffect(() => hideWindowButtons?.(awake === null), [hideWindowButtons, awake]);
-  useEffect(() => () => hideWindowButtons?.(false), [hideWindowButtons]);
+  const { presentingBoard } = p;
   useEffect(() => {
     presentingBoard?.(true);
     return () => presentingBoard?.(false);
@@ -195,7 +170,7 @@ function Show(
   const gather = () => {
     setTogether(true);
     setEnd(null);
-    wake("bar", PICKS_MS);
+    wake(PICKS_MS);
     sheet.current?.focus({ preventScroll: true });
   };
   /** Out of the show, by way of the picks if there are any and they have not been seen. */
@@ -221,13 +196,13 @@ function Show(
   const step = (to: PresentStep) => {
     setTold(false);
     if (together) {
-      if (to === "next" || to === "last") return wake("bar");
+      if (to === "next" || to === "last") return wake();
       setTogether(false);
       if (to === "back") return;
     } else if (to === "next" && atLast && picks.length > 0) return gather();
     const went = show.step(to);
     setEnd(went ? null : to);
-    if (!went) wake("bar");
+    if (!went) wake();
   };
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -235,7 +210,7 @@ function Show(
     // Its own buttons are pressed with these.
     const pressed = e.target instanceof Element && e.target.closest("button");
     if (e.key === "Tab") {
-      wake("bar");
+      wake();
       return;
     }
     if (isMeta(e)) {
@@ -353,16 +328,13 @@ function Show(
         press.current = e.button === 0 ? { x: e.clientX, y: e.clientY, moved: false } : null;
       }}
       onPointerMove={(e) => {
-        // The board moved under the pointer, which itself did not.
-        const { x, y } = seen.current;
-        if (e.clientX === x && e.clientY === y) return;
-        seen.current = { x: e.clientX, y: e.clientY };
+        const was = moved(e);
+        if (!was) return;
         const held = press.current;
         if (held && e.buttons === 1) {
           if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > CLICK_PX) held.moved = true;
-          if (held.moved && !together) show.pan(e.clientX - x, e.clientY - y);
+          if (held.moved && !together) show.pan(e.clientX - was.x, e.clientY - was.y);
         }
-        if (!Number.isNaN(x)) wake("bar");
       }}
       onClick={(e) => {
         const on = press.current;
