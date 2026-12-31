@@ -6,14 +6,32 @@ import type { FromWorker, Generated, ToWorker } from "./mock-worker.ts";
 
 export interface SampleCore {
   client: CoreClient;
-  /** The picture file of the sample an item is; undefined for any other item. */
-  pictureOf(item: Pick<Item, "sourceUrl" | "fileName">): string | undefined;
+  /**
+   * The picture file of the sample an item is, or the place of somebody's own among theirs; undefined
+   * for any other item.
+   */
+  pictureOf(item: Partial<Pick<Item, "id" | "sourceUrl" | "fileName">>): string | undefined;
   /** Ends the worker and all it holds; what is still asked is never answered. */
   close(): void;
 }
 
+/** Each of somebody's own pictures as it was read; both null for a file that is no picture here. */
+export type ReadOne = (at: number, color: number | null, preview: Blob | null) => void;
+
 /** A fresh sample library: the product's pictures, or `generated` items for development. */
 export function openSampleCore(generated?: Generated): SampleCore {
+  return openCore({ type: "init", ...(generated ? { generated } : {}) });
+}
+
+/**
+ * A library of somebody's own pictures, in this tab and nowhere else. It answers once all of them are
+ * read, of which `told` hears one by one.
+ */
+export function openOwnCore(name: string, files: readonly File[], told: ReadOne): SampleCore {
+  return openCore({ type: "init", own: { name, files } }, told);
+}
+
+function openCore(init: ToWorker, told?: ReadOne): SampleCore {
   const waiting = new Map<
     string,
     { resolve(res: ResponseEnvelope): void; reject(error: Error): void }
@@ -27,6 +45,11 @@ export function openSampleCore(generated?: Generated): SampleCore {
     const started = new Worker(new URL("./mock-worker.ts", import.meta.url), { type: "module" });
     let answered = false;
     started.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+      if (data.type === "read") {
+        answered = true;
+        told?.(data.at, data.color, data.preview);
+        return;
+      }
       const body = JSON.parse(data.json);
       if (data.type === "event") {
         for (const handler of handlers) handler(body as Event);
@@ -50,7 +73,7 @@ export function openSampleCore(generated?: Generated): SampleCore {
       waiting.clear();
       for (const { reject } of refused) reject(new Error());
     };
-    started.postMessage({ type: "init", ...(generated ? { generated } : {}) } satisfies ToWorker);
+    started.postMessage(init);
     return started;
   };
 
@@ -75,7 +98,8 @@ export function openSampleCore(generated?: Generated): SampleCore {
   });
   return {
     client,
-    pictureOf: ({ sourceUrl, fileName }) => pictures.get(sourceUrl ?? fileName ?? ""),
+    pictureOf: ({ id, sourceUrl, fileName }) =>
+      pictures.get(id ?? "") ?? pictures.get(sourceUrl ?? fileName ?? ""),
     close: () => {
       closed = true;
       worker?.terminate();

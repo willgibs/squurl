@@ -24,6 +24,8 @@ export interface SampleHostOptions {
    * then: a save that is no sample shows its own bytes, or its colour.
    */
   pictureOf?(item: Item): string | undefined;
+  /** The address of a picture that is no sample's file, for a use: somebody's own, in this page. */
+  ownUrl?(item: Item, use: MediaUse): string | undefined;
 }
 
 /**
@@ -79,9 +81,9 @@ export function sampleHost(
   };
 
   const host: HostServices = {
-    sample: true,
+    sample: !options.ownUrl,
     mediaUrl(item, use, size) {
-      const own = added.get(item.id);
+      const own = added.get(item.id) ?? options.ownUrl?.(item, use);
       if (own) return own;
       if (options.pictureOf) {
         const file = options.pictureOf(item);
