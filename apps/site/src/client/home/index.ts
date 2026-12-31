@@ -4,12 +4,11 @@
 import { LIVE_QUERY } from "../protocol.ts";
 import { runBoard } from "./board.ts";
 import { runFinder } from "./finder.ts";
-import { type Live, runLive } from "./live.ts";
+import type { Live } from "./live.ts";
 import { runSaid } from "./said.ts";
 import { whenLoaded } from "./scenes.ts";
 import { runSteps } from "./steps.ts";
-import { runWall } from "./wall.ts";
-import { runYours } from "./yours.ts";
+import type { Everything } from "./wall.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -37,18 +36,27 @@ function whenIdle(run: () => unknown): void {
 }
 
 follow($("follow"), document.querySelector(".stage") as Element, $("wall"));
-const everything = runWall($("wall"));
-if (matchMedia(LIVE_QUERY).matches) {
-  let live: Live | undefined;
-  /** Once the browser has a moment, or as soon as somebody asks for it. */
-  const start = () => {
-    live ??= runLive($("live"), everything);
-    return live;
+// What a phone never needs comes by itself, once the page can be read.
+if (matchMedia("(min-width: 768px)").matches) {
+  let wall: Promise<Everything> | undefined;
+  const all = () => {
+    wall ??= import("./wall.ts").then(({ runWall }) => runWall($("wall")));
+    return wall;
   };
-  whenIdle(start);
-  for (const button of document.querySelectorAll<HTMLElement>("[data-try]"))
-    button.addEventListener("click", () => start().grow(button));
-  runYours($("live"), $("yours"), start);
+  whenLoaded(all);
+  if (matchMedia(LIVE_QUERY).matches) {
+    let live: Promise<Live> | undefined;
+    /** Once the browser has a moment, or as soon as somebody asks for it. */
+    const start = () => {
+      live ??= Promise.all([import("./live.ts"), all()]).then(([{ runLive }, everything]) =>
+        runLive($("live"), everything),
+      );
+      return live;
+    };
+    whenIdle(start);
+    for (const button of document.querySelectorAll<HTMLElement>("[data-try]"))
+      button.addEventListener("click", () => void start().then((app) => app.grow(button)));
+  }
 }
 runFinder($("find"));
 runSteps($("steps"));

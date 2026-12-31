@@ -28,24 +28,23 @@ export function ownOf(files: Iterable<File>, name: string): Own | null {
 
 /** What a drop carries, asked as it lands: afterwards it is gone. */
 export interface Dropped {
-  entries: FileSystemEntry[];
-  /** Files that are in no folder the browser knows of. */
-  loose: File[];
+  folders: FileSystemEntry[];
+  files: File[];
 }
 export function droppedOf(data: DataTransfer | null): Dropped {
-  const out: Dropped = { entries: [], loose: [] };
+  const out: Dropped = { folders: [], files: [] };
   for (const item of data?.items ?? []) {
     if (item.kind !== "file") continue;
     const entry = item.webkitGetAsEntry();
-    const file = entry ? null : item.getAsFile();
-    if (entry) out.entries.push(entry);
-    else if (file) out.loose.push(file);
+    const file = item.getAsFile();
+    if (entry?.isDirectory) out.folders.push(entry);
+    else if (file) out.files.push(file);
   }
   return out;
 }
 
 /** The pictures among what was dropped, also in the folders within folders. */
-export async function picturesIn({ entries, loose }: Dropped): Promise<Own | null> {
+export async function picturesIn({ folders, files: loose }: Dropped): Promise<Own | null> {
   const files = [...loose];
   let looked = 0;
   const look = async (entry: FileSystemEntry): Promise<void> => {
@@ -69,7 +68,7 @@ export async function picturesIn({ entries, loose }: Dropped): Promise<Own | nul
       for (const one of some) await look(one);
     }
   };
-  for (const entry of entries) await look(entry);
-  const [first] = entries;
-  return ownOf(files, first?.isDirectory && !entries[1] ? first.name : "Your pictures");
+  for (const folder of folders) await look(folder);
+  const [first, another] = folders;
+  return ownOf(files, first && !another && !loose[0] ? first.name : "Your pictures");
 }

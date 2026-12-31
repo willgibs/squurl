@@ -97,8 +97,6 @@ export function runWall(section: HTMLElement): Everything {
 function draw(section: HTMLElement, known: ReturnType<typeof read>): void {
   const { pictures, rows, months, thingsBy } = known;
   const field = section.querySelector(".all") as HTMLElement;
-  // A phone has its still, and nothing more is fetched for it.
-  if (matchMedia("(max-width: 767px)").matches) return;
   const canvas = document.createElement("canvas");
   const drawing = WallDrawing.on(canvas);
   const still = () => {

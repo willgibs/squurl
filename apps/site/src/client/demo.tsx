@@ -54,6 +54,11 @@ addEventListener(
     const field = document.activeElement;
     const typed = field instanceof HTMLInputElement && field.value !== "";
     if (open || typed) return;
+    // As large as the browser's window it is an app like any other: Escape leaves a field first.
+    if (window.frameElement?.closest("[data-full]") && field instanceof HTMLElement) {
+      if (field.matches(".sq-search-input")) return field.blur();
+      if (field.matches("input, textarea, [contenteditable]")) return;
+    }
     tell({ type: RELEASE });
   },
   { capture: true },
@@ -237,7 +242,7 @@ addEventListener(
   "drop",
   (e) => {
     const dropped = droppedOf(e.dataTransfer);
-    if (!dropped.entries.some((entry) => entry.isDirectory)) return;
+    if (dropped.folders.length === 0) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     void picturesIn(dropped).then((own) => own && showOwn(own));

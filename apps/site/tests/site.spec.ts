@@ -31,7 +31,7 @@ const SECTIONS = [
   "Save it now. Place it later.",
   "Lay it out on a board.",
   "An agent gets the picture, and what you saw in it.",
-  "It is yours, and it stays yours.",
+  "See everything at once.",
   "Questions",
   "Start with one picture.",
 ];
@@ -230,7 +230,7 @@ test.describe("the live app", () => {
     ]) {
       await page.keyboard.press(key);
     }
-    expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("It is yours");
+    expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("Save it now");
     await page.keyboard.type("poster");
     for (const key of ["ArrowRight", "Enter", "Delete", "ArrowDown", "PageDown"]) {
       await page.keyboard.press(key);
@@ -402,8 +402,9 @@ for (const [width, frame] of [
         await page.evaluate(() => document.documentElement.scrollWidth),
         `${route} is no wider than its window`,
       ).toBe(width);
+      // The wall alone is as wide as the window (site.md §1).
       const lined =
-        ".bar, main, main > section, .stage, .panel, .doc, .doc-block, .guide-sec, .foot";
+        ".bar, main, main > section:not(.wall), .stage, .panel, .doc, .doc-block, .guide-sec, .foot";
       const edges = await page.locator(lined).evaluateAll((els) =>
         els.map((e) => {
           const { left, width } = e.getBoundingClientRect();
@@ -844,6 +845,9 @@ const pictures = async (
   );
   await page.goto(url);
   await everyPicture(page);
+  // Everything at once is drawn by the page itself, except on a phone.
+  if (width >= 768)
+    await expect(page.locator("#wall canvas")).toHaveAttribute("data-pictures", /^\d{3}$/);
   await expect(page).toHaveScreenshot(`${name}.png`, { fullPage });
   await context.close();
 };

@@ -10,6 +10,7 @@ import { click, playFilm } from "./film.ts";
 import { growing } from "./grow.ts";
 import { quiet, scene } from "./scenes.ts";
 import type { Everything } from "./wall.ts";
+import { runYours } from "./yours.ts";
 
 export interface Live {
   /** The app is the visitor's, as large as the browser's window. `from`: what was pressed. */
@@ -133,5 +134,6 @@ export function runLive(win: HTMLElement, everything: Everything): Live {
     },
     onShows: () => {},
   };
+  runYours(win, document.getElementById("yours") as HTMLElement, live);
   return live;
 }

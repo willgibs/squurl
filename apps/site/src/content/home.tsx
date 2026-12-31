@@ -145,27 +145,29 @@ function Hero(): ReactElement {
           </div>
         </div>
       </div>
-      <div className="yours for-mac scripted" id="yours">
-        <p className="offer">
-          Or drop{" "}
-          <button className="said-so" type="button">
-            a folder of your own
-          </button>
-          . It stays in this tab.
-          <input type="file" accept="image/*" multiple tabIndex={-1} hidden />
-        </p>
-        <p className="has" role="status" hidden>
-          <span />{" "}
-          <button className="said-so" type="button" data-own data-samples hidden>
-            Sample Library
-          </button>
+      <div className="below">
+        <div className="yours for-mac scripted" id="yours">
+          <p className="invites">
+            Or drop{" "}
+            <button className="said-so" type="button">
+              a folder of your own
+            </button>
+            . It stays in this tab.
+            <input type="file" accept="image/*" multiple tabIndex={-1} hidden />
+          </p>
+          <p className="has" role="status" hidden>
+            <span />{" "}
+            <button className="said-so" type="button" data-own data-samples hidden>
+              Sample Library
+            </button>
+          </p>
+        </div>
+        <p className="note">
+          {/* Where there is room, the link beside the button has said it. */}
+          {released() ? null : <span className="on-touch">Not out yet. </span>}
+          {NEEDS}
         </p>
       </div>
-      <p className="note below">
-        {/* Where there is room, the link beside the button has said it. */}
-        {released() ? null : <span className="on-touch">Not out yet. </span>}
-        {NEEDS}
-      </p>
     </section>
   );
 }

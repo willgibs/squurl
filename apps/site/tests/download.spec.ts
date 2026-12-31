@@ -203,7 +203,6 @@ test("released: the button, its facts, Terminal with Copy, and Add to Chrome", a
 
 // What the home offers follows the release: until there is one, the thing that works is to try it.
 const NEEDS = "Free, for Macs with Apple silicon and macOS 26 or later.";
-const LIVE = "The app above is live, with a sample library in it.";
 /** What a person sees to press or to read on in a part of the page, in order, and how it looks. */
 const offers = (page: Page, part: string) =>
   page
@@ -225,7 +224,7 @@ test("without a release the home offers the live app, and says once that Squurl 
     "href",
     "/download",
   );
-  expect(await saysUnder(page, ".hero")).toBe(`${NEEDS} ${LIVE}`);
+  expect(await saysUnder(page, ".hero")).toBe(NEEDS);
   expect(await offers(page, ".end .acts")).toEqual([["Try It Here", true]]);
   expect(await saysUnder(page, ".end")).toBe(`Not out yet. ${NEEDS}`);
   await expect(page.getByText("Download for Mac")).toHaveCount(0);
@@ -258,7 +257,7 @@ test("with a release the home offers the download", async ({ page }) => {
     ["Download for Mac", true],
     ["Try It Here", false],
   ]);
-  expect(await saysUnder(page, ".hero")).toBe(`${NEEDS} ${LIVE}`);
+  expect(await saysUnder(page, ".hero")).toBe(NEEDS);
   expect(await offers(page, ".end .acts")).toEqual([["Download for Mac", true]]);
   expect(await saysUnder(page, ".end")).toBe(NEEDS);
   await expect(page.locator("main")).not.toContainText("Not out yet");
