@@ -22,6 +22,8 @@ test("the wall comes together once it is looked at, goes on to Likeness, and is 
   await expect(canvas(page)).toHaveAttribute("data-pictures", String(COUNT));
   await expect(canvas(page)).toHaveAttribute("data-order", "likeness");
   await expect(order(page, "Likeness")).toHaveAttribute("aria-pressed", "true");
+  // By this the app's own rules show which one it is.
+  await expect(page.locator("#wall [data-pressed]")).toHaveText("Likeness");
 
   await order(page, "Time").click();
   await expect(canvas(page)).toHaveAttribute("data-order", "time");

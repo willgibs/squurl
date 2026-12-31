@@ -27,11 +27,11 @@ const ROUTES = [
   "/changes",
 ] as const;
 const SECTIONS = [
+  "See everything at once.",
   "Find it by whatever you remember.",
   "Save it now. Place it later.",
   "Lay it out on a board.",
   "An agent gets the picture, and what you saw in it.",
-  "See everything at once.",
   "Questions",
   "Start with one picture.",
 ];

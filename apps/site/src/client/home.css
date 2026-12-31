@@ -11,8 +11,8 @@ main {
 }
 
 main > section + section {
-  margin-top: 92px;
-  padding-top: 88px;
+  margin-top: 88px;
+  padding-top: 84px;
   border-top: 1px solid var(--line);
 }
 
@@ -98,7 +98,7 @@ main > section + section {
 .hero {
   position: relative;
   z-index: 1;
-  padding-top: 128px;
+  padding-top: 120px;
   text-align: center;
 }
 
@@ -381,7 +381,7 @@ main > .wall {
   position: relative;
   width: 100vw;
   margin: calc(var(--into) * -1) 0 0 calc((var(--frame) - 100vw) / 2);
-  padding: calc(var(--into) + 188px) 0 0;
+  padding: calc(var(--into) + 136px) 0 0;
   border-top: 0;
   background: var(--night);
   color: var(--sq-text-primary);
@@ -391,14 +391,15 @@ main > .wall {
 /* The day begins again under it, without a line. */
 main > .wall + section {
   margin-top: 0;
-  padding-top: 112px;
+  padding-top: 100px;
   border-top: 0;
 }
 
 .wall .all {
   position: relative;
-  height: clamp(560px, 100svh, 72vw);
-  margin-top: 44px;
+  /* With its line over it, and that clear of the small bar, it is as high as the window. */
+  height: clamp(620px, 100svh - 168px, 66vw);
+  margin-top: 40px;
   overflow: hidden;
 }
 
@@ -1159,6 +1160,7 @@ main > .wall + section {
 .end {
   display: grid;
   justify-items: center;
+  padding-bottom: 88px;
   text-align: center;
 }
 
@@ -1384,7 +1386,11 @@ main > .wall + section {
   }
 
   .hero {
-    padding-top: 112px;
+    padding-top: 108px;
+  }
+
+  .end {
+    padding-bottom: 64px;
   }
 
   .hero .lede {
@@ -1411,7 +1417,7 @@ main > .wall + section {
   }
 
   main > .wall {
-    padding-top: calc(var(--into) + 96px);
+    padding-top: calc(var(--into) + 84px);
   }
 
   main > .wall + section {
