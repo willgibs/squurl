@@ -54,6 +54,11 @@ export interface Picks {
     satin: { color: string; word: string; like: string };
     /** Found in titles, in tags, and in one picture only by the text read in it. */
     word: string;
+    /**
+     * What the film in the first window looks for in everything at once, a word that finds a dozen
+     * pictures of one color, and the one of them it goes to.
+     */
+    film: { word: string; open: string };
     /** The collections shown as shelves, under the one the app offers for `picture`. */
     shelves: string[];
     /** Three pictures that lie on a small board with `picture`: a tall one and two beside it. */
@@ -331,6 +336,7 @@ export const PICKS: Picks = {
     color: "#e1b809",
     satin: { color: "#b0a78f", word: "#7592b2", like: "#9aa89f" },
     word: "glass",
+    film: { word: "green", open: "space-04" },
     shelves: ["Spaces", "Products"],
     beside: ["mat-23", "brand-11", "prod-01"],
     board: "Late light",
