@@ -12,6 +12,7 @@ import type {
   BoardTextInput,
   ItemID,
   NodeID,
+  PictureSubject,
 } from "@squurl/api/types";
 import {
   App,
@@ -23,6 +24,7 @@ import {
   type HostFiles,
   type HostServices,
   type InitialState,
+  type LiftedUrl,
 } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { samplePicture } from "@squurl/app/sample";
@@ -86,6 +88,8 @@ interface Setup {
   lost?: number;
   /** The newest item is an animated picture, and another one a video. */
   moving?: boolean;
+  /** Two round things can be lifted out of every picture. */
+  lifts?: boolean;
   initial?: InitialState;
   /** Opens the newest item, with its Inspector. */
   item?: boolean;
@@ -107,6 +111,28 @@ const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
   // As the Mac app answers: an address for whatever is kept as a file, with or without a picture.
   // An item whose record is not here yet has no name.
   return item.fileName === undefined ? undefined : `./samples/none/${item.id}.webp`;
+};
+
+/** Two discs, a quarter and three quarters across every picture, in shares of it. */
+const DISCS = [0.25, 0.75].map((x): PictureSubject => {
+  const ring = Array.from({ length: 24 }, (_, i) => {
+    const turn = (i / 24) * 2 * Math.PI;
+    return `${Math.round((x + 0.15 * Math.cos(turn)) * 1000)} ${Math.round((0.5 + 0.3 * Math.sin(turn)) * 1000)}`;
+  });
+  return {
+    at: { x, y: 0.5 },
+    crop: { x: x - 0.15, y: 0.2, w: 0.3, h: 0.6 },
+    outline: `M${ring.join("L")}Z`,
+  };
+});
+/** What is lifted out: the discs themselves, on a clear ground as large as the picture. */
+const discs: LiftedUrl = (item, { at }) => {
+  const some = DISCS.filter((d) => !at || at.some((p) => p.x === d.at.x));
+  const shapes = some.map((d) => `<path d="${d.outline}" fill="#d9480f"/>`).join("");
+  const size = `width="${item.width}" height="${item.height}"`;
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 1000 1000" preserveAspectRatio="none">${shapes}</svg>`,
+  )}`;
 };
 
 /** Says what it was asked and draws nothing. */
@@ -240,6 +266,7 @@ function BoardsStory({
   mac,
   lost = 0,
   moving,
+  lifts,
   initial,
   item,
   prepare,
@@ -247,7 +274,11 @@ function BoardsStory({
   const [env] = useState(() => {
     const library = bare
       ? new MockLibrary({ items: 0, agentAccess: true })
-      : new MockLibrary({ library: { ...museum, boards: given(boards) }, agentAccess: true });
+      : new MockLibrary({
+          library: { ...museum, boards: given(boards) },
+          agentAccess: true,
+          ...(lifts && { subjects: () => DISCS }),
+        });
     if (moving) {
       const rows = [...library.tables.item.values()].sort((a, b) => b.addedAt - a.addedAt);
       Object.assign(rows[0] ?? {}, { kind: "gif", mime: "image/gif" });
@@ -292,6 +323,7 @@ function BoardsStory({
     const plain: HostServices = {
       mediaUrl,
       preferences: storyPreferences({}),
+      ...(lifts && { liftedUrl: discs }),
       ...(mac
         ? {
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
@@ -584,6 +616,21 @@ export const OpenWords: Story = {
         }),
       ];
     }),
+  },
+};
+/** Two pictures, the second over the first, out of which things can be lifted. */
+export const OpenLift: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    lifts: true,
+    prepare: onEmpty((ids) =>
+      [0, 200].map((x, i) => ({
+        op: "add" as const,
+        node: { id: frameID(i + 1), x, y: 0, w: 400, h: 300, item: { itemId: ids[i] as ItemID } },
+      })),
+    ),
   },
 };
 /** What each picture is there for: many kinds, long words, Not This, in a frame and on a color. */

@@ -42,8 +42,10 @@ import {
   kindWord,
   type NodeID,
   nameOf,
+  type Point,
 } from "./model.ts";
 import { Samples } from "./samples.ts";
+import { type LiftedOf, Solids } from "./solids.ts";
 import { div, type Lift, svg } from "./stage.ts";
 import { plateTo, TAKE_FONT, takeBox, writeTake } from "./take.ts";
 import { inkColor, SIZES, styleWords, writeInk } from "./text.ts";
@@ -126,6 +128,8 @@ export interface NodeLayerOptions {
   measured(): void;
   /** The address of the smallest picture of an item, to see how light it is under words. */
   small?: ((item: BoardItem) => string | null) | undefined;
+  /** The address of what is lifted out of a picture, to see where it is solid. */
+  lifted?: LiftedOf | undefined;
   /** Whether a picture is never cut to its box, unless a person cropped it. */
   whole?: ((item: BoardItem) => boolean) | undefined;
   /**
@@ -180,6 +184,7 @@ export class NodeLayer {
   readonly #tall = new Map<NodeID, number>();
   readonly #sizes: ResizeObserver;
   readonly #samples: Samples;
+  readonly #solids: Solids;
   /** Words whose ink is to be looked at, and whether all are. */
   readonly #uninked = new Set<NodeID>();
   #inkAll = true;
@@ -192,6 +197,8 @@ export class NodeLayer {
   #own: Ink | null = null;
   /** The inks of arrows, and in which turn they were chosen. */
   readonly #strokes = new WeakMap<BoardNode, { turn: number; strokes: readonly Stroke[] }>();
+  /** The board as it was drawn last. */
+  #doc = new BoardDoc();
   #order: { paint: readonly NodeID[]; at: ReadonlyMap<NodeID, number> } | null = null;
 
   constructor(opts: NodeLayerOptions) {
@@ -211,6 +218,18 @@ export class NodeLayer {
       }
       if (changed) this.#opts.measured();
     });
+    this.#solids = new Solids(
+      (item, lift, pixels) => opts.lifted?.(item, lift, pixels) ?? null,
+      () => {
+        for (const m of this.mounted.values()) {
+          m.inkFrom = [];
+          if (m.node?.item?.lift) this.#stand(m, m.node);
+        }
+        this.#inkAll = true;
+        this.inkTurn += 1;
+        opts.measured();
+      },
+    );
     this.#samples = new Samples(
       (item) => opts.small?.(item) ?? null,
       () => {
@@ -272,6 +291,7 @@ export class NodeLayer {
    */
   cull(scene: NodeScene, full: boolean, still: boolean): boolean {
     const { doc, viewport, size, pinned, lift, far } = scene;
+    this.#doc = doc;
     const view = visible(viewport, size);
     const near = widened(view, AROUND);
     const flying = scene.flying && far;
@@ -497,9 +517,9 @@ export class NodeLayer {
     this.#inkAll = true;
   }
 
-  /** Pictures under words are still being read. */
+  /** Pictures under words are still being read, or where things stand. */
   get reading(): boolean {
-    return this.#samples.busy;
+    return this.#samples.busy || this.#solids.busy;
   }
 
   /**
@@ -633,7 +653,15 @@ export class NodeLayer {
   }
 
   #groundsOf(g: BoardNode, more: boolean): Ground[] {
-    return groundsOf(g, this.#grounds.doc, this.#samples.of, this.#opts.whole, more);
+    const { doc } = this.#grounds;
+    return groundsOf(g, doc, this.#samples.of, this.#opts.whole, more, (n, p) =>
+      this.#solids.at(n, doc, p),
+    );
+  }
+
+  /** Whether a thing is there at a point of the board that lies in its box. */
+  isSolid(n: BoardNode, doc: BoardDoc, p: Point): boolean {
+    return !n.item?.lift || this.#solids.at(n, doc, p);
   }
 
   #under(id: NodeID | null, box: Box): BoardNode[] {
@@ -696,12 +724,26 @@ export class NodeLayer {
       itemId: n.item?.itemId as ItemPlace["itemId"],
       item: m.item,
       crop: n.item?.crop,
+      lift: n.item?.lift,
       w: n.w,
       h: n.h,
       pixels: m.pixels,
     };
     if (m.face) m.face.update(place);
     else m.face = this.#opts.draw(m.inner, place);
+    if (n.item?.lift) this.#stand(m, n);
+  }
+
+  /** Says where a lifted thing touches the ground, for its shadow there (canvas.css). */
+  #stand(m: Mounted, n: BoardNode): void {
+    const foot = this.#solids.foot(n, this.#doc);
+    const s = m.el.style;
+    s.setProperty("--sq-foot-x", foot ? (foot.x - foot.w / 2).toFixed(4) : null);
+    s.setProperty("--sq-foot-y", foot ? foot.y.toFixed(4) : null);
+    s.setProperty("--sq-foot-w", foot ? foot.w.toFixed(4) : null);
+    // As large as what stands there is wide, but no pool under a wide thing.
+    const px = foot && Math.min(foot.w * n.w, Math.max(n.w, n.h) * 0.45);
+    s.setProperty("--sq-foot-px", px ? px.toFixed(2) : null);
   }
 
   #pixels(n: BoardNode, item: BoardItem | undefined, zoom: number, now: number): number {

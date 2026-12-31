@@ -40,6 +40,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | thing | What stands on a board: an item, words, a color, an arrow or a frame | object, element; node is the API's word |
 | frame | On a board, a named area. In a video, one of its pictures: "Frame 31 of 48", "Keep Frame" | artboard, section; still (a video's picture on its card, never said) |
 | stretch | The part of a video that goes round, between two ends | loop, range, selection, in and out points |
+| Lift; Put Back | Takes a thing out of its picture, so that it stands by itself, without its background; and gives it the picture around it again | cut out, remove background, isolate, subject, mask, sticker |
 | pick | What somebody chose while a board is presented; "Picked", "3 picks" | mark, favorite, selection, vote |
 | Tidy Up | Lays things out in even rows, columns or a grid | arrange, as a command; clean up |
 | Sort Into Collections | Going through the Inbox one item at a time, or a run of screenshots at once | sort, alone: beside the grid that is an order |

@@ -1,6 +1,6 @@
 /** How an item is drawn in its place. The host decides; `pictures` is a plain way to do it. */
 
-import type { BoardCrop } from "@squurl/api/types";
+import type { BoardCrop, BoardLift } from "@squurl/api/types";
 import type { BoardItem, ItemID, NodeID } from "./model.ts";
 
 /** An item's place, for whoever draws in it. The element fills the place's box by itself. */
@@ -11,6 +11,8 @@ export interface ItemPlace {
   item: BoardItem | undefined;
   /** The part that shows, when it is not the whole picture. */
   crop: BoardCrop | undefined;
+  /** What is lifted out of the picture: the rest of it is clear. */
+  lift?: BoardLift | undefined;
   /** The box, in the board's px. Text in a card is set at this size and zooms with the board. */
   w: number;
   h: number;
@@ -40,6 +42,11 @@ export type DrawItem = (el: HTMLElement, place: ItemPlace) => ItemFace;
 export interface PictureOptions {
   /** The address of a picture about `pixels` on its longer side, or null when there is none. */
   src(item: BoardItem, pixels: number): string | null;
+  /**
+   * The address of what is lifted out of a picture, laid out as the whole picture is and clear around
+   * it, or null when there is none: then the picture shows with its ground.
+   */
+  lifted?(item: BoardItem, lift: BoardLift, pixels: number): string | null;
   /** The item's file cannot be found: its picture is drawn faded and gray. */
   missing?(item: BoardItem): boolean;
   mark?(item: BoardItem): HTMLElement | null;
@@ -73,6 +80,8 @@ export function pictures(opts: PictureOptions): DrawItem {
     let mark: HTMLElement | null = null;
     let tile: string | undefined;
     let gone = false;
+    /** An address at which nothing lifted was found. */
+    let without: string | null = null;
 
     const load = (src: string) => {
       const next = document.createElement("img");
@@ -105,8 +114,14 @@ export function pictures(opts: PictureOptions): DrawItem {
       } else {
         next.addEventListener("load", loaded);
         next.addEventListener("error", () => {
+          if (gone || src !== wanted || !latest.item) return;
+          if (el.hasAttribute("data-cutout")) {
+            without = src;
+            update(latest);
+            return;
+          }
           // Without a sharper picture, the one that shows stays.
-          if (gone || src !== wanted || img !== next || !latest.item) return;
+          if (img !== next) return;
           opts.failed?.(latest.item, src);
         });
       }
@@ -125,9 +140,14 @@ export function pictures(opts: PictureOptions): DrawItem {
         el.toggleAttribute("data-missing", item !== undefined && (opts.missing?.(item) ?? false));
         mark = item ? (opts.mark?.(item) ?? null) : null;
       }
+      const cut = (item && p.lift && opts.lifted?.(item, p.lift, p.pixels)) || null;
+      const lifted = cut !== null && cut !== without;
+      // It stands on the board itself: no box, no tile and no color of its own (canvas.css).
+      el.toggleAttribute("data-cutout", lifted);
+      el.parentElement?.toggleAttribute("data-cutout", lifted);
       // Cropped, it fills its box with the part that was chosen, on its tile as well.
-      el.toggleAttribute("data-tile", tile !== undefined && !crop);
-      const src = item ? opts.src(item, p.pixels) : null;
+      el.toggleAttribute("data-tile", tile !== undefined && !crop && !lifted);
+      const src = lifted ? cut : item ? opts.src(item, p.pixels) : null;
       if (img) placeCrop(img, crop);
       if (src === wanted) return;
       wanted = src;

@@ -86,6 +86,7 @@ export class SmallMovie {
       whole: true,
       ...(page && { page }),
       far: { small: drawing.small, whole: drawing.whole, shown: shrink },
+      lifted: drawing.lifted,
     });
     picture.show(sceneNodes(movie, id), items);
     const made = { el, picture };

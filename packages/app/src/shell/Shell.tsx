@@ -104,7 +104,7 @@ import { pictureRoom } from "./inspectorPlace.ts";
 import { isTextField } from "./keys.ts";
 import { LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
 import { itemLabel, tagName } from "./labels.ts";
-import { useMedia, usePageMedia } from "./media.ts";
+import { useLifted, useMedia, usePageMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { usePairingStore } from "./pairingStore.ts";
 import {
@@ -306,6 +306,7 @@ export function Shell({
     where && where.place.state !== "open" && where.place.state !== "failed" ? where : null;
   const libraryError = closed && !isAway(snap.error) ? snap.error : null;
   const mediaOf = useMedia(host, store);
+  const liftedOf = useLifted(host, store);
   const pageMedia = usePageMedia(host, store);
   const searchPictures = useSearchPictures(client, store, !!snap?.searches.length, searchClock);
   const collectionPictures = useMemo(
@@ -579,6 +580,7 @@ export function Shell({
     ),
     undo,
     mediaOf,
+    liftedOf,
     size,
     files,
     clearSelection,

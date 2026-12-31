@@ -4,6 +4,7 @@ import type {
   AgentAppSetup,
   BoardBackground,
   BoardID,
+  BoardLift,
   BoardMoviePace,
   BoardMovieShape,
   BoardPageBackground,
@@ -143,6 +144,12 @@ export interface HostServices {
    * card picture is soft at Large may serve a larger file for it, and every other host ignores it.
    */
   mediaUrl(item: Item, use: MediaUse, size?: CardSize): string | undefined;
+  /**
+   * URL of what is lifted out of an item's picture on a board, about `pixels` on the longer side of the
+   * whole picture: laid out as that is, and clear where the things are not. Absent where the host has
+   * none, and undefined for a picture it has none of: then Lift is not offered there.
+   */
+  liftedUrl?: LiftedUrl;
   /**
    * Address of the small pictures of many items in one answer, for everything seen at once: a byte for
    * each of `ids`, 1 where its picture is there, then each picture pressed into a square of `side`
@@ -420,6 +427,8 @@ export interface HostServices {
 export interface SampleSession {
   client: CoreClient;
   mediaUrl: HostServices["mediaUrl"];
+  /** For the samples whose things were lifted beforehand. */
+  liftedUrl?: NonNullable<HostServices["liftedUrl"]>;
   /** Ends the samples' core; nothing of it is kept. */
   close(): void;
 }
@@ -696,6 +705,8 @@ export interface HostIntake {
   /** Calls `listener` when there are opened files to take; returns the unsubscribe. */
   onOpened?(listener: () => void): () => void;
 }
+
+export type LiftedUrl = (item: Item, lift: BoardLift, pixels: number) => string | undefined;
 
 /** A browser with nothing native: colour placeholders, no Quick Look. */
 export const browserHost: HostServices = {

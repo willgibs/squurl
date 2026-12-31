@@ -2,7 +2,7 @@
 // of the grid (alive.ts): one at a time, without a sound. What is under the pointer is asked for only
 // once the pointer has rested, and nothing at all is loaded before that, however many there are.
 import type { NodeID } from "@squurl/api/types";
-import { type BoardView, canPlay } from "@squurl/canvas";
+import { type BoardView, playsOn } from "@squurl/canvas";
 import { DRAG_PX, LOOK_MS, PASSING_PX, REST_MS } from "../alive.ts";
 import { stillMotion } from "../collections/stillMotion.ts";
 import type { BoardDrawing } from "./draw.tsx";
@@ -33,7 +33,7 @@ export function playUnderPointer(view: BoardView, drawing: BoardDrawing): () => 
     if (!box || Math.min(box.w, box.h) < LEAST_PX) return null;
     const { doc } = view.engine;
     const n = doc.get(id);
-    return n && canPlay(doc.itemOf(n)) ? id : null;
+    return n && playsOn(doc, n) ? id : null;
   };
   const leave = () => {
     clearTimeout(rests);

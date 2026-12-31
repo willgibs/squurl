@@ -16,8 +16,8 @@ import {
   type BoardNode,
   type Box,
   boxOf,
-  canPlay,
   type NodeID,
+  playsOn,
 } from "./model.ts";
 import { looseOn, type Stop, stopsOf } from "./stops.ts";
 
@@ -125,7 +125,7 @@ export class Movie {
     const loopOf = (id: NodeID) => {
       const n = doc.get(id);
       const item = n && doc.itemOf(n);
-      return canPlay(item) && item ? (want.loopOf(item) ?? 0) : 0;
+      return item && playsOn(doc, n) ? (want.loopOf(item) ?? 0) : 0;
     };
     const moves = [...doc.nodes.values()].filter((n) => loopOf(n.id) > 0);
     const largest = (nodes: BoardNode[], view: Viewport, least = 0) =>

@@ -3,7 +3,7 @@
 import { readingOrder } from "@squurl/api/board-layout";
 import { isLong, type Standing } from "./along.ts";
 import { center, containsBox, containsPoint, inflate, intersects, union } from "./geometry.ts";
-import { type BoardDoc, type BoardNode, type Box, canPlay, type NodeID, nameOf } from "./model.ts";
+import { type BoardDoc, type BoardNode, type Box, type NodeID, nameOf, playsOn } from "./model.ts";
 import { drawnBox } from "./nodes.ts";
 
 export interface Stop {
@@ -72,7 +72,7 @@ export function stopsOf(
     const own = seen.map((t) => t.id);
     const outside = seen.filter((t) => !containsBox(box, drawnBox(t)));
     const out = new Set(outside.map((t) => t.id));
-    const playing = outside.filter((t) => canPlay(doc.itemOf(t)));
+    const playing = outside.filter((t) => playsOn(doc, t));
     return {
       id: n.id,
       kind,

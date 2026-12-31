@@ -197,7 +197,8 @@ export function filmOf(movie: Movie): Film {
       }
     }
     const players = nodes.flatMap((n, i): FilmPlayer[] => {
-      const item = doc.itemOf(n);
+      // What is lifted out of its picture stands still.
+      const item = n.item?.lift ? undefined : doc.itemOf(n);
       const from = (begins[at] as ReadonlyMap<NodeID, number>).get(n.id);
       if (!item || from === undefined || !views.some((v) => intersects(visible(v, size), n)))
         return [];

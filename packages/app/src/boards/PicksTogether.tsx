@@ -103,6 +103,7 @@ function Seen(p: {
       words: true,
       presented: true,
       small: drawing.small,
+      lifted: drawing.lifted,
     });
     const { doc } = view.engine;
     picture.show(

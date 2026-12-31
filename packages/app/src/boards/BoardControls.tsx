@@ -40,6 +40,7 @@ export type BoardAct = (
     | "open"
     | "inSight"
     | "crop"
+    | "lift"
     | "colors"
     | "rename"
     | "frame"
@@ -268,6 +269,7 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
         view={view}
         records={p.records}
         act={p.act}
+        canLift={p.drawing.canLift}
         onTidy={p.onTidy}
         open={p.open}
         onOpen={p.onOpen}

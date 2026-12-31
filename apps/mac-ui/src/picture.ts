@@ -4,14 +4,19 @@
 import { type FilmLaid, layFilm, type MovieBoard } from "@squurl/app/board-film";
 import { layPages, type PagesBoard, type PagesOut } from "@squurl/app/board-pages";
 import { layStill, type StillBoard } from "@squurl/app/board-still";
-import { macFittedUrl, macMediaUrl } from "./media.ts";
+import { macFittedUrl, macLiftedUrl, macMediaUrl } from "./media.ts";
 
 /** Lays out the board given as JSON; answers with its size as JSON, `null` when it is empty. */
 export async function lay(board: string): Promise<string> {
   // Behind the picture there is nothing: what it stands on is its own.
   document.documentElement.style.background = "transparent";
   document.body.style.margin = "0";
-  const laid = await layStill(document.body, JSON.parse(board) as StillBoard, macMediaUrl);
+  const laid = await layStill(
+    document.body,
+    JSON.parse(board) as StillBoard,
+    macMediaUrl,
+    macLiftedUrl,
+  );
   return JSON.stringify(laid);
 }
 
@@ -20,7 +25,7 @@ let pages: PagesOut | null = null;
 /** Gets the board given as JSON ready for its PDF; answers with its pages' titles as JSON. */
 export function pagesOf(board: string): string {
   document.body.style.margin = "0";
-  pages = layPages(document.body, JSON.parse(board) as PagesBoard, macMediaUrl);
+  pages = layPages(document.body, JSON.parse(board) as PagesBoard, macMediaUrl, macLiftedUrl);
   return JSON.stringify(pages.titles);
 }
 
@@ -37,7 +42,13 @@ export function filmOf(board: string): string {
   // What lies over something that plays is drawn on nothing.
   document.documentElement.style.background = "transparent";
   document.body.style.margin = "0";
-  film = layFilm(document.body, JSON.parse(board) as MovieBoard, macMediaUrl, macFittedUrl);
+  film = layFilm(
+    document.body,
+    JSON.parse(board) as MovieBoard,
+    macMediaUrl,
+    macFittedUrl,
+    macLiftedUrl,
+  );
   return JSON.stringify(film?.film ?? null);
 }
 

@@ -145,17 +145,26 @@ export interface Ground extends Box {
   at(x: number, y: number): number | null;
   /** The ink on it is known, whatever its lightness says: it is one color. */
   ink?: Ink;
+  /** Whether it is there at all at a point: around a lifted thing what lies behind shows. */
+  holds?(x: number, y: number): boolean;
 }
+
+const covers = (g: Ground, x: number, y: number): boolean =>
+  x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h && (g.holds?.(x, y) ?? true);
 
 const asBoard = (b: Box): Ground => ({ x: b.x, y: b.y, w: b.w, h: b.h, at: () => null });
 
-/** `isWhole`: whether an item's picture is not cut to its box, and its color shows beside it. */
+/**
+ * `isWhole`: whether an item's picture is not cut to its box, and its color shows beside it. `isSolid`:
+ * whether a thing that is lifted out of its picture is there, at a point in its box.
+ */
 export function groundsOf(
   n: BoardNode,
   doc: BoardDoc,
   sampleOf: SampleOf,
   isWhole: (item: BoardItem) => boolean = () => false,
   more = false,
+  isSolid?: (n: BoardNode, p: Point) => boolean,
 ): Ground[] {
   if (n.color) {
     const { color } = n.color;
@@ -192,6 +201,7 @@ export function groundsOf(
       if (!sample || isBeside) return plain;
       return (sample[at(down) * SAMPLE + at(across)] as number) / 255;
     },
+    ...(n.item?.lift && isSolid ? { holds: (x: number, y: number) => isSolid(n, { x, y }) } : {}),
   };
   if (foot === 0) return [picture];
   return [picture, asBoard({ x: n.x, y: n.y + high, w: n.w, h: foot })];
@@ -250,7 +260,7 @@ export function inkOn(
     const y = box.y + ((r + 0.5) / rows) * box.h;
     for (let c = 0; c < cols; c++) {
       const x = box.x + ((c + 0.5) / cols) * box.w;
-      const i = under.findIndex((g) => x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h);
+      const i = under.findIndex((g) => covers(g, x, y));
       const light = under[i]?.at(x, y) ?? null;
       const there = seen[i];
       if (light !== null) there?.places.push(light);
@@ -315,7 +325,7 @@ export function inkAlong(a: Arrow, under: readonly Ground[], own: Ink): readonly
   if (under.length === 0) return WHOLE;
   const long = lengthOf(a);
   const seen = (p: Point) => {
-    const i = under.findIndex((g) => holds(g, p));
+    const i = under.findIndex((g) => covers(g, p.x, p.y));
     const light = under[i]?.at(p.x, p.y) ?? null;
     // What looks as the board does is the board.
     return { on: light === null ? -1 : i, light };
@@ -386,9 +396,6 @@ function headInk(places: readonly (number | null)[], own: Ink, line: Ink | null)
   );
   return ink === own ? AS_BOARD : { ink, soft: false };
 }
-
-const holds = (b: Box, p: Point) =>
-  p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 
 /** The tip, both its strokes and the line in it. */
 function headPlaces(a: Arrow, tip: number): Point[] {

@@ -21,7 +21,7 @@ import {
   wordHeights,
 } from "@squurl/canvas";
 import { cleanUntrustedText } from "@squurl/ui";
-import type { MediaUse } from "../host.ts";
+import type { LiftedUrl, MediaUse } from "../host.ts";
 import { httpAddress, linkAddress } from "../shell/address.ts";
 import {
   type CreditsPage,
@@ -36,6 +36,7 @@ import { boardDrawing } from "./draw.tsx";
 import {
   addressesOf,
   itemsAtRest,
+  loadLifted,
   loadPictures,
   PAGE_LONGEST,
   type StillBoard,
@@ -82,6 +83,7 @@ export function layPages(
   host: HTMLElement,
   board: PagesBoard,
   mediaUrl: (item: Item, use: MediaUse) => string | undefined,
+  liftedUrl?: LiftedUrl,
 ): PagesOut {
   const items = itemsAtRest(board.items);
   const byID = new Map(items.map((i) => [i.id, i]));
@@ -135,17 +137,16 @@ export function layPages(
     const scale = Math.max(SHARP.least, (wanted[at] as number) * less);
     // Of the page's own px, which are fewer than the board's where the page would be too long.
     const density = scale / viewport.zoom;
-    const loaded = await loadPictures(
-      page.nodes,
-      (n) => pixelsFor(n, itemOf(n) || undefined, scale),
-      (id: ItemID, needed) => {
-        const record = records.get(id);
-        return record ? addressesOf(record, needed, missing.has(id), mediaUrl) : [];
-      },
-    );
+    const pixelsOf = (n: BoardNode) => pixelsFor(n, itemOf(n) || undefined, scale);
+    const cut = await loadLifted(page.nodes, pixelsOf, (id) => records.get(id), liftedUrl);
+    const loaded = await loadPictures(page.nodes, pixelsOf, (id: ItemID, needed) => {
+      const record = records.get(id);
+      return record ? addressesOf(record, needed, missing.has(id), mediaUrl) : [];
+    });
     const drawing = boardDrawing({
       records: { get: (id) => records.get(id), subscribe: () => () => {} },
       mediaOf: (item) => loaded.get(item.id)?.src,
+      liftedOf: cut,
       size: () => "large",
       isMissing: (id) => missing.has(id),
       atOnce: true,
@@ -161,6 +162,7 @@ export function layPages(
       presented: true,
       ...(look.isFrame && { page: look.box }),
       small: (item) => loaded.get(item.id)?.src ?? null,
+      lifted: drawing.lifted,
     });
     shown = picture;
     picture.show(page.nodes, items);
@@ -232,7 +234,8 @@ function lookAt(page: BoardPageOf, tall: ReadonlyMap<NodeID, number>): Look | nu
 
 /**
  * The shade behind words as a mere picture of itself: a filter that changes nothing makes one of what
- * goes through it, and the words in it are none any more.
+ * goes through it, and the words in it are none any more. So with the shadow where a lifted thing
+ * stands: as a gradient it has nothing clear on paper, and is a black bar.
  */
 function flatShades(): HTMLElement {
   const el = document.createElement("div");
@@ -241,7 +244,10 @@ function flatShades(): HTMLElement {
       <filter id="sq-flat" x="-20%" y="-50%" width="140%" height="200%"
         color-interpolation-filters="sRGB"><feOffset dx="0" dy="0"/></filter>
     </svg>
-    <style>.sq-still [data-shade]::before { filter: url(#sq-flat); }</style>`;
+    <style>
+      .sq-still [data-shade]::before,
+      .sq-still .sq-node--item[data-cutout]::before { filter: url(#sq-flat); }
+    </style>`;
   return el;
 }
 
@@ -311,8 +317,60 @@ export async function cutPictures(
     ink.imageSmoothingQuality = "high";
     ink.drawImage(source, from.x, from.y, from.w, from.h, 0, 0, canvas.width, canvas.height);
     bitmap?.close();
+    if (place?.hasAttribute("data-cutout")) castShadow(canvas, place, how);
     img.replaceWith(canvas);
   }
+}
+
+/** How far a shadow reaches past what casts it, as shares of the reach of its blur. */
+const SHADOW_REACH = 2;
+
+/**
+ * Draws the shadow of a lifted thing into its picture, as the page would cast it: on paper the page has
+ * no filter as sharp as the picture is.
+ */
+function castShadow(
+  canvas: HTMLCanvasElement,
+  place: HTMLElement,
+  how: CanvasRenderingContext2DSettings,
+): void {
+  const shadows = [
+    ...getComputedStyle(place).filter.matchAll(
+      /drop-shadow\((rgba?\([^)]*\)|color\([^)]*\)) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px\)/g,
+    ),
+  ].map(
+    ([, color = "", ...far]) => [color, ...far.map(Number)] as [string, number, number, number],
+  );
+  if (shadows.length === 0) return;
+  const { clientWidth: w, clientHeight: h } = place;
+  const room = Math.ceil(
+    Math.max(
+      ...shadows.map(([, x, y, blur]) => Math.max(Math.abs(x), Math.abs(y)) + blur * SHADOW_REACH),
+    ),
+  );
+  const [across, down] = [canvas.width / w, canvas.height / h];
+  let from = canvas;
+  for (const [i, [color, x, y, blur]] of shadows.entries()) {
+    const next = document.createElement("canvas");
+    next.width = Math.round((w + 2 * room) * across);
+    next.height = Math.round((h + 2 * room) * down);
+    const ink = next.getContext("2d", how);
+    if (!ink) return;
+    // A filter's blur is the deviation of its curve, a canvas's twice that.
+    Object.assign(ink, { shadowColor: color, shadowBlur: blur * 2 * across });
+    [ink.shadowOffsetX, ink.shadowOffsetY] = [x * across, y * down];
+    const at = i === 0 ? room : 0;
+    ink.drawImage(from, at * across, at * down);
+    from = next;
+  }
+  const { width, height } = from;
+  [canvas.width, canvas.height] = [width, height];
+  canvas.getContext("2d", how)?.drawImage(from, 0, 0);
+  Object.assign(canvas.style, {
+    ...{ left: `${-room}px`, top: `${-room}px` },
+    ...{ width: `${w + 2 * room}px`, height: `${h + 2 * room}px` },
+  });
+  Object.assign(place.style, { filter: "none", overflow: "visible" });
 }
 
 /**

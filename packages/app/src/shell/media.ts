@@ -1,7 +1,7 @@
 import type { Item, ItemID } from "@squurl/api/types";
 import type { LibraryStore } from "@squurl/data";
 import { useCallback, useMemo } from "react";
-import type { HostServices, MediaUse } from "../host.ts";
+import type { HostServices, LiftedUrl, MediaUse } from "../host.ts";
 import type { CardSize } from "./views.ts";
 
 /** An item's image for a use; `at` is the card size a card is drawn at. */
@@ -16,6 +16,19 @@ export function useMedia(
     (item, use, at) => withVersion(host.mediaUrl(item, use, at), store?.mediaVersion(item.id) ?? 0),
     [host, store],
   );
+}
+
+/** The host's addresses of what is lifted out of pictures; undefined where it has none. */
+export function useLifted(
+  host: Pick<HostServices, "liftedUrl">,
+  store: LibraryStore | null,
+): LiftedUrl | undefined {
+  return useMemo(() => {
+    const { liftedUrl } = host;
+    if (!liftedUrl) return undefined;
+    return (item, lift, pixels) =>
+      withVersion(liftedUrl(item, lift, pixels), store?.mediaVersion(item.id) ?? 0);
+  }, [host, store]);
 }
 
 /** The host's pictures of a PDF's pages, new ones once its file has been read anew. */

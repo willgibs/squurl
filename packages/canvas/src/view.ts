@@ -10,11 +10,18 @@
  */
 
 import { BOARD_GAP_DEFAULT } from "@squurl/api/board-layout";
-import type { BoardNodeText, BoardTake, BoardTextPatch } from "@squurl/api/types";
+import type {
+  BoardCrop,
+  BoardNodeText,
+  BoardTake,
+  BoardTextPatch,
+  PictureSubject,
+} from "@squurl/api/types";
 import { onColors, prefersReducedMotion } from "@squurl/tokens";
 import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
 import { Camera, sameView } from "./camera.ts";
 import { type Carried, CarryGesture, type Landing, newBoxes } from "./carry.ts";
+import { filledPart } from "./crop.ts";
 import { Behind, Cropping, pictureUnder } from "./cropping.ts";
 import { onScreenPixels } from "./density.ts";
 import {
@@ -75,11 +82,15 @@ import { arrive, leave } from "./glide.ts";
 import { AgentHand } from "./hand.ts";
 import { type Kept, Places } from "./keep.ts";
 import { type KeyAction, keyAction } from "./keys.ts";
+import { lifted, putBack, seenPart } from "./lift.ts";
+import { comeBack, fallAway, Light } from "./lifting.ts";
 import {
   type BoardDoc,
   type BoardItem,
   type BoardNode,
   type Box,
+  boxOf,
+  canCrop,
   hasPicture,
   type NodeID,
   type Point,
@@ -90,6 +101,7 @@ import { applied, type BoardNodePatch, type BoardOp } from "./ops.ts";
 import { type AnyHandle, type ArrowHandle, Labels, Overlay } from "./overlay.ts";
 import { Presenting, type PresentingState } from "./present.ts";
 import { Snapper, type SnapTarget } from "./snap.ts";
+import type { LiftedOf } from "./solids.ts";
 import {
   count,
   div,
@@ -115,6 +127,8 @@ export interface BoardViewState {
   cropping: NodeID | null;
   /** The picture being cropped does not show whole: `uncrop` has something to do. */
   cropped: boolean;
+  /** A picture that things are being lifted out of: how many there are to choose from, and are chosen. */
+  lifting: { id: NodeID; things: number; chosen: number } | null;
   /** A hand is on the board: something is dragged, drawn, chosen or carried in. */
   busy: boolean;
   /** How the words being typed look, those chosen (the first of several), or the next ones. */
@@ -140,6 +154,8 @@ export interface BoardViewOptions {
   small?(item: BoardItem): string | null;
   /** Whether a picture is never cut to its box, unless a person cropped it (`PictureOptions.tile`). */
   whole?(item: BoardItem): boolean;
+  /** The address of what is lifted out of a picture (`PictureOptions.lifted`). */
+  lifted?: LiftedOf;
   /** An item's name, for a screen reader. */
   name?(item: BoardItem): string | undefined;
   /** What floats over the board's edges, which Fit and the keyboard keep clear of. */
@@ -159,6 +175,10 @@ export interface BoardViewOptions {
   open?(id: NodeID): void;
   /** What a picture is for is to be said: its key, or a double click on its caption. */
   take?(id: NodeID): void;
+  /** A picture's thing is to be lifted out of it, or put back: its key. */
+  lift?(id: NodeID): void;
+  /** What was to be lifted could not be, after all; the picture is as it was. */
+  notLifted?(): void;
   /** The secondary click, or Shift F10: what was under it is chosen by now. */
   menu?(at: { clientX: number; clientY: number }): void;
   /**
@@ -212,6 +232,38 @@ const HELP =
 const HELP_TOOLS =
   "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. ";
 const HELP_VIEW = "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
+
+/** Things are being lifted out of a picture, which must stay the thing it was. */
+interface Lifting {
+  id: NodeID;
+  n: BoardNode;
+  picture: Box;
+  subjects: readonly PictureSubject[];
+  light: Light;
+  /** Those that are to be lifted, and the one under the pointer or that a key went to. */
+  chosen: Set<number>;
+  at: number | null;
+  /** The light runs: what is to be lifted is decided. */
+  going: boolean;
+}
+
+/** From the end of the light until a lifted thing has landed (canvas.css). */
+const STANDS_MS = 620;
+/** `--sq-radius-card` on a thing (canvas.css). */
+const CARD_RADIUS = 10;
+/** The cut-out a press is judged by (solids.ts). */
+const SMALL_PIXELS = 160;
+
+/** Whether a picture came. The page shows it at once from then on. */
+async function arrives(src: string | null | undefined): Promise<boolean> {
+  if (!src) return false;
+  const img = new Image();
+  img.src = src;
+  return img.decode().then(
+    () => true,
+    () => false,
+  );
+}
 
 type Press = {
   pointer: number;
@@ -287,6 +339,7 @@ export class BoardView {
   #color: string;
   #style: WordsStyle = { face: "sans", size: "m", bold: false, align: "left", muted: false };
   #cropping: Cropping | null = null;
+  #lifting: Lifting | null = null;
   #focused: NodeID | null = null;
   /** When the pointer was last pressed or let go. */
   #pointerAt = Number.NEGATIVE_INFINITY;
@@ -343,6 +396,7 @@ export class BoardView {
         this.#redraw("over");
       },
       this.#isWhole,
+      opts.lifted,
     );
     this.#layer = new NodeLayer({
       uid: this.#uid,
@@ -352,6 +406,7 @@ export class BoardView {
       measured: () => this.#redraw("over"),
       small: opts.small && ((item) => opts.small?.(item) ?? null),
       whole: this.#isWhole,
+      lifted: opts.lifted,
     });
     this.#layer.world.append(this.#behind.root);
     root.append(
@@ -390,7 +445,10 @@ export class BoardView {
     root.addEventListener("pointerdown", this.#onDown);
     root.addEventListener("pointermove", this.#onMove);
     root.addEventListener("pointerup", this.#onUp);
-    root.addEventListener("pointerleave", () => this.#overlay.hover(null));
+    root.addEventListener("pointerleave", () => {
+      this.#overlay.hover(null);
+      this.#lightUp(null);
+    });
     root.addEventListener("pointercancel", this.#onLost);
     root.addEventListener("lostpointercapture", this.#onLost);
     root.addEventListener("dblclick", this.#onDouble);
@@ -860,6 +918,149 @@ export class BoardView {
     this.#redraw("all");
     this.#stateChanged();
   }
+  /** The part of its picture that a thing shows; absent when that is all of it, or it has none. */
+  seenPart(id: NodeID): BoardCrop | undefined {
+    const { doc } = this.#engine;
+    const n = doc.get(id);
+    const picture = n && pictureUnder(doc, n, this.#stage.whole);
+    return n && picture ? seenPart(n, picture) : undefined;
+  }
+
+  /**
+   * Lifts things out of a picture: the one there is, after a light has run round it, or those a
+   * person chooses. `subjects` is what the core found in the part of it that shows.
+   */
+  startLift(id: NodeID, subjects: readonly PictureSubject[]): void {
+    this.#finish();
+    const { doc } = this.#engine;
+    const n = doc.get(id);
+    const picture = n && pictureUnder(doc, n, this.#stage.whole);
+    if (!n || !picture || subjects.length === 0) return;
+    this.#engine.select([id]);
+    this.#focused = id;
+    const item = doc.itemOf(n) as BoardItem;
+    const ratio = item.width / item.height;
+    const box = filledPart(boxOf(n), n.item?.crop, ratio, this.#isWhole(item));
+    const light = new Light(box, picture, subjects, CARD_RADIUS);
+    light.zoom(this.#camera.at.zoom);
+    light.root.style.zIndex = String(doc.nodes.size + 1);
+    this.#layer.world.append(light.root);
+    this.#lifting = { id, n, picture, subjects, light, chosen: new Set(), at: null, going: false };
+    if (subjects.length === 1) {
+      void this.#lift([0]);
+      return;
+    }
+    this.root.focus({ preventScroll: true });
+    light.choose(new Set());
+    this.#say(
+      `${subjects.length} things in this picture. Arrow keys go from one to the next, ` +
+        "Space takes more than one, Return lifts",
+    );
+    this.#stateChanged();
+  }
+  /** Lifts those chosen, or everything there is to choose from. */
+  liftChosen(): void {
+    const l = this.#lifting;
+    if (!l || l.going) return;
+    void this.#lift(l.chosen.size > 0 ? [...l.chosen] : [...l.subjects.keys()]);
+  }
+  /** Puts a picture back around what was lifted out of it. */
+  putBack(id: NodeID): void {
+    this.#finish();
+    const { doc } = this.#engine;
+    const n = doc.get(id);
+    const picture = n && pictureUnder(doc, n, this.#stage.whole);
+    if (!n?.item?.lift || !picture) return;
+    const back = new Map([[id, putBack(n, picture)]]);
+    this.#change("lift", boxOps(doc, back), "The picture is whole again");
+  }
+
+  async #lift(which: readonly number[]): Promise<void> {
+    const l = this.#lifting;
+    if (!l) return;
+    l.going = true;
+    this.root.removeAttribute("data-lights");
+    this.root.dataset.lifts = "";
+    this.#stateChanged();
+    const set = lifted(
+      l.n,
+      l.picture,
+      which.map((i) => l.subjects[i] as PictureSubject),
+    );
+    const item = this.#engine.doc.itemOf(l.n);
+    const src = (pixels: number) =>
+      item && set.item?.lift ? this.#opts.lifted?.(item, set.item.lift, pixels) : null;
+    const pixels = this.#layer.mounted.get(l.id)?.pixels ?? 512;
+    const still = prefersReducedMotion();
+    if (still) l.light.leave();
+    const [there] = await Promise.all([
+      Promise.all([...new Set([src(pixels), src(SMALL_PIXELS)])].map(arrives)),
+      still ? null : l.light.run(which, this.#camera.at.zoom),
+    ]);
+    // What says that it is chosen is back once it stands.
+    setTimeout(() => delete this.root.dataset.lifts, still ? 0 : STANDS_MS);
+    if (this.#lifting !== l) return;
+    this.#lifting = null;
+    // Someone else may have changed the picture meanwhile: then what was found is no longer there.
+    const isSame = this.#engine.doc.get(l.id) === l.n;
+    if (isSame && there.every(Boolean)) {
+      this.#change("lift", boxOps(this.#engine.doc, new Map([[l.id, set]])), "Lifted");
+      if (!still) l.light.rise(boxOf(this.#engine.doc.get(l.id) ?? l.n));
+    } else {
+      l.light.leave();
+      if (isSame) this.#opts.notLifted?.();
+    }
+    this.#stateChanged();
+  }
+
+  /** What was being chosen from stays as it is. */
+  #stopLifting(): void {
+    const l = this.#lifting;
+    if (!l) return;
+    this.#lifting = null;
+    this.root.removeAttribute("data-lights");
+    l.light.leave();
+    this.#stateChanged();
+  }
+
+  /** Lights up what the pointer or a key is at, beside what is chosen. */
+  #lightUp(at: number | null): void {
+    const l = this.#lifting;
+    if (!l || l.going || l.at === at) return;
+    l.at = at;
+    l.light.choose(at === null ? l.chosen : new Set([...l.chosen, at]));
+    this.root.toggleAttribute("data-lights", at !== null);
+  }
+
+  /** The board changed: pictures that lost their ground let it fall, and others get it back. */
+  #playLifts(from: BoardDoc): void {
+    const { doc } = this.#engine;
+    const changed = [...doc.nodes.values()].flatMap((n) => {
+      const was = n.item?.itemId ? from.get(n.id) : undefined;
+      return was?.item && !was.item.lift !== !n.item?.lift ? [{ n, was }] : [];
+    });
+    if (changed.length === 0 || this.#isFar) return;
+    this.#dirty.all = true;
+    this.#render(performance.now());
+    for (const { n, was } of changed) {
+      const m = this.#layer.mounted.get(n.id);
+      const item = doc.itemOf(n);
+      if (!m || !item) continue;
+      const { x, y, w, h } = was;
+      const place = {
+        ...{ id: n.id, itemId: item.id, item, crop: was.item?.crop, lift: was.item?.lift },
+        ...{ w, h, pixels: m.pixels },
+      };
+      const standing = {
+        ...{ el: m.el, now: boxOf(n), z: m.z, draw: this.#opts.draw, place },
+        ...{ was: { x, y, w, h }, still: prefersReducedMotion() },
+      };
+      const lift = n.item?.lift;
+      if (lift) fallAway(standing, this.#opts.lifted?.(item, lift, m.pixels) ?? null);
+      else comeBack(standing);
+    }
+  }
+
   /** Shows the whole picture again, at the size it has. */
   uncrop(): void {
     const id = this.#cropping?.id ?? [...this.#engine.selection][0];
@@ -868,7 +1069,7 @@ export class BoardView {
       this.#cropping?.picture ?? (n && pictureUnder(this.#engine.doc, n, this.#stage.whole));
     if (!n || !whole) return;
     this.#cropping = null;
-    const sets = new Map([[n.id, { ...whole, item: { crop: null } }]]);
+    const sets = new Map([[n.id, { ...whole, item: { crop: null, lift: null } }]]);
     this.#glideNext = true;
     this.#change("crop", setOps(this.#engine.doc, sets), "The whole picture shows");
     this.#redraw("all");
@@ -1185,6 +1386,7 @@ export class BoardView {
     if (d.view || d.all || d.rest) this.#chooseFar(now);
     const scene = this.#scene();
     if (d.view) this.#placeWorld();
+    this.#lifting?.light.zoom(this.#camera.at.zoom);
     if (d.view || d.all || d.waiting || d.rest) {
       d.waiting = this.#layer.cull(scene, d.all, d.rest);
     }
@@ -1328,6 +1530,14 @@ export class BoardView {
     this.#state = next;
     for (const fn of [...this.#listeners]) fn();
   }
+  #liftingState(): BoardViewState["lifting"] {
+    const l = this.#lifting;
+    // One thing is lifted as it is asked for: there is nothing to say about it.
+    if (!l || l.going || l.subjects.length === 1) return null;
+    const next = { id: l.id, things: l.subjects.length, chosen: l.chosen.size };
+    const now = this.#state?.lifting;
+    return now?.id === next.id && now.chosen === next.chosen ? now : next;
+  }
   #readState(): BoardViewState {
     const { doc } = this.#engine;
     const typed = this.#typing.node?.text;
@@ -1340,6 +1550,7 @@ export class BoardView {
       editing: this.#typing.id,
       cropping: this.#cropping?.id ?? null,
       cropped: this.#cropping?.cuts(doc) ?? false,
+      lifting: this.#liftingState(),
       busy: this.#gesture !== null,
       words: style,
       mixed: STYLE_KEYS.filter((k) => texts.some((t) => t[k] !== style[k])),
@@ -1367,6 +1578,8 @@ export class BoardView {
         this.#fitFrom = camera.soon;
       // Where things are seen at this moment, before anything is written.
       if (e.origin === "elsewhere" || this.#glideNext) this.#animate(e);
+      this.#playLifts(e.from);
+      if (this.#lifting && doc.get(this.#lifting.id) !== this.#lifting.n) this.#stopLifting();
       const crop = this.#cropping;
       if (crop && !doc.nodes.has(crop.id)) {
         this.#cropping = null;
@@ -1395,6 +1608,8 @@ export class BoardView {
         if (intersects(n, view)) added.push(n);
         continue;
       }
+      // Its box closes around what stays where it is, or opens again: nothing moves (`#playLifts`).
+      if (!was.item?.lift !== !n.item?.lift) continue;
       const from = this.#seen(was);
       // What a hand holds stays in it.
       const mine = this.#showing.lift?.from.has(n.id) || this.#typing.id === n.id;
@@ -1534,6 +1749,21 @@ export class BoardView {
     const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle as
       | AnyHandle
       | undefined;
+    if (!pan && this.#lifting) {
+      const on = this.#lifting.light.at(toBoard(this.#camera.at, at));
+      if (on === null || this.#lifting.going) this.#stopLifting();
+      else {
+        const { chosen } = this.#lifting;
+        if (!chosen.delete(on)) chosen.add(on);
+        if (!e.shiftKey) this.liftChosen();
+        else {
+          this.#lifting.at = null;
+          this.#lightUp(on);
+          this.#stateChanged();
+        }
+        return;
+      }
+    }
     if (!pan && this.#cropping) {
       const on = toBoard(this.#camera.at, at);
       const changed = () => this.#redraw("all");
@@ -1690,6 +1920,8 @@ export class BoardView {
       this.#stateChanged();
       this.#take(input);
     } else if (this.#gesture && this.#pointer === e.pointerId) this.#take(this.#inputOf(e));
+    else if (this.#lifting)
+      this.#lightUp(this.#lifting.light.at(toBoard(this.#camera.at, this.#local(e))));
     else if (this.#engine.selection.size > 1) this.#overlay.hover(this.#local(e));
   };
 
@@ -1790,7 +2022,8 @@ export class BoardView {
       .findLast((n) =>
         n.arrow
           ? distanceTo(arrowOf(n, n.arrow), p) * this.#camera.at.zoom <= ARROW_REACH
-          : containsPoint(this.#seen(n), p) || this.#onCaption(n, p),
+          : (containsPoint(this.#seen(n), p) && this.#layer.isSolid(n, doc, p)) ||
+            this.#onCaption(n, p),
       );
     return n ? { n } : {};
   }
@@ -1936,6 +2169,7 @@ export class BoardView {
     this.#byKeys = true;
     delete this.root.dataset.pointer;
     if (this.#cropping) return this.#cropKeys(this.#cropping, action);
+    if (this.#lifting) return this.#liftKeys(this.#lifting, action);
     if (!action) return false;
     const { selection, doc } = this.#engine;
     switch (action.do) {
@@ -1979,6 +2213,12 @@ export class BoardView {
         const [n, more] = this.#chosen();
         if (!this.#opts.take || !n || more || !hasPicture(doc.itemOf(n))) return false;
         if (!e.repeat) this.#opts.take(n.id);
+        return true;
+      }
+      case "lift": {
+        const [n, more] = this.#chosen();
+        if (!this.#opts.lift || !n || more || !canCrop(doc.itemOf(n))) return false;
+        if (!e.repeat) this.#opts.lift(n.id);
         return true;
       }
       case "menu":
@@ -2090,6 +2330,31 @@ export class BoardView {
     this.#nudged = { x, y, timer };
   }
 
+  #liftKeys(l: Lifting, action: KeyAction | null): boolean {
+    if (action?.do === "escape") {
+      this.#stopLifting();
+      this.#say("Nothing was lifted");
+    } else if (l.going) return action?.do !== "focus";
+    else if (action?.do === "enter") {
+      if (l.chosen.size === 0 && l.at !== null) l.chosen.add(l.at);
+      this.liftChosen();
+    } else if (action?.do === "arrow") {
+      const by = action.by.x + action.by.y;
+      const next = l.at === null ? (by > 0 ? 0 : l.subjects.length - 1) : l.at + by;
+      this.#lightUp((next + l.subjects.length) % l.subjects.length);
+      const chosen = l.at !== null && l.chosen.has(l.at) ? ", chosen" : "";
+      this.#say(`Thing ${(l.at ?? 0) + 1} of ${l.subjects.length}${chosen}`);
+    } else if (action?.do === "space" && l.at !== null) {
+      const { at } = l;
+      if (!l.chosen.delete(at)) l.chosen.add(at);
+      this.#say(l.chosen.has(at) ? "Chosen" : "Not chosen");
+      l.at = null;
+      this.#lightUp(at);
+      this.#stateChanged();
+    } else return action?.do === "focus" || action?.do === "space";
+    return true;
+  }
+
   #cropKeys(crop: Cropping, action: KeyAction | null): boolean {
     if (action?.do === "enter") this.#finish();
     else if (action?.do === "escape") {
@@ -2160,6 +2425,7 @@ export class BoardView {
   /** Ends whatever is open on the board, keeping it. */
   #finish(): void {
     this.#typing.end(true);
+    this.#stopLifting();
     const crop = this.#cropping;
     if (!crop) return;
     this.#cropping = null;

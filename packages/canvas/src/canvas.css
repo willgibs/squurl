@@ -439,6 +439,117 @@
   -webkit-user-drag: none;
 }
 
+/* What is lifted out of its picture stands on the board itself: it casts its own shadow, and where it
+   touches the ground (`--sq-foot-…`, nodes.ts) a second one, dark and close, says that it stands. */
+.sq-node--item[data-cutout] {
+  border-radius: 0;
+}
+.sq-node--item .sq-node__face[data-cutout] {
+  background: none;
+  filter: var(--sq-board-cutout-shadow);
+}
+.sq-node--item[data-cutout]::before {
+  inset: auto;
+  left: calc(var(--sq-foot-x, 0) * 100% - var(--sq-foot-reach));
+  top: calc(var(--sq-foot-y, 1) * 100% - var(--sq-foot-high) * 0.56);
+  width: calc(var(--sq-foot-w, 0) * 100% + var(--sq-foot-reach) * 2);
+  height: var(--sq-foot-high);
+  --sq-foot-reach: calc(var(--sq-foot-px, 0) * 0.34px);
+  --sq-foot-high: calc(var(--sq-foot-px, 0) * 0.3px);
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: none;
+  transform: none;
+  background: var(--sq-board-cutout-foot);
+}
+
+.sq-board[data-moves] .sq-node--item[data-lifted][data-cutout]::before {
+  box-shadow: none;
+  clip-path: none;
+}
+
+.sq-board .sq-node--item[data-lands] .sq-node__face {
+  transform-origin: 50% 100%;
+  animation: sq-cutout-lands 680ms both;
+}
+.sq-node--item[data-lands]::before {
+  animation: sq-cutout-foot 680ms both;
+}
+@keyframes sq-cutout-lands {
+  0% {
+    transform: none;
+    filter: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  40% {
+    transform: translateY(-2.6%) scale(1.03);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes sq-cutout-foot {
+  0% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The light that runs round a thing before it is lifted (lifting.ts), and lights up which of several
+   it would be. White at its heart, and tinted around it, so that it is seen on a white ground too. */
+.sq-board__light {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sq-board__light-comet > :nth-child(-n + 3),
+.sq-board__light-glow {
+  stroke: color-mix(in srgb, var(--sq-accent) 55%, #fff);
+}
+.sq-board__light-edge {
+  opacity: 0;
+}
+.sq-board__light-line {
+  stroke-width: calc(var(--sq-light-px) * 2.2);
+}
+.sq-board__light-veil,
+.sq-board__light-shade {
+  fill: #000;
+  fill-opacity: 0.42;
+  fill-rule: evenodd;
+  stroke: none;
+  opacity: 0;
+}
+.sq-board__light[data-choosing] .sq-board__light-veil,
+.sq-board__light-shade[data-on],
+.sq-board__light-edge[data-on] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sq-board__light-veil,
+  .sq-board__light-shade,
+  .sq-board__light[data-choosing] .sq-board__light-edge {
+    transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
+  }
+}
+.sq-board[data-lights] {
+  cursor: pointer;
+}
+
 /* A logo is not cut to a box of another shape; its tile shows beside it. */
 .sq-node__face[data-tile] .sq-picture {
   object-fit: contain;
@@ -742,6 +853,11 @@
 .sq-board__labels,
 .sq-board__overlay {
   transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
+/* While something is lifted out, until it stands (lifting.ts). */
+.sq-board[data-lifts] .sq-board__overlay {
+  opacity: 0;
 }
 
 /* Nothing of the board's own: no titles, marks, rings, handles, nobody's hand. */

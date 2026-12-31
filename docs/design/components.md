@@ -285,6 +285,27 @@ Everything of Squurl's own goes: the bars, titles, rings, marks, toasts, and aft
 - **A board of them** has copies, side by side: a frame with all it holds, a step along a long one in a frame of its own, so that each is a page of the PDF. Nothing is stored before that press.
 - **Reduce Motion:** a curtain in the ground's color falls and rises, 120 ms each way. Nothing travels, no video plays.
 
+### 5e. What is lifted out of its picture
+
+On a board (`packages/canvas/src/lifting.ts`), beside Crop, X, and in the menu.
+
+```css
+light   { stroke: #fff; width: 2.4px, with a tail of 30% of the way round; one round in 640 ms }
+glow    { all of the edge at once, soft, as the light comes round: 420 ms }
+picture { falls over backwards around the foot of the thing, with a hole where it stood, and lies there
+          as it fades; 640 ms }
+thing   { up 2.6% of its height and down again; 680 ms }
+shadow  { filter: var(--sq-board-cutout-shadow); at the foot var(--sq-board-cutout-foot) }
+```
+
+- The thing never leaves its place: the light goes round it and closes, what was behind it lies down under it, and it stands there. The glow goes up and down with it. Its box closes around it. The ring and the handles are gone until it stands.
+- Several things in one picture: the picture steps back behind them, the one under the pointer lights up, and a press lifts it. Shift chooses more. The bar has Lift All, and Cancel as Escape.
+- On a light ground it casts a shadow, close under it and wide. On the dark ground a shadow would not be seen: it stands in a small pool of light, with the shadow in that.
+- What is clear is not there: a press beside the thing takes what lies behind it, and words over it read that ground for their ink.
+- Put Back gives it the picture around it again, at the size and with the crop it had. The picture comes back around the thing, which stands still.
+- Nothing to lift is one line, "Nothing in this picture stands out enough to lift", and nothing changes.
+- With Reduce Motion there is no light and no fall: a plain fade.
+
 ### The color strip
 
 In By Color the grid's own scroll bar stands in for the system's (`packages/app/src/shell/ColorStrip.tsx`), in the 16 px beside the cards.

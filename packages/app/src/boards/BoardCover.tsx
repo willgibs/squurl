@@ -48,6 +48,7 @@ export function BoardCover({ board, items, drawing, want }: BoardCoverProps): Re
       size: size(),
       insets: COVER_INSETS,
       small: drawing.small,
+      lifted: drawing.lifted,
     });
     picture.current = p;
     const watch = new ResizeObserver(() => p.resize(size()));

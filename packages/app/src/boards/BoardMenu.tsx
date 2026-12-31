@@ -1,6 +1,6 @@
 // The menu of a secondary click on an open board, or Shift F10: for what is chosen, or for the
 // board itself. It has everything the bar at the foot has, so that none of it needs a pointer.
-import type { BoardLayout } from "@squurl/api/types";
+import type { BoardItem, BoardLayout } from "@squurl/api/types";
 import { type BoardView, canPresent, FACES } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import { Icon, Menu, MenuContent, MenuItem, MenuSeparator, MenuSubmenu } from "@squurl/ui";
@@ -30,6 +30,8 @@ export function BoardMenu(p: {
   at: MenuPoint | null;
   onClose(): void;
   act: BoardAct;
+  /** Whether a thing can be lifted out of an item's picture here. */
+  canLift(item: BoardItem): boolean;
   onTidy(layout: BoardLayout): void;
   /** Opens one of the bar's own menus: the choice of a color. */
   onOpen(menu: string): void;
@@ -57,6 +59,7 @@ export function BoardMenu(p: {
               view={view}
               records={p.records}
               act={act}
+              canLift={p.canLift}
               onTidy={p.onTidy}
               onOpen={p.onOpen}
             />
@@ -122,12 +125,13 @@ function ForChosen(p: {
   view: BoardView;
   records: ItemRecords;
   act: BoardAct;
+  canLift(item: BoardItem): boolean;
   onTidy(layout: BoardLayout): void;
   onOpen(menu: string): void;
 }): ReactElement {
   const { view, act } = p;
   const { doc, selection } = view.engine;
-  const c = chosenOn(doc, selection);
+  const c = chosenOn(doc, selection, p.canLift);
   const [first] = selection;
   const item = first && doc.get(first)?.item?.itemId;
   const colors = c.crops && item ? (p.records.get(item)?.palette?.length ?? 0) : 0;
@@ -143,6 +147,11 @@ function ForChosen(p: {
   const crop = c.crops ? (
     <MenuItem shortcut="⇧↵" onClick={() => act("crop")}>
       Crop
+    </MenuItem>
+  ) : null;
+  const lift = c.lifts ? (
+    <MenuItem shortcut="X" onClick={() => act("lift")}>
+      {c.lifts === "back" ? "Put Back in Its Picture" : "Lift Out of Its Picture"}
     </MenuItem>
   ) : null;
   const own =
@@ -161,6 +170,7 @@ function ForChosen(p: {
       {open}
       {inSight}
       {crop}
+      {lift}
       {c.takes ? (
         <MenuItem shortcut="W" takesFocus onClick={() => p.onOpen("take")}>
           What to Take…

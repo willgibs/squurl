@@ -32,6 +32,7 @@ import {
 } from "@squurl/core-client";
 import {
   macAppIcon,
+  macLiftedUrl,
   macMediaUrl,
   macPageUrl,
   macSmallPictures,
@@ -468,6 +469,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     windowControls: true,
     licenses: macLicenses(bridge),
     mediaUrl: macMediaUrl,
+    liftedUrl: macLiftedUrl,
     visitsPages: true,
     pageUrl: macPageUrl,
     smallPictures: macSmallPictures,

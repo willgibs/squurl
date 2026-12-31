@@ -4,13 +4,21 @@
 import { BOARD_NEW_ITEM_AREA } from "@squurl/api/board-layout";
 import { isPage } from "@squurl/api/page-card";
 import type { BoardItem, Item, ItemID, NodeID } from "@squurl/api/types";
-import { type DrawItem, type ItemFace, type ItemPlace, pictures } from "@squurl/canvas";
+import {
+  canCrop,
+  type DrawItem,
+  type ItemFace,
+  type ItemPlace,
+  type LiftedOf,
+  pictures,
+} from "@squurl/canvas";
 import { type ItemRecords, tileOf } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { FileQuestion, Trash2 } from "lucide-react";
 import type { ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import type { LiftedUrl } from "../host.ts";
 import { cardWordsOf, PageFoot } from "../shell/cardWords.tsx";
 import { spokenLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
@@ -38,6 +46,8 @@ const SHARPEN_MS = 480;
 export interface BoardDrawingOptions {
   records: Pick<ItemRecords, "get" | "subscribe">;
   mediaOf: MediaOf;
+  /** Addresses of what is lifted out of pictures; without it they show with their ground. */
+  liftedOf?: LiftedUrl | undefined;
   /** The grid's card size: its picture is in memory already, so it is the one shown first. */
   size(): CardSize;
   isMissing(id: ItemID): boolean;
@@ -53,6 +63,10 @@ export interface BoardDrawing {
   drawOpen: DrawItem;
   /** The smallest picture there is, for a board seen from far. */
   small(item: BoardItem): string | null;
+  /** What is lifted out of a picture; null where there is no address of it. */
+  lifted: LiftedOf;
+  /** Whether a thing can be lifted out of an item's picture here. */
+  canLift(item: BoardItem): boolean;
   /** Whether a picture is shown whole on its tile, whatever the shape of its box. */
   whole(item: BoardItem): boolean;
   /** Its record, once that is here. */
@@ -106,6 +120,11 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
             : "focus";
     return mediaOf(rec, use, o.size()) ?? null;
   };
+  const lifted: LiftedOf = (item, lift, pixels) => {
+    const rec = records.get(item.id) ?? guessed(item);
+    if (!rec || o.isMissing(item.id)) return null;
+    return o.liftedOf?.(rec, lift, pixels) ?? null;
+  };
   const now = o.now ?? Date.now;
   const broke = (id: ItemID, address: string) => {
     failed.set(id, address);
@@ -113,6 +132,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
   };
   const picture = pictures({
     src,
+    lifted,
     missing: (item) => o.isMissing(item.id),
     mark: (item) => {
       const left = daysLeft(item.trashedAt, now());
@@ -161,7 +181,8 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
 
     let moving: Moving | null = null;
     const move = () => {
-      const plays = moves && (playing.has(place.id) || pointed === place.id);
+      // What is lifted out of its picture stands still.
+      const plays = moves && !place.lift && (playing.has(place.id) || pointed === place.id);
       const rec = plays && face ? records.get(place.itemId) : undefined;
       const can = rec && (rec.kind === "video" || rec.kind === "gif") && !o.isMissing(rec.id);
       const src = can ? mediaOf(rec, "play") : undefined;
@@ -290,6 +311,8 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     draw: (el, place) => drawing(el, place, false),
     drawOpen: (el, place) => drawing(el, place, true),
     whole: (item) => tileOf(item.color) !== undefined,
+    lifted,
+    canLift: (item) => canCrop(item) && item.trashedAt === undefined && !!lifted(item, {}, 1),
     small: (item) => {
       const rec = records.get(item.id) ?? guessed(item);
       return rec ? (mediaOf(rec, "mark", o.size()) ?? null) : null;

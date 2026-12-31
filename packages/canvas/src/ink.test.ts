@@ -364,3 +364,18 @@ describe("on a color that was chosen", () => {
       }
   });
 });
+
+it("words beside what is lifted out of a picture stand on what lies behind it", () => {
+  const dark = picture("dark", 1, {
+    item: { itemId: "item-dark", lift: {} },
+  } as Partial<BoardNode>);
+  const doc = BoardDoc.of([dark], [item("dark", { color: 0x000000 })]);
+  // It takes the left half of its box.
+  const solid = (n: BoardNode, p: { x: number }) => p.x < n.x + n.w / 2;
+  const [ground] = groundsOf(dark, doc, () => null, undefined, false, solid);
+  expect([ground?.holds?.(100, 100), ground?.holds?.(300, 100)]).toEqual([true, false]);
+  const grounds = ground ? [ground] : [];
+  const ink = (x: number) => inkOn({ x, y: 20, w: 100, h: 50 }, 44, grounds, "dark");
+  expect(ink(250)).toEqual(PLAIN);
+  expect(ink(20)).not.toEqual(PLAIN);
+});
