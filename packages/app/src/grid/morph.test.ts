@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Cut } from "./layout.ts";
 import { FocusMorph, fitRect, type MorphHost } from "./morph.ts";
 
 describe("fitRect", () => {
@@ -57,7 +58,7 @@ describe("FocusMorph.open", () => {
 
 describe("FocusMorph with a still opening (lane KC2)", () => {
   /** A layer whose animations are recorded by element, and a host whose card is in the grid. */
-  function rig(cut?: { x: number; y: number }) {
+  function rig(cut?: Cut) {
     const el = layer();
     const anims: { on: string; frames: Keyframe[] }[] = [];
     for (const [on, node] of Object.entries(el)) {
@@ -88,12 +89,12 @@ describe("FocusMorph with a still opening (lane KC2)", () => {
   });
 
   it("shows at first what the card shows of the picture, and all of it at the end", () => {
-    const r = rig({ x: 0, y: 0.4 });
+    const r = rig({ top: 0, right: 0, bottom: 0.4, left: 0 });
     r.morph.open("a", "full.webp");
     const flight = r.anims.find((a) => a.on === "image" && "transform" in (a.frames[0] ?? {}));
     // A side that is not cut stays clear of the picture, whose hairline is drawn outside it.
-    expect(flight?.frames[0]?.clipPath).toBe("inset(-2px -2px 40%)");
-    expect(flight?.frames.at(-1)?.clipPath).toBe("inset(-2px -2px -2px)");
+    expect(flight?.frames[0]?.clipPath).toBe("inset(-2px -2px 40% -2px)");
+    expect(flight?.frames.at(-1)?.clipPath).toBe("inset(-2px -2px -2px -2px)");
   });
 
   it("cuts nothing on the way of a card that shows its whole picture", () => {

@@ -181,7 +181,8 @@ export class GridController<Id, R> implements Ground<Id> {
   private pins = new Map<Id, number>();
   /** The cards on their way from one arrangement to the next. */
   private readonly travels = new Travels<Id>(this);
-  hiddenId: Id | null = null;
+  /** The cards something else stands in for meanwhile: the open picture, or those compared. */
+  hidden: ReadonlySet<Id> = new Set();
   /** Something lies over the whole grid: its cards are in new places at once, for nobody sees them go. */
   covered = false;
 
@@ -889,7 +890,8 @@ export class GridController<Id, R> implements Ground<Id> {
       if (focus >= 0) this.pendingFocus = focus;
       else this.focusScroller = true;
     }
-    if (this.hiddenId !== null && !next.has(this.hiddenId)) this.hiddenId = null;
+    if ([...this.hidden].some((id) => !next.has(id)))
+      this.hidden = new Set([...this.hidden].filter((id) => next.has(id)));
     for (const id of this.imageLoaded) if (!next.has(id)) this.imageLoaded.delete(id);
     for (const id of this.imageFailed.keys()) if (!next.has(id)) this.imageFailed.delete(id);
 
@@ -1667,9 +1669,10 @@ export class GridController<Id, R> implements Ground<Id> {
     return this.pins.size;
   }
 
-  setHidden(id: Id | null): void {
-    if (this.hiddenId === id) return;
-    this.hiddenId = id;
+  /** Hides these cards, and shows those that were hidden before. */
+  setHidden(ids: readonly Id[]): void {
+    if (ids.length === this.hidden.size && ids.every((id) => this.hidden.has(id))) return;
+    this.hidden = new Set(ids);
     this.emit();
   }
 

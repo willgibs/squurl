@@ -7,6 +7,7 @@ import type { CoreClient } from "@squurl/core-client";
 import { followItem, type LibraryStore } from "@squurl/data";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FocusMorphHandle, type GridHandle, neighbor } from "../grid/index.ts";
+import type { PictureRect } from "../grid/layout.ts";
 import type { MorphHost } from "../grid/morph.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
@@ -145,8 +146,11 @@ export interface Stage {
   stated(id: ItemID): Size | null;
   /** What the core says of a PDF's pages, their sizes from page `from` on. */
   pagesOf(id: ItemID, from: number): Promise<ItemsPagesResult>;
-  /** Opens on a save, from its card where it has one; `known` is its record, as for `show`. */
-  open(id: ItemID, on?: { way?: Way; rename?: boolean; known?: Item }): void;
+  /**
+   * Opens on a save, from its card where it has one, or from `at`, where its picture is seen;
+   * `known` is its record, as for `show`.
+   */
+  open(id: ItemID, on?: { way?: Way; rename?: boolean; known?: Item; at?: PictureRect }): void;
   /**
    * Shows a save where the stage is open, else opens on it. `known` is its record, for a save that
    * may not be among the way's own.
@@ -159,6 +163,8 @@ export interface Stage {
    * place among them.
    */
   closeInto(rows: Promise<void>): void;
+  /** Closes at once: something that stands over it shows the picture from here on. */
+  leave(): void;
   /** Takes a save's record as answered; dropped when the person has moved on from it. */
   take(id: ItemID, item: Item | null): void;
   /** The save whose picture failed for good since it was opened. */
@@ -208,7 +214,7 @@ export function useStage(o: {
     if (showing.current === of) setItem(next);
   }, []);
   const showNow = useCallback(
-    (next: ItemID, how: How, rec: Item, on: Way, { pageOf }: Drawing) => {
+    (next: ItemID, how: How, rec: Item, on: Way, { pageOf }: Drawing, at?: PictureRect) => {
       // The card's image stands in if the focus image cannot be shown.
       const card = mediaOf(rec, "card", size);
       // A missing file has no full size to ask for: the card's image stands in.
@@ -220,7 +226,8 @@ export function useStage(o: {
       // Before the flight, which asks where it starts, and for the room and the size it lands in.
       stepping.current = on;
       drawn.current = rec;
-      morph.current?.[how === "go" ? "go" : "open"](next, src, card, still);
+      if (how === "go") morph.current?.go(next, src, card, still);
+      else morph.current?.open(next, src, card, still, at);
       showing.current = next;
       setWay(on);
       // A picture that failed once is asked for again each time its save opens.
@@ -234,12 +241,12 @@ export function useStage(o: {
     [grid, mediaOf, size, files, announce, morph],
   );
   const showWhenReady = useCallback(
-    (next: ItemID, how: How, on: Way, known?: Item) => {
+    (next: ItemID, how: How, on: Way, known?: Item, at?: PictureRect) => {
       const rec = known ?? on.record?.(next) ?? grid.current?.controller.records?.get(next);
       const drawing = stagePart.ready();
       if (rec && drawing && morph.current && inspectorPart.ready()) {
         waiting.current = null;
-        showNow(next, how, rec, on, drawing);
+        showNow(next, how, rec, on, drawing, at);
         return;
       }
       if (waiting.current === next) return;
@@ -254,7 +261,7 @@ export function useStage(o: {
           if (!got || (!known && !on.has(next))) return;
           // A step whose stage closed meanwhile goes nowhere.
           if (how === "go" && !showing.current) return;
-          showNow(next, how, got, on, drawing);
+          showNow(next, how, got, on, drawing, at);
         },
         () => {
           if (waiting.current === next) waiting.current = null;
@@ -271,8 +278,9 @@ export function useStage(o: {
         way: on = behind,
         rename = false,
         known,
-      }: { way?: Way; rename?: boolean; known?: Item } = {},
-    ) => showWhenReady(next, rename ? "rename" : "open", on, known),
+        at,
+      }: { way?: Way; rename?: boolean; known?: Item; at?: PictureRect } = {},
+    ) => showWhenReady(next, rename ? "rename" : "open", on, known, at),
     [behind, showWhenReady],
   );
   const show = useCallback(
@@ -304,6 +312,12 @@ export function useStage(o: {
     [morph],
   );
   const close = useCallback(() => closeInto(), [closeInto]);
+  const leave = useCallback(() => {
+    waiting.current = null;
+    morph.current?.leave();
+    showing.current = null;
+    setId(null);
+  }, [morph]);
 
   useEffect(
     () => (id ? followItem(client, store, id, (now) => take(id, now)) : undefined),
@@ -347,6 +361,7 @@ export function useStage(o: {
     step,
     close,
     closeInto,
+    leave,
     take,
     pictureFailed,
     setPictureFailed,

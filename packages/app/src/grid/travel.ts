@@ -71,9 +71,9 @@ export interface Ground<Id> {
   readonly viewportH: number;
   /** Nothing travels: Reduce Motion. */
   readonly still: boolean;
-  /** The card that goes over all others, and one that something else stands in for meanwhile. */
+  /** The card that goes over all others, and those that something else stands in for meanwhile. */
   readonly foremost: Id | null;
-  readonly hiddenId: Id | null;
+  readonly hidden: ReadonlySet<Id>;
   /** The mounted cards: the item each shows, all it stands for, and its place. */
   mounted(): Iterable<{ id: Id; all: readonly Id[]; place: Rect }>;
   /** The place of the card an item is on, and whether it is the one that shows. */
@@ -490,10 +490,10 @@ export class Travels<Id> {
       const at = ground.whereIs(id)?.place;
       return at ? { ...at, y: at.y - top } : null;
     };
-    const { viewportW: w, viewportH: h, still, foremost, hiddenId } = ground;
+    const { viewportW: w, viewportH: h, still, foremost, hidden } = ground;
     const ways =
       "ways" in pending ? pending.ways : waysOf({ ...pending, is, under, w, h, still, foremost });
-    if (hiddenId !== null) ways.delete(hiddenId);
+    for (const id of hidden) ways.delete(id);
     let longest = 0;
     for (const [id, way] of ways) {
       const el = ground.elementOf(id);
