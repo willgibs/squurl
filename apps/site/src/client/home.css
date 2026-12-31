@@ -238,36 +238,80 @@ main > section + section {
   overflow: hidden;
 }
 
-.back {
+.corner {
   position: absolute;
   z-index: 3;
   right: 20px;
   bottom: 20px;
   display: none;
   align-items: center;
-  gap: 8px;
   height: 36px;
-  padding: 0 8px 0 14px;
+  padding: 0 4px;
   border-radius: 18px;
   background: var(--bar);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   box-shadow: var(--bar-edge);
   font: 500 13px / 20px var(--sq-font-ui);
+}
+
+.corner button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
   cursor: default;
 }
 
-.back kbd {
-  padding: 0 7px;
-  border-radius: 10px;
+.corner button:hover {
   background: var(--track);
-  color: var(--soft);
-  font: 500 11px / 20px var(--sq-font-ui);
 }
 
-.window[data-full] .back {
+.corner p {
+  padding: 0 10px;
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.corner kbd {
+  color: var(--faint);
+  font: inherit;
+  font-weight: 400;
+}
+
+.window[data-full] .corner {
   display: flex;
   animation: appear 200ms linear 300ms both;
+}
+
+/* Files are dragged over the page: wherever they are let go, they land here. */
+.drop {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--sq-ground) 88%, transparent);
+  box-shadow: inset 0 0 0 2px var(--sq-accent);
+  color: var(--soft);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 160ms linear;
+  pointer-events: none;
+}
+
+.drop b {
+  color: var(--ink);
+  font: 550 28px / 34px var(--sq-font-ui);
+  letter-spacing: -0.024em;
+}
+
+.window[data-drops] .drop {
+  opacity: 1;
 }
 
 /* They close it, as anybody would expect of them. */
@@ -293,9 +337,27 @@ main > section + section {
 }
 
 /* What stands under the window stands in the dark room. */
-.hero .below {
+.hero .yours {
   margin-top: 26px;
-  color: rgba(255, 255, 255, 0.62);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.said-so {
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.36);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: default;
+  transition: text-decoration-color 120ms;
+}
+
+.said-so:hover {
+  text-decoration-color: currentColor;
+}
+
+.hero .below {
+  margin-top: 8px;
+  color: rgba(255, 255, 255, 0.56);
 }
 
 /* ---- Everything: a dark room as wide as the window, by day too ----
