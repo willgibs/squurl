@@ -141,8 +141,8 @@ describe("the picture of a kept search", () => {
     pictures.want("sch_b" as SearchID);
     await new Promise((r) => setTimeout(r, 8));
     pictures.want("sch_c" as SearchID);
-    await settled();
-    await settled();
+    // The last of them: every answer takes a timer, which a busy Mac lets go late.
+    await expect.poll(() => pictures.get("sch_c" as SearchID), { timeout: 10_000 }).toBeDefined();
     expect(pictures.get("sch_a" as SearchID)).toBe("none");
     expect(pictures.get("sch_b" as SearchID)).toMatchObject({ id: one.id });
     expect(pictures.get("sch_c" as SearchID)).toMatchObject({ id: one.id });
