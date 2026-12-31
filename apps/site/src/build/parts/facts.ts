@@ -4,7 +4,16 @@
 // what is looked for (`home`).
 
 import { isNotThis, takeLead } from "@squurl/api/board-take";
-import type { BatchID, BoardID, Collection, Item, ItemID, RGB24 } from "@squurl/api/types";
+import type {
+  BatchID,
+  BoardID,
+  Collection,
+  Item,
+  ItemID,
+  ItemSort,
+  RGB24,
+} from "@squurl/api/types";
+import { askFamilies, familyStarts } from "@squurl/app/wall";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { type GivenLibrary, MockLibrary } from "@squurl/core-mock";
 import samples from "@squurl/core-mock/sample-library";
@@ -33,6 +42,7 @@ export const NOW = Date.UTC(2026, 10, 13, 21, 45);
 const at = (day: number, time: string) => `2026-11-${day}T${time}:00.000Z`;
 const library = samples as GivenLibrary;
 const byTitle = new Map(library.items.map((i) => [i.title, i.file as string]));
+const DAY = 86_400_000;
 
 export const hex = (color: RGB24): string => `#${color.toString(16).padStart(6, "0")}`;
 /** The sample picture an item is. */
@@ -173,6 +183,8 @@ export async function readFacts(home: typeof choices = choices) {
   for (const [i, one] of heard.entries())
     look(one, `"${home.said.board}" does not say what ${home.said.pictures[i]} is for (home.said)`);
 
+  const wall = await everything(core, read);
+
   if (!offer || !readIn || !board || !said || problems.length > 0)
     throw new Error(
       `the home page does not fit the sample set. Look at brand/samples/picks.ts:\n${problems
@@ -198,8 +210,40 @@ export async function readFacts(home: typeof choices = choices) {
     said,
     heard: heard.flatMap((one) => one ?? []),
     session: await agent(offer.name),
+    wall,
   };
 }
+
+/**
+ * All of the library in the three orders of See Everything, as the app asks for them. The page lays
+ * it out and draws it with the app's own code (client/home/wall.ts).
+ */
+async function everything(core: CoreClient, read: (ids: readonly ItemID[]) => Promise<Item[]>) {
+  const rowsBy = async (sort: ItemSort) =>
+    (await core.call("items.query", { limit: 500, sort })).rows;
+  const color = await rowsBy("by_color");
+  const items = await read(color.map(([id]) => id));
+  const place = new Map(color.map(([id], i) => [id, i]));
+  const inOrder = async (sort: ItemSort) =>
+    (await rowsBy(sort)).map(([id]) => place.get(id) as number);
+  const days = new Map(library.items.map((i) => [i.file, Math.round(i.age / DAY)]));
+  const starts = await familyStarts(
+    color.length,
+    askFamilies((i) => (color[i] as (typeof color)[number])[0], read),
+  );
+  return {
+    /** By color: each one's file, its width over its height, its color, and how many days ago it was saved. */
+    pictures: items.map((item) => {
+      const file = fileOf(item);
+      const shape = Number((item.width / item.height).toFixed(4));
+      return [file, shape, item.color ?? 0, days.get(file) ?? 0] as const;
+    }),
+    starts: [...starts],
+    likeness: await inOrder("by_likeness"),
+    time: await inOrder("oldest"),
+  };
+}
+export type WallFacts = Awaited<ReturnType<typeof everything>>;
 
 /**
  * What an agent reads of some pictures on a board, as `get_references` answers (SquurlMCP,

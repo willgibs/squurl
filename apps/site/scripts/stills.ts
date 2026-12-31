@@ -1,9 +1,13 @@
 // Writes the stills under the home page's live app: the demo's first frame, with small cards as the
-// page shows it, light and dark, as WebP in src/static/still/. One is the size of the window (1128 x
-// 652) at 1x and 2x; one is for a phone, which never loads the app: a smaller window, whose
+// page shows it, light and dark, as WebP in src/static/still/. One is the size of the window (1260 x
+// 720) at 1x and 2x; one is for a phone, which never loads the app: a smaller window, whose
 // sidebar folds by itself, at 2x. Run after a build, and again whenever the app's first frame changes:
 //
 //   pnpm --filter @squurl/site build && node apps/site/scripts/stills.ts
+//
+// And the two of everything at once, as the page's own script draws it (client/home/wall.ts): one for
+// a phone, and one for a browser without a script or without WebGL. `stills.ts wall` makes only those,
+// which is needed when the sample set or the wall's layout changes.
 //
 // It also writes the picture behind "Save these steps as a picture" on /download: the three
 // first-open steps as the page draws them, light, at 2x, as PNG in src/static/first-open/. Run it
@@ -19,7 +23,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, type Page } from "@playwright/test";
 import samples from "@squurl/core-mock/sample-library" with { type: "json" };
 import { PICKS } from "../../../brand/samples/picks.ts";
 
@@ -28,8 +32,13 @@ const out = join(site, "src/static/still");
 const PORT = 4399;
 /** What the page asks the demo for (`data-demo` in src/content/home.tsx). */
 const DEMO = "/demo?cards=small";
-const MAC = { width: 1128, height: 652 };
+const MAC = { width: 1260, height: 720 };
 const PHONE = { width: 640, height: 560 };
+/** Everything at once: the room it is given on the page, and how fine it is drawn. */
+const WALLS = [
+  { name: "everything", width: 1600, height: 1000, density: 1, quality: 0.74 },
+  { name: "everything-phone", width: 390, height: 680, density: 2, quality: 0.66 },
+];
 /** Under apps/site; the page links it as STEPS_PICTURE (src/content/download.tsx). */
 export const STEPS_PICTURE_FILE = "src/static/first-open/opening-squurl-the-first-time.png";
 
@@ -160,10 +169,39 @@ async function readme(page: Page, encoder: Page): Promise<void> {
   await save("color.webp");
 }
 
+/** The wall of the built home page, finished, in a room of its own. */
+async function everything(browser: Browser, encoder: Page): Promise<void> {
+  for (const { name, width, height, density, quality } of WALLS) {
+    const context = await browser.newContext({
+      // The page draws none in a phone's window: this one is wide, and the room in it is not.
+      viewport: { width: Math.max(width, 1000), height: 1000 },
+      deviceScaleFactor: density,
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.route("**/*.css", async (route) => {
+      const answer = await route.fetch();
+      const room = `.wall .all{width:${width}px;height:${height}px}.orders{display:none}`;
+      await route.fulfill({ response: answer, body: (await answer.text()) + room });
+    });
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    const field = page.locator("#wall .all");
+    await field.scrollIntoViewIfNeeded();
+    await page.locator(`#wall canvas[data-pictures="${samples.items.length}"]`).waitFor();
+    await page.waitForTimeout(800);
+    writeFileSync(
+      join(out, `${name}.webp`),
+      await webp(encoder, await field.screenshot(), quality),
+    );
+    console.log(`wrote src/static/still/${name}.webp`);
+    await context.close();
+  }
+}
+
 const only = process.argv[2];
 try {
   await new Promise((r) => setTimeout(r, 800));
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
   if (only === "readme") {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
@@ -171,7 +209,7 @@ try {
     });
     await readme(await context.newPage(), await browser.newPage());
     await context.close();
-  } else if (only !== "hero") {
+  } else if (only !== "hero" && only !== "wall") {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
@@ -183,7 +221,8 @@ try {
     await context.close();
   }
   const encoder = await browser.newPage();
-  for (const scheme of only === "steps" || only === "readme" ? [] : (["light", "dark"] as const)) {
+  if (only === undefined || only === "wall") await everything(browser, encoder);
+  for (const scheme of only === undefined || only === "hero" ? (["light", "dark"] as const) : []) {
     for (const [name, viewport, deviceScaleFactor] of [
       [`mac-${scheme}`, MAC, 1],
       [`mac-${scheme}-2x`, MAC, 2],

@@ -15,6 +15,8 @@
   --panel: 20px;
 
   --page: #fbfbfa;
+  /* The page after dark, and the one room on it that is dark by day too. */
+  --night: #0b0b0c;
   --ink: var(--sq-text-primary);
   --soft: var(--sq-text-secondary);
   --faint: #6e6e73;
@@ -50,7 +52,7 @@
  * it is lit from within. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #0b0b0c;
+    --page: var(--night);
     --faint: #8e8e93;
     --line: rgba(255, 255, 255, 0.1);
     --track: rgba(255, 255, 255, 0.14);
@@ -138,6 +140,8 @@ body {
   flex-direction: column;
   min-height: 100svh;
   margin: 0;
+  /* What is as wide as the window, or runs out of it, never makes the page wider. */
+  overflow-x: clip;
   color: var(--ink);
   font: 400 15px / 22px var(--sq-font-ui);
   -webkit-font-smoothing: antialiased;

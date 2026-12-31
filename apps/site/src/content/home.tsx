@@ -99,7 +99,6 @@ function Hero(): ReactElement {
         <SendButton />
       </p>
       <div className="stage">
-        <Ground name="pearl" first />
         <div className="window" id="live" data-demo="/demo?cards=small">
           <picture>
             <source
@@ -129,15 +128,35 @@ function Hero(): ReactElement {
           />
         </div>
       </div>
-      <p className="note">
+      <p className="note below">
         {/* Where there is room, the link beside the button has said it. */}
         {released() ? null : <span className="on-touch">Not out yet. </span>}
         {NEEDS}
-        <span className="for-mac scripted">
-          {" "}
-          The app above is live, with a sample library in it.
-        </span>
       </p>
+    </section>
+  );
+}
+
+/**
+ * All of the library at once, edge to edge (client/home/wall.ts). Without a script, and on a phone,
+ * it is a still; the script takes the same one where the browser cannot draw the wall.
+ */
+function Everything({ parts }: { parts: Parts }): ReactElement {
+  const { orders, ...wall } = parts.wall;
+  const shows = `The sample library’s ${wall.pictures.length} pictures side by side, from pink over yellow, green and blue to black`;
+  return (
+    <section className="wall" id="wall" data-scheme="dark" data-wall={JSON.stringify(wall)}>
+      <h2 className="heading">See everything at once.</h2>
+      <div className="all" role="img" aria-label={shows}>
+        <noscript>
+          <img className="wide" src="/still/everything.webp" alt="" loading="lazy" />
+        </noscript>
+        <img className="tall" src="/still/everything-phone.webp" alt="" loading="lazy" />
+        <div className="months" aria-hidden="true" />
+      </div>
+      <div className="orders scripted">
+        <Part html={orders} />
+      </div>
     </section>
   );
 }
@@ -478,37 +497,6 @@ function Agents({ parts }: { parts: Parts }): ReactElement {
   );
 }
 
-const YOURS = [
-  {
-    name: "On your Mac",
-    says: "What you save goes into one library in your Pictures folder. Its search, its colors and the words read from pictures are worked out there too.",
-  },
-  {
-    name: "Free",
-    says: "There is no trial, no subscription and no advertising, and nothing that opens only when you pay.",
-  },
-  {
-    name: "No account",
-    says: "There is nothing to sign up for. By itself Squurl asks squurl.com one thing, once a day: whether there is a new version. You can turn that off.",
-  },
-] as const;
-
-function Yours(): ReactElement {
-  return (
-    <section className="yours" id="yours">
-      <h2 className="heading">It is yours, and it stays yours.</h2>
-      <div className="columns">
-        {YOURS.map(({ name, says }) => (
-          <div key={name}>
-            <h3 className="sub">{name}</h3>
-            <p className="text">{says}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 const ASKED: readonly { asks: string; answer: ReactNode }[] = [
   {
     asks: "Where are my files?",
@@ -518,7 +506,7 @@ const ASKED: readonly { asks: string; answer: ReactNode }[] = [
   {
     asks: "Does it send anything anywhere?",
     answer:
-      "Not your library. Squurl makes two kinds of request: the daily question about a new version, and a picture or video saved by its address, which it fetches from there.",
+      "Not your library. Squurl makes two kinds of request: the daily question about a new version, which you can turn off, and a picture or video saved by its address, which it fetches from there.",
   },
   {
     asks: "What can an agent see and do?",
@@ -541,7 +529,8 @@ const ASKED: readonly { asks: string; answer: ReactNode }[] = [
   },
   {
     asks: "Is it really free?",
-    answer: "Yes. It runs on your Mac alone, so there is no server to pay for.",
+    answer:
+      "Yes, with no trial, no account and no advertising. It runs on your Mac alone, so there is no server to pay for.",
   },
 ];
 
@@ -561,7 +550,7 @@ function Asked(): ReactElement {
   );
 }
 
-function End({ parts }: { parts: Parts }): ReactElement {
+function End(): ReactElement {
   return (
     <section className="end">
       <AppIcon size={88} />
@@ -574,15 +563,6 @@ function End({ parts }: { parts: Parts }): ReactElement {
         {released() ? null : "Not out yet. "}
         {NEEDS}
       </p>
-      <div className="rise" id="rise" aria-hidden="true">
-        {parts.rise.map(({ step, pictures }) => (
-          <div key={pictures[0]?.file} style={vars({ "--step": `${step}px` })}>
-            {pictures.map((p) => (
-              <Saved key={p.file} picture={p} size="grid" style={{ background: p.color }} />
-            ))}
-          </div>
-        ))}
-      </div>
     </section>
   );
 }
@@ -598,13 +578,13 @@ export function Home({ parts }: { parts: Parts }): ReactElement {
         note="The pictures are a sample library made for Squurl. The brands in them are invented."
       >
         <Hero />
+        <Everything parts={parts} />
         <Find parts={parts} />
         <Steps parts={parts} />
         <Boards parts={parts} />
         <Agents parts={parts} />
-        <Yours />
         <Asked />
-        <End parts={parts} />
+        <End />
       </Layout>
     </>
   );

@@ -17,11 +17,19 @@ import {
   SortPage,
   type SortPageProps,
   smallPart,
-  startPlaces,
   usePictureCaptions,
+  WALL_ORDER_LABELS,
+  WALL_ORDERS,
 } from "@squurl/app/parts";
 import { type ActivitySession, type Condition, ItemRecords } from "@squurl/data";
-import { ActivityPage, PairingPanel, ToastProvider, TooltipProvider } from "@squurl/ui";
+import {
+  ActivityPage,
+  Glass,
+  PairingPanel,
+  SegmentedControl,
+  ToastProvider,
+  TooltipProvider,
+} from "@squurl/ui";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SIZE } from "./dom.ts";
@@ -294,28 +302,6 @@ const pictureOf = (item: Item) => ({
 export type Picture = ReturnType<typeof pictureOf>;
 export type Parts = Awaited<ReturnType<typeof renderParts>>;
 
-/**
- * The page ends as the app begins: the library's first pictures, coming up from the foot in the
- * columns and at the steps the app gives them. The page shows the first of these columns that fit.
- */
-function rise(all: readonly Item[]): { step: number; pictures: Picture[] }[] {
-  const columns = 5;
-  const rows = all.slice(0, 13).map((i) => [i.id, i.width, i.height, null] as const);
-  const places = startPlaces(
-    rows,
-    { columns, gap: 16, width: SIZE.width, plain: { height: 0 } },
-    { width: SIZE.width, height: 360 },
-    () => true,
-  );
-  return Array.from({ length: columns }, (_, column) => {
-    const inside = places.flatMap((p, i) => (p?.column === column ? [{ y: p.y, i }] : []));
-    return {
-      step: Math.min(...inside.map((p) => p.y)),
-      pictures: inside.slice(0, 3).map((p) => pictureOf(all[p.i] as Item)),
-    };
-  });
-}
-
 /** Everything the page shows of the app and its samples, as plain values. */
 export async function renderParts() {
   const f = await readFacts();
@@ -382,10 +368,27 @@ export async function renderParts() {
 
   const session = await drawn(activity([f.session]), ".sq-activity-panel", ".sq-activity-undo");
 
+  const orders = await drawn(
+    <Glass className="sq-wall-orders">
+      <SegmentedControl
+        label="Order"
+        options={WALL_ORDERS.map((value) => ({ value, label: WALL_ORDER_LABELS[value] }))}
+        value="color"
+        onValueChange={nothing}
+      />
+    </Glass>,
+    ".sq-wall-orders",
+    ".sq-segment",
+  );
+  // The page's script reads which is which; the app keeps that to itself.
+  orders.querySelectorAll(".sq-segment").forEach((el, i) => {
+    el.setAttribute("data-order", WALL_ORDERS[i] as string);
+  });
+
   return {
+    wall: { ...f.wall, orders: within([], orders) },
     followed: pictureOf(f.followed),
     ratios: Object.fromEntries(f.all.map((i) => [fileOf(i), i.height / i.width])),
-    rise: rise(f.all),
     search: {
       color: await capsule("", [{ type: "color", color: f.start }]),
       word: await capsule(f.word, []),
