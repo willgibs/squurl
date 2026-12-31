@@ -15,6 +15,7 @@ import type {
   ItemID,
   MoveID,
   NodeID,
+  PicturePoint,
   RGB24,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
@@ -242,6 +243,8 @@ export interface HostServices {
    * page's drag stops at the window's edge.
    */
   dragOut?(saves: DragOutSaves): Promise<"copy" | "none">;
+  /** What is lifted out of a picture, out of the app. Absent where there is none (as `liftedUrl`). */
+  lifted?: LiftedOut;
   /** A board's picture out of the app (the Mac app; absent in a browser, which cannot draw one). */
   boardPicture?: BoardPictureOut;
   /** A board as a PDF, a page for each frame. Where there is none only pictures are offered. */
@@ -704,6 +707,26 @@ export interface HostIntake {
   opened?(): Promise<HostFiles>;
   /** Calls `listener` when there are opened files to take; returns the unsubscribe. */
   onOpened?(listener: () => void): () => void;
+}
+
+/** Things of a picture as a file of their own, a PNG with a clear ground. */
+export interface LiftedWanted {
+  id: ItemID;
+  /** A point on each of them; absent, all there are. */
+  at?: PicturePoint[];
+  /** What the file is called, without its extension. */
+  name: string;
+  /** Another one whenever the picture itself is another. */
+  version: string;
+}
+
+/** The host makes the file once and keeps it for a copy and a drag. Each rejects when it could not. */
+export interface LiftedOut {
+  /** Makes it ahead of a drag; null lets go of it. */
+  ready(lifted: LiftedWanted | null): Promise<void>;
+  copy(lifted: LiftedWanted): Promise<void>;
+  /** Hands a drag to the system, from the press that is down now, as `BoardPictureOut.dragOut` does. */
+  dragOut(lifted: LiftedWanted, grab: { x: number; y: number }): Promise<"copy" | "none">;
 }
 
 export type LiftedUrl = (item: Item, lift: BoardLift, pixels: number) => string | undefined;

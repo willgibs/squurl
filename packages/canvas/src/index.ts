@@ -34,6 +34,7 @@ export * from "./film.ts";
 export * from "./geometry.ts";
 export type { Kept } from "./keep.ts";
 export * from "./lift.ts";
+export { Light } from "./lifting.ts";
 export * from "./model.ts";
 export * from "./movie.ts";
 export { pixelsFor } from "./nodes.ts";

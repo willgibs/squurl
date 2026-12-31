@@ -14,7 +14,8 @@ extension ShellPictures {
     ) async throws {
         let sight = appearances.contains { walk.wants("in-sight-\($0.name)-default") }
         let agents = walk.wants(agentAsks) || walk.wants(agentStates)
-        guard walk.wants(featureStates) || sight || agents else { return }
+        let lifts = walk.wants(liftedStates) || walk.wants(liftedFiles)
+        guard walk.wants(featureStates) || sight || agents || lifts else { return }
         let named =
             (try? JSONSerialization.jsonObject(with: Data(seed.utf8)) as? [String: Any]) ?? [:]
         let given = try JSONSerialization.data(
@@ -31,6 +32,7 @@ extension ShellPictures {
         }
         await walk.keepIDs()
         await walk.everywhere(featureStates)
+        if lifts { await lifted(&walk, host: host) }
         if sight { await inSight(&walk, host: host) }
         if agents { await agentApp(&walk, service: service?.value) }
         begin("taking away what the states of the features showed")
@@ -39,7 +41,7 @@ extension ShellPictures {
 
     /// Goes back to a library without what the other states here made, and then `code`, with `F` for the
     /// ids that `featuresReady` left.
-    private static func feature(_ code: String) -> String {
+    static func feature(_ code: String) -> String {
         """
         const P = window.__pics; const I = window.__picsIds; const F = I.features;
         return JSON.stringify(await (async () => {
@@ -53,7 +55,7 @@ extension ShellPictures {
     }
 
     /// The board of `which`, open and at rest, then `more`.
-    private static func board(_ which: String, _ more: String) -> String {
+    static func featureBoard(_ which: String, _ more: String) -> String {
         feature(
             """
             P.cmd("mode.boards");
@@ -84,7 +86,7 @@ extension ShellPictures {
     }
 
     static let featureStates: KeyValuePairs<String, String> = [
-        "board-export-pdf": board(
+        "board-export-pdf": featureBoard(
             "I.boardWorked",
             export(
                 as: "PDF",
@@ -93,7 +95,7 @@ extension ShellPictures {
                   && !P.named(".sq-board-export *", "Size"), 3000))) return P.done(false, "PDF was not chosen");
                 """)),
         // It plays there, so it is held once it rests at its first place.
-        "board-export-movie": board(
+        "board-export-movie": featureBoard(
             "I.boardFramed",
             export(
                 as: "Movie",
@@ -104,7 +106,7 @@ extension ShellPictures {
                 if (!(await P.until(() => /second|minute|:/.test(document.querySelector(".sq-board-export-facts")?.textContent ?? ""), 8000)))
                   return P.done(false, "it does not say how long it is");
                 """)),
-        "board-take": board(
+        "board-take": featureBoard(
             "F.board",
             """
             const node = document.querySelector(`.sq-board-page [data-node-id="${F.taken}"]`);
@@ -119,7 +121,7 @@ extension ShellPictures {
             P.key("w", board);
             return P.done(await P.until(() => P.all(".sq-take-panel").length, 3000), "W did not open what to take");
             """),
-        "board-presented": board(
+        "board-presented": featureBoard(
             "I.boardFramed",
             """
             P.cmd("board.present");
@@ -344,12 +346,27 @@ extension ShellPictures {
             node: { x: i * 340, y: 0, w: 300, item: { itemId: item.id, ...(takes[i] ? { take: takes[i] } : {}) } } })) });
           F.taken = nodes[0].id;
 
+          // Three things to be lifted out of their pictures, each a little over the next.
+          F.things = await add(s.things.map(({ path, title }) => ({ kind: "file", path, title })));
+          const { board: living } = await P.rpc("boards.create", { name: "By the window" });
+          F.lifts = living.id;
+          const places = [{ x: 0, y: 0, h: 460, crop: { x: 0, y: 0, w: 0.68, h: 1 } }, { x: 180, y: 0, h: 480 }, { x: 330, y: 10, h: 500 }];
+          for (const end = Date.now() + 60000; Date.now() < end; await new Promise((r) => setTimeout(r, 250)))
+            if (!(await P.records(F.things)).some((i) => i.analysis === "pending")) break;
+          const records = await P.records(F.things);
+          F.liftNodes = (await P.rpc("boards.applyOps", { id: living.id, ops: F.things.map((itemId, i) => {
+            const { width, height } = records.find((r) => r.id === itemId);
+            const { crop, ...place } = places[i];
+            const w = Math.round(place.h * (width / height) * (crop?.w ?? 1));
+            return { op: "add", node: { ...place, w, item: { itemId, ...(crop ? { crop } : {}) } } };
+          }) })).nodes.map((n) => n.id);
+
           F.shots = await add(s.shots.map((x) => ({ kind: "file", path: x.path, sourceTitle: x.app })));
           [F.video] = await add([{ kind: "file", path: s.reel, title: "Radio, tuning" }]);
           I.features = F;
           for (const end = Date.now() + 60000; Date.now() < end; await new Promise((r) => setTimeout(r, 250)))
             if (!(await P.records([F.video, ...F.shots])).some((i) => i.analysis === "pending")) break;
-          return JSON.stringify({ ok: ![F.video, ...F.shots].some((id) => !id), reason: "a file was not added" });
+          return JSON.stringify({ ok: ![F.video, ...F.shots, ...F.things].some((id) => !id), reason: "a file was not added" });
         } catch (e) { return JSON.stringify({ ok: false, reason: String(e?.message ?? e) }); }
         """#
 
@@ -361,15 +378,15 @@ extension ShellPictures {
         await P.rpc("collections.saveHere", { id: null });
         const { rows } = await P.rpc("items.query", { filter: { collectionIds: [F.show], scope: "all" }, limit: 50 });
         const added = rows.map((r) => r[0]).filter((id) => !F.showItems.includes(id));
-        const ids = [...F.shots, F.video, ...added].filter(Boolean);
+        const ids = [...F.shots, ...F.things, F.video, ...added].filter(Boolean);
         await P.rpc("items.trash", { ids });
         await P.rpc("items.deleteForever", { ids });
         await P.rpc("collections.unhide", { id: F.hidden });
         await P.rpc("items.unhide", { ids: [F.hiddenItem] });
         for (const id of [F.hidden, F.show]) await P.rpc("collections.delete", { id });
         await P.rpc("searches.delete", { id: F.search });
-        await P.rpc("boards.trash", { ids: [F.board] });
-        await P.rpc("boards.deleteForever", { ids: [F.board] });
+        await P.rpc("boards.trash", { ids: [F.board, F.lifts] });
+        await P.rpc("boards.deleteForever", { ids: [F.board, F.lifts] });
         for (const id of F.made) await P.rpc("items.update", { id, author: null });
         delete window.__picsIds.features;
         return "{}";

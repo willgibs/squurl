@@ -24,6 +24,7 @@ import {
   type HostFiles,
   type HostServices,
   type InitialState,
+  type LiftedOut,
   type LiftedUrl,
 } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -60,6 +61,8 @@ declare global {
       presenting: boolean[];
       /** With the Mac's way out: what was asked of a board's picture, in its order. */
       pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
+      /** What was lifted out of the open picture, as it was asked for. */
+      lifted: { what: keyof LiftedOut; of: Parameters<LiftedOut["ready"]>[0]; grab?: object }[];
       /** The same of a PDF. */
       pdfs: { what: "ready" | "save" | "stop"; pdf: BoardPDFWanted | null }[];
       /** And of a movie. */
@@ -133,6 +136,16 @@ const discs: LiftedUrl = (item, { at }) => {
   return `data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 1000 1000" preserveAspectRatio="none">${shapes}</svg>`,
   )}`;
+};
+
+/** Says what it was asked and makes no file. */
+const standInLifted: LiftedOut = {
+  ready: async (of) => void window.__boards?.lifted.push({ what: "ready", of }),
+  copy: async (of) => void window.__boards?.lifted.push({ what: "copy", of }),
+  dragOut: async (of, grab) => {
+    window.__boards?.lifted.push({ what: "dragOut", of, grab });
+    return "copy";
+  },
 };
 
 /** Says what it was asked and draws nothing. */
@@ -323,7 +336,7 @@ function BoardsStory({
     const plain: HostServices = {
       mediaUrl,
       preferences: storyPreferences({}),
-      ...(lifts && { liftedUrl: discs }),
+      ...(lifts && { liftedUrl: discs, lifted: standInLifted }),
       ...(mac
         ? {
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
@@ -369,6 +382,7 @@ function BoardsStory({
       again,
       released: 0,
       pictures: [],
+      lifted: [],
       pdfs: [],
       movies: [],
       buttonsHidden: [],

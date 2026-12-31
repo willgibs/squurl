@@ -25,7 +25,7 @@ import { openAddress } from "./address.ts";
 import { isSvg } from "./details.ts";
 import type { InspectorSwitch } from "./FocusCorner.tsx";
 import type { PageFile, PageNote, PagePicture } from "./FocusPage.tsx";
-import { FocusStage, type StagePage } from "./FocusStage.tsx";
+import { FocusStage, type StageLift, type StagePage } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
 import { type FocusPage, filePage, pageOf } from "./focusPage.ts";
 import { spokenLabel } from "./labels.ts";
@@ -71,6 +71,8 @@ export interface StageLayerProps {
   onTrash(): void;
   /** The save shown is dragged into another app; absent where the host cannot carry it. */
   onDragOut: StageDrag | undefined;
+  /** Where what is lifted out of pictures is, and its way out; absent where nothing can be lifted. */
+  lifted?: Pick<StageLift, "url" | "out"> | undefined;
   /** Get Picture for a link that is open; absent where nothing visits a page. */
   pictures: { board: VisitsBoard; get(link: Item): void; stop(id: ItemID): void } | undefined;
   /** For what is changed on the picture itself, its details; absent where nothing can be. */
@@ -89,6 +91,7 @@ export interface StageLayerProps {
  */
 export function StageLayer(p: StageLayerProps): ReactElement {
   const { stage, grid, mediaOf, files } = p;
+  const { client } = p;
   const { id, item, morph, close, shown, setPictureFailed, takeLanding, takeReturn } = stage;
 
   // The focus goes in once the dialog has its name: to the title field, its text selected, for
@@ -333,6 +336,15 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           missing={missing ? { title: FILE_MISSING_PANEL, onTrash: p.onTrash } : undefined}
           page={stagePage}
           onDragOut={p.onDragOut}
+          lift={
+            p.lifted && client && item?.trashedAt === undefined
+              ? {
+                  ...p.lifted,
+                  find: (of) => client.call("items.subjects", { id: of }),
+                  toast: p.undo.toast,
+                }
+              : undefined
+          }
           details={
             p.client && {
               client: p.client,

@@ -360,6 +360,9 @@ enum ShellPictures {
             only.map { name.firstMatch(of: $0) != nil } ?? true
         }
 
+        /// Whether any of these files, which are made at no width of the window, is asked for.
+        func wants(_ files: [String]) -> Bool { files.contains { wants("\($0)-default") } }
+
         /// Whether any picture of these states is asked for.
         func wants(_ list: KeyValuePairs<String, String>) -> Bool {
             list.contains { state, _ in

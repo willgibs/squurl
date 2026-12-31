@@ -18,6 +18,7 @@ import {
   type HostServices,
   type HostUpdates,
   type KeptPictureOut,
+  type LiftedOut,
   type SettingsControls,
   storedAppearance,
   storedTextSize,
@@ -90,6 +91,7 @@ interface Answers {
   "shell.dragBoardPicture": Dragged | null;
   "shell.dragCollectionFile": CollectionFileAnswer | null;
   "shell.dragKeptPicture": Dragged | null;
+  "shell.dragLifted": Dragged | null;
   "shell.info": { sampleLibrary?: boolean; macOS?: string; anyApp?: boolean };
   "shell.keepInSight": Given<"keepInSight">;
   "shell.libraryCopies": { copies?: Given<"libraryCopies"> };
@@ -120,6 +122,7 @@ type Order = `shell.${
   | "checkForUpdates"
   | "copyBoardPicture"
   | "copyKeptPicture"
+  | "copyLifted"
   | "copyPicture"
   | "copyText"
   | "dismissUpdateNote"
@@ -135,6 +138,7 @@ type Order = `shell.${
   | "quickLook"
   | "readyBoardPicture"
   | "readyCollectionFile"
+  | "readyLifted"
   | "relaunch"
   | "releasePasted"
   | "restartToUpdate"
@@ -237,6 +241,16 @@ export function macBoardPicture(bridge: SquurlBridge): BoardPictureOut {
     copy: (picture) => tell("shell.copyBoardPicture", picture),
     dragOut: async (picture, grab) =>
       operationOf(await ask("shell.dragBoardPicture", { picture, grab })),
+  };
+}
+
+/** What is lifted out of a picture, out of the app (BRIDGE.md, "What is lifted out of a picture"). */
+export function macLifted(bridge: SquurlBridge): LiftedOut {
+  const { ask, tell } = shellOf(bridge);
+  return {
+    ready: (lifted) => tell("shell.readyLifted", lifted),
+    copy: (lifted) => tell("shell.copyLifted", lifted),
+    dragOut: async (lifted, grab) => operationOf(await ask("shell.dragLifted", { lifted, grab })),
   };
 }
 
@@ -470,6 +484,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     licenses: macLicenses(bridge),
     mediaUrl: macMediaUrl,
     liftedUrl: macLiftedUrl,
+    lifted: macLifted(bridge),
     visitsPages: true,
     pageUrl: macPageUrl,
     smallPictures: macSmallPictures,

@@ -128,6 +128,9 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.readyBoardPicture` | a board's picture (below), or `null` | `{width, height}` once it is made; `null` for `null`, which lets go of the one that waits |
 | `shell.saveBoardPicture` | a board's picture | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be drawn or written |
 | `shell.copyBoardPicture` | a board's picture | `{copied: true}`: its file and its image data are on the general pasteboard |
+| `shell.readyLifted` | what is lifted out of a picture (below), or `null` | `{width, height}` once the file is made; `null` for `null`, which lets go of the one that waits |
+| `shell.copyLifted` | what is lifted out of a picture | `{copied: true}`: its file and its image data are on the general pasteboard. `failed` when nothing in the picture stands out |
+| `shell.dragLifted` | `{lifted, grab?: {x, y}}` | `{operation: "copy" \| "none"}` when the drag ends; `none` when the button came up before the file was made |
 | `shell.readyBoardPDF` | a board's PDF (below), or `null` | `{pages, bytes}` once it is made; `null` for `null`, which lets go of the one that waits |
 | `shell.saveBoardPDF` | a board's PDF | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be made or written, `busy` when it was stopped |
 | `shell.stopBoardPDF` | `{}` | `null`: the one that is being made is given up, also when it was to be saved |
@@ -245,6 +248,12 @@ with everything that is on the board, and takes a snapshot of the page once it a
 One board is drawn at a time, for at most 30 s when a program asked and two minutes when the person did, and a person's comes before a program's. The web view goes with its board. One that is given up tells its asker at once and is kept until WebKit has answered whatever it was asked, since a view let go of before that takes the app down when its process ends. The next board begins beside it. While two are finishing none begins, and after a minute of that a board is refused as busy.
 
 **Out of the app.** The page names a picture as `{id, frameId?, scale, background, name, version}`: `boards.picture`'s own parameters, the file's name without its extension (the page's text, cleaned as other names are, "Names") and `version`, another string for every change of the board. The host keeps one picture ready. The page asks for it with `shell.readyBoardPicture` as the pointer comes near the preview, since a drag must begin while the button is down and drawing takes up to a few seconds; Copy, Save and a drag with the same six fields use that one. Another picture asked for ends the drawing of the one before, unless something is being done with it. A picture that was handed out lies in the process's folder of dragged files until the app quits. `busy` and `failed` carry the core's plain sentence, for the log; without a library these are `unavailable`.
+
+## What is lifted out of a picture
+
+`items.cutout` is a Core API command. The page names what it wants as `{id, at?, name, version}`: a point on each of the things (none: all of them), the file's name without its extension ("Names") and `version`, another string once the picture itself is another. The host keeps one file ready, a PNG as sharp as the picture with a clear ground, as it does a board's picture; it is held by its own shape, with no card behind it.
+
+On the page itself the things are `squurl-media://media/<item id>/cutout.<side>.<from>.<point>…`, as large as the whole picture and clear where the things are not, so they lie over it. `side` is the longer side, 512, 1536 or 4096 (a smaller picture is not made larger). `from` is `0`, or the part of the picture they were looked for in, `x`, `y`, `w` and `h` in 9,999ths of the picture, four digits each. Each point is `x` and `y` in the same digits, at most eight points; none is all the things. The core makes the file when it is asked for and it is missing, and keeps it among the previews; 404 when nothing stands out there.
 
 ## A picture the page drew
 

@@ -193,6 +193,10 @@ def copied(i, where, more):
 taken = [("Tideline", "2.41.09")] + [("Harbor", f"3.07.{10 + 9 * n}") for n in range(4)]
 shots = [{"path": copied(flat[n], os.path.join(shots, f"Screenshot 2026-12-22 at {at} PM.webp"), b"shot"), "app": app}
          for n, (app, at) in enumerate(taken)]
+# A lamp, a kettle and a chair, to be lifted out of their pictures.
+by_file = {i["file"]: i for i in items}
+things = [{"title": by_file[f]["title"], "path": copied(by_file[f], os.path.join(fixtures, f"{f}.webp"), b"thing")}
+          for f in ("space-02", "prod-14", "prod-08")]
 stranger = copied(flat[5], os.path.join(fixtures, "From a friend.webp"), b"stranger")
 unknown = os.path.join(fixtures, "Palette export.sqx")
 open(unknown, "wb").write(bytes((i * 37 + 11) % 256 for i in range(4096)))
@@ -230,7 +234,7 @@ json.dump({
     "svgs": sorted(glob.glob(os.path.abspath("apps/workbench/src/shell/media/svg/*.svg"))),
     "undrawn": undrawn,
     "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare), "folder": folder,
-    "eagle": eagle, "shots": shots, "stranger": stranger,
+    "eagle": eagle, "shots": shots, "stranger": stranger, "things": things,
     "reel": os.path.abspath("apps/site/src/static/samples/play/loop-02.mp4"),
     "search": words.most_common(1)[0][0] if words else "poster",
 }, open(seed_file, "w"))
@@ -275,6 +279,10 @@ for need in MISSING.txt sheet-01.png; do
   [ -s "$out/$need" ] || { echo "pictures: FAIL no $need"; status=1; }
 done
 rm -f "$out/seed.json" "$out/ids.json"
+# What went out as a PDF is looked at here, its first page.
+for pdf in "$out"/*.pdf; do
+  [ ! -e "$pdf" ] || sips -s format png -Z 1600 "$pdf" --out "${pdf%.pdf}.png" >/dev/null || status=1
+done
 echo "pictures: $out"
 real_folders_same pictures || status=1
 # Last, for whoever reads only the end: an error in a picture that is not meant to show one, a page that

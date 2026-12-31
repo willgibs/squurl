@@ -987,6 +987,12 @@ export function Shell({
     if (!out) return undefined;
     return { ...out, dragOut: (...of) => carry(() => out.dragOut(...of)) } satisfies typeof out;
   }, [host.collectionFile, carry]);
+  const lifted = useMemo(() => {
+    const out = host.lifted;
+    if (!out || !liftedOf) return undefined;
+    const dragOut = (...of: Parameters<typeof out.dragOut>) => carry(() => out.dragOut(...of));
+    return { url: liftedOf, out: { ...out, dragOut } };
+  }, [host.lifted, liftedOf, carry]);
   const boardIntake = useRef<BoardIntake | null>(null);
   // Folders just given: counted and asked about by their own part, which follows every move.
   const [given, setGiven] = useState<Given | null>(null);
@@ -2089,6 +2095,7 @@ export function Shell({
             onNote={saveEdits.onNote}
             pictures={pictures.stage}
             onDragOut={dragOut.onStageDrag}
+            lifted={lifted}
             onTrash={() => {
               // In Sort and in Rediscover it goes on; else the stage closes.
               if (sort.session) sort.session.trash();
