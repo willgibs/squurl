@@ -145,7 +145,8 @@ function GridDemo({
         await wait(120);
         m.close();
         await wait(100);
-        if (m.openId === null && c.hiddenId !== null) m.open(c.hiddenId, thumbOf(c.hiddenId));
+        const [leaving] = c.hidden;
+        if (m.openId === null && leaving !== undefined) m.open(leaving, thumbOf(leaving));
         await wait(600);
         // Navigate while focused, then close onto a card that may need revealing.
         for (let k = 0; k < 3; k++) {
@@ -159,7 +160,7 @@ function GridDemo({
         await wait(800);
         const stats = probe.stop();
         await nextFrame();
-        return { ...stats, settled: c.pinCount === 0 && c.hiddenId === null && !m.busy };
+        return { ...stats, settled: c.pinCount === 0 && c.hidden.size === 0 && !m.busy };
       },
     };
     window.__grid = api;

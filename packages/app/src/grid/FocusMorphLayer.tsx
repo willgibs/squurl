@@ -8,13 +8,16 @@ import {
   useImperativeHandle,
   useRef,
 } from "react";
-import type { Rect } from "./layout.ts";
+import type { PictureRect, Rect } from "./layout.ts";
 import { FocusMorph, type MorphHost, type MorphOptions, type PictureFlight } from "./morph.ts";
 import { backFromLayer, TabRound } from "./TabRound.tsx";
 
 export interface FocusMorphHandle<Id> {
-  /** `still` opens without the flight: a save that stands as a page has no picture to fly. */
-  open(id: Id, src: string, fallback?: string, still?: boolean): void;
+  /** `still` opens without the flight: a save that stands as a page has no picture to fly. `at`: the
+   * picture sets out from there, not from its card. */
+  open(id: Id, src: string, fallback?: string, still?: boolean, at?: PictureRect): void;
+  /** Closes at once: something else shows the picture where it stands. */
+  leave(): void;
   /** `until`: the grid is to show other rows, and the picture waits for its place among them. */
   close(until?: Promise<void>): void;
   go(id: Id, src: string, fallback?: string, still?: boolean): void;
@@ -105,7 +108,8 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
   useImperativeHandle(
     props.ref,
     (): FocusMorphHandle<Id> => ({
-      open: (id, src, fallback, still) => get()?.open(id, src, fallback, still),
+      open: (id, src, fallback, still, at) => get()?.open(id, src, fallback, still, at),
+      leave: () => morph.current?.leave(),
       close: (until) => get()?.close(until),
       focus: () => root.current?.focus({ preventScroll: true }),
       go: (id, src, fallback, still) => get()?.go(id, src, fallback, still),

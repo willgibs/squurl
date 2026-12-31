@@ -364,9 +364,9 @@ test("the morph pins its source, survives scrolling, reverses and settles", asyn
   await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
   const during = await page.evaluate(() => {
     const c = window.__grid.ctl;
-    return { hidden: c?.hiddenId, pins: c?.pinCount };
+    return { hidden: c?.hidden.size, pins: c?.pinCount };
   });
-  expect(during.hidden).not.toBeNull();
+  expect(during.hidden).toBe(1);
   expect(during.pins).toBe(1);
 
   // Scroll far away underneath: the pinned source card stays mounted.
@@ -383,14 +383,14 @@ test("the morph pins its source, survives scrolling, reverses and settles", asyn
         if (!c) throw new Error("no controller");
         const r = c.viewportRect(idx);
         return {
-          hidden: c.hiddenId,
+          hidden: c.hidden.size,
           pins: c.pinCount,
           open: window.__grid.morph?.openId ?? null,
           inView: !!r && r.y >= c.box.top - 1 && r.y + r.h <= c.box.top + c.viewportH + 1,
         };
       }, card.idx),
     )
-    .toEqual({ hidden: null, pins: 0, open: null, inView: true });
+    .toEqual({ hidden: 0, pins: 0, open: null, inView: true });
   await expect(page.locator(".sq-morph")).not.toHaveAttribute("data-open", "true");
 
   await page.evaluate(() => window.__grid.morphScenario());
@@ -399,7 +399,7 @@ test("the morph pins its source, survives scrolling, reverses and settles", asyn
     .poll(() =>
       page.evaluate(() => {
         const c = window.__grid.ctl;
-        return c?.pinCount === 0 && c.hiddenId === null && !window.__grid.morph?.busy;
+        return c?.pinCount === 0 && c.hidden.size === 0 && !window.__grid.morph?.busy;
       }),
     )
     .toBe(true);
@@ -435,10 +435,10 @@ test("reduced motion: cards are in their new places at once and fade in there, a
     return {
       opacity: kf?.some((k) => "opacity" in k) ?? false,
       transform: kf?.some((k) => "transform" in k && k.transform !== "none") ?? false,
-      hidden: window.__grid.ctl?.hiddenId ?? null,
+      hidden: window.__grid.ctl?.hidden.size,
     };
   });
-  expect(morph).toEqual({ opacity: true, transform: false, hidden: null });
+  expect(morph).toEqual({ opacity: true, transform: false, hidden: 0 });
   await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate(() => window.__grid.ctl?.pinCount)).toBe(0);
 });

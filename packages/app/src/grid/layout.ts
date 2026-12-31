@@ -146,8 +146,15 @@ export function footOf<Id>(rule: PlainRule<Id> | null | undefined, row: LayoutRo
 
 /** Where a whole picture lies, and how much of it something cuts away there. */
 export interface PictureRect extends Rect {
-  /** Fractions of the picture: at its left and at its right each, and at its bottom. */
-  cut?: { x: number; y: number };
+  cut?: Cut;
+}
+
+/** What is cut away at each side, as fractions of the picture. */
+export interface Cut {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
 }
 
 /** The whole picture of a page's card, which shows its top over the foot. */
@@ -161,7 +168,8 @@ export function pictureOnPage(
   if (!(width > 0 && height > 0 && shown > 0)) return card;
   const k = Math.max(card.w / width, shown / height);
   const [w, h] = [width * k, height * k];
-  const cut = { x: (w - card.w) / 2 / w, y: (h - shown) / h };
+  const side = (w - card.w) / 2 / w;
+  const cut = { top: 0, right: side, bottom: (h - shown) / h, left: side };
   // Less than a pixel is the card's own rounding.
   const some = w - card.w > 1 || h - shown > 1;
   return some

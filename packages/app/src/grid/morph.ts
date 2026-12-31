@@ -13,7 +13,7 @@ import {
   type Spring,
   springEasing,
 } from "@squurl/tokens";
-import type { PictureRect, Rect } from "./layout.ts";
+import type { Cut, PictureRect, Rect } from "./layout.ts";
 
 /** What the morph needs from a grid (or any other source of rectangles). */
 export interface MorphHost<Id> {
@@ -112,10 +112,17 @@ const transformFor = (r: Rect, base: Rect) =>
 const progress = (a: Animation, e: SampledEasing) =>
   e.at(typeof a.currentTime === "number" ? a.currentTime : 0);
 
-const WHOLE = { x: 0, y: 0 };
+const WHOLE: Cut = { top: 0, right: 0, bottom: 0, left: 0 };
 /** A side nothing is cut from is let out a little: a hairline around the picture is outside it. */
 const side = (cut: number): string => (cut > 0 ? `${cut * 100}%` : "-2px");
-const clipFor = ({ x, y }: { x: number; y: number }): string => `inset(-2px ${side(x)} ${side(y)})`;
+const clipFor = (c: Cut): string =>
+  `inset(${side(c.top)} ${side(c.right)} ${side(c.bottom)} ${side(c.left)})`;
+const cutAt = (a: Cut, b: Cut, p: number): Cut => ({
+  top: lerp(a.top, b.top, p),
+  right: lerp(a.right, b.right, p),
+  bottom: lerp(a.bottom, b.bottom, p),
+  left: lerp(a.left, b.left, p),
+});
 
 export class FocusMorph<Id> {
   private id: Id | null = null;
@@ -175,7 +182,7 @@ export class FocusMorph<Id> {
       w: lerp(f.from.w, f.to.w, p),
       h: lerp(f.from.h, f.to.h, p),
       ...((f.from.cut || f.to.cut) && {
-        cut: { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p) },
+        cut: cutAt(a, b, p),
       }),
     };
   }
@@ -292,14 +299,17 @@ export class FocusMorph<Id> {
     );
   }
 
-  /** `fallback`, the card's picture, shows until `src` has loaded, and stays if it cannot. */
-  open(id: Id, src: string, fallback?: string, still = false): void {
+  /**
+   * `fallback`, the card's picture, shows until `src` has loaded, and stays if it cannot. `at`: the
+   * picture is seen somewhere else than on its card, and sets out from there.
+   */
+  open(id: Id, src: string, fallback?: string, still = false, at?: PictureRect): void {
     const reversing = this.busy_ && !this.open_ && this.id === id;
     if (this.open_ && this.id === id) return;
     if (!reversing && this.id !== null) this.finishClose();
     // No card to fly from (not in the grid's model): the view still opens, without the flight,
     // so its layer and the shell's open state never disagree.
-    const from = reversing ? this.currentRect() : this.host.sourceRect(id);
+    const from = reversing ? this.currentRect() : (at ?? this.host.sourceRect(id));
     if (!reversing) {
       this.id = id;
       this.unpin = this.host.pin(id);
@@ -463,6 +473,14 @@ export class FocusMorph<Id> {
     this.id = null;
     this.still = false;
     this.busy_ = false;
+  }
+
+  /** Closed at once, for something that shows the picture where it stands, and its card's in turn. */
+  leave(): void {
+    if (this.id === null) return;
+    this.open_ = false;
+    delete this.el.root.dataset.open;
+    this.finishClose();
   }
 
   destroy(): void {

@@ -121,7 +121,7 @@ describe("cards on their way", () => {
       viewportH: 600,
       still: false,
       foremost: null,
-      hiddenId: null,
+      hidden: new Set(),
       *mounted() {
         for (const [id, place] of Object.entries(now.places)) yield { id, all: [id], place };
       },

@@ -173,7 +173,8 @@ export interface GridHandle<Id, R> {
   scrollToId(id: Id, align?: "nearest" | "center"): void;
   /** Keeps an item mounted; returns the unpin function. */
   pin(id: Id): () => void;
-  setHidden(id: Id | null): void;
+  /** Hides these cards while something else stands in for them; the others show. */
+  setHidden(ids: readonly Id[]): void;
   /** Resumes loading layout pages after the automatic retries gave up (`onError`). */
   retry(): void;
   /** Host for FocusMorph. */
@@ -522,7 +523,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       rectOf: (id) => ctl.viewportRect(ctl.rows.indexOf(id)),
       scrollToId: (id, align) => ctl.scrollToIndex(ctl.rows.indexOf(id), align),
       pin: (id) => ctl.pin(id),
-      setHidden: (id) => ctl.setHidden(id),
+      setHidden: (ids) => ctl.setHidden(ids),
       retry: () => ctl.retry(),
       startAt: (id) => ctl.startAt(id),
       focus: (inSight) => ctl.focus(inSight),
@@ -552,7 +553,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         },
         reveal: (id) => ctl.scrollToIndex(ctl.rows.indexOf(id)),
         pin: (id) => ctl.pin(id),
-        setHidden: (id) => ctl.setHidden(id),
+        setHidden: (id) => ctl.setHidden(id === null ? [] : [id]),
       }),
     }),
     [ctl],
@@ -882,7 +883,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         loaded={loaded}
         selected={sel.has(id) || (count > 1 && ctl.rows.idsAt(idx).some((x) => sel.has(x)))}
         tabStop={idx === tabStop}
-        hidden={ctl.hiddenId === id}
+        hidden={ctl.hidden.has(id)}
         label={(rec !== undefined && labelOf?.(rec, id, count)) || `Item ${idx + 1}`}
         caption={caption}
         captionIcon={props.captionIcon}

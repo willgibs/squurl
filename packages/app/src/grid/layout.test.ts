@@ -305,7 +305,7 @@ describe("pictureOnPage", () => {
       y: 200,
       w: 300,
       h: 600,
-      cut: { x: 0, y: 400 / 600 },
+      cut: { top: 0, right: 0, bottom: 400 / 600, left: 0 },
     });
   });
 
@@ -315,7 +315,7 @@ describe("pictureOnPage", () => {
       y: 200,
       w: 600,
       h: 200,
-      cut: { x: 0.25, y: 0 },
+      cut: { top: 0, right: 0.25, bottom: 0, left: 0.25 },
     });
   });
 
