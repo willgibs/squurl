@@ -188,8 +188,14 @@ import WebKit
         try await settled()
         #expect(await told() == ["pointerdown button", "mousedown button"])
         held = false
+        // The shell looks at the button every 20 ms, which a busy Mac makes many more.
+        var after: [String] = []
+        for _ in 0..<400 where !after.contains(where: { $0.hasPrefix("pointerup") }) {
+            try await Task.sleep(for: .milliseconds(25))
+            after += await told()
+        }
         try await settled()
-        let after = await told()
+        after += await told()
         #expect(after.contains { $0.hasPrefix("pointerup") })
         #expect(!after.contains { $0.hasPrefix("click") })
         // And once only: a press that began meanwhile is not ended by it.
