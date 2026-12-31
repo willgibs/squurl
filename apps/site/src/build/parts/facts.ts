@@ -126,6 +126,14 @@ export async function readFacts(home: typeof choices = choices) {
   look(found.length >= LEAST_FOUND, `"${home.word}" finds ${found.length} pictures (home.word)`);
   look(readIn, `no picture has "${home.word}" only in the words read from it (home.word, fix)`);
 
+  // What the film looks for, and goes to.
+  const { film } = home;
+  const filmed = (await find({ text: film.word }, "best_match")).map(fileOf);
+  look(
+    filmed.length >= LEAST_FOUND && filmed.includes(film.open),
+    `"${film.word}" finds ${filmed.length} pictures, ${film.open} ${filmed.includes(film.open) ? "among" : "not among"} them (home.film)`,
+  );
+
   // By likeness to that picture.
   const near = await core.call("items.similar", { id: followed.id, limit: 200 });
   const alike = await read(near.rows.map(([id]) => id));
