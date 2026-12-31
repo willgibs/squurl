@@ -209,6 +209,8 @@ export interface GivenItem {
   /** Its picture file's name, which is how a given board names it. */
   file?: string;
   title: string;
+  /** What its file is called on its owner's disk. */
+  fileName?: string;
   /** Who made it, as its source names them. */
   author?: string;
   /** How long before the library opens it was added, in ms: the same however late that is. */
@@ -325,6 +327,7 @@ export function seedGiven(
         ? { kind: "video", mime: "video/mp4", duration: item.seconds }
         : { kind: "image" }),
       title: item.title,
+      ...(item.fileName ? { fileName: item.fileName } : {}),
       ...(item.author ? { author: item.author } : {}),
       ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
       ...(item.sourceTitle ? { sourceTitle: item.sourceTitle } : {}),

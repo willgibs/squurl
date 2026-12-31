@@ -76,7 +76,7 @@ import {
 } from "./descriptions.ts";
 import { checkDetails, detailHandlers, detailMatch, detailsOf, detailView } from "./details.ts";
 import { fakeFetch, fakeVisit } from "./fetch.ts";
-import { base64Bytes, contentHash, textBytes } from "./ids.ts";
+import { base64Bytes, contentHash, contentKeyOf, textBytes } from "./ids.ts";
 import type { Context, MockLibrary, SaveMark } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import type { Bringing } from "./moves.ts";
@@ -635,7 +635,7 @@ function describe(
         ...(mime ? { mime } : {}),
         byteSize: bytes.length,
         ...(input.fileName ? { fileName: input.fileName } : {}),
-        contentKey: `data:${contentHash(bytes)}`,
+        contentKey: contentKeyOf(bytes),
         ...details,
       };
     }
@@ -656,7 +656,11 @@ function describe(
 function describeIn(ctx: Context, input: AddInput): ReturnType<typeof describe> {
   const described = describe(input, ctx.client.kind !== "app");
   const color = input.kind === "file" ? ctx.lib.moves.colorAt(input.path) : undefined;
-  return color ? { ...described, contentKey: `moved:${color}` } : described;
+  if (color) return { ...described, contentKey: `moved:${color}` };
+  const look = ctx.lib.looks.get(described.contentKey);
+  return look
+    ? { ...described, width: look.width, height: look.height, color: look.color }
+    : described;
 }
 
 /** Only the app and the CLI may name a file for the core to read (see AddFileInput). */
@@ -842,7 +846,7 @@ function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
     rev: 0,
   });
   const bytes = input.kind === "data" ? base64Bytes(input.base64) : pictureBytes(input);
-  ctx.lib.analysis.begin(row, bytes);
+  ctx.lib.analysis.begin(row, bytes, ctx.lib.looks.get(row.contentKey)?.palette);
   ctx.lib.pages.begin(row, bytes);
   return row;
 }

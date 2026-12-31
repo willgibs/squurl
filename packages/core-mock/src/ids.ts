@@ -68,6 +68,9 @@ export function contentHash(bytes: Uint8Array): string {
   return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
 }
 
+/** What the bytes of a save are known by, whatever they are called. */
+export const contentKeyOf = (bytes: Uint8Array): string => `data:${contentHash(bytes)}`;
+
 export const textBytes = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 export function base64Bytes(b64: string): Uint8Array {

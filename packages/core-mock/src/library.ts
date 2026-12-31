@@ -34,6 +34,7 @@ import { type BoardChange, boardChanges, boardEvent, deleteBoardRows } from "./b
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { bringing, type Handlers, handlers, tellMedia } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
+import type { Look } from "./look.ts";
 import { type MockFile, MockMoves } from "./moves.ts";
 import { layoutSize } from "./noteText.ts";
 import { MockPages } from "./pdf.ts";
@@ -255,6 +256,14 @@ export class MockLibrary {
   readonly saves = new Map<ClientID, Map<ItemID, SaveMark>>();
   /** The stand-in for picture analysis; derived data, outside the tables and the feed. */
   readonly analysis: MockAnalysis;
+  /**
+   * What pictures look like that are about to be added, by their content (`contentKeyOf`), where
+   * somebody has read that from their pixels: the mock itself reads none.
+   */
+  readonly looks = new Map<
+    string,
+    Pick<Look, "color" | "palette"> & { width: number; height: number }
+  >();
   /** The pages of saved PDFs and their words. */
   readonly pages: MockPages;
   readonly pictures: MockPictures;

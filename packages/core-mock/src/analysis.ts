@@ -335,13 +335,16 @@ export class MockAnalysis {
     return row && isRead(row) ? this.readings.get(id) : undefined;
   }
 
-  /** A new item: pending when it has a picture (failed when the mock could not measure it). */
-  begin(row: ItemRow, file?: Uint8Array): void {
+  /**
+   * A new item: pending when it has a picture (failed when the mock could not measure it). `read`: its
+   * palette, where somebody has read that from its pixels.
+   */
+  begin(row: ItemRow, file?: Uint8Array, read?: PaletteEntry[]): void {
     // As the real core: a video it cannot read but keeps by its name has no picture to read.
     if (!isRead(row)) return;
     // No text is read from the picture of a PDF's page: its words are on its pages (`MockPages`).
     const bytes = isPdf(row) ? undefined : file;
-    const palette = file && (isPdf(row) ? pdfPalette(file) : pngPalette(file));
+    const palette = read ?? (file && (isPdf(row) ? pdfPalette(file) : pngPalette(file)));
     const text = bytes ? pngText(bytes) : "";
     const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
     const pixels = bytes ? pngPixels(bytes) : "";
