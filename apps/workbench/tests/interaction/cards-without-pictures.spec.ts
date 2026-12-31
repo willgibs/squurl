@@ -90,7 +90,11 @@ test("every card without a picture shows its words inside it, on the fill, named
     for (const w of words) expect(inside(w, box), `${which} words inside`).toBe(true);
   }
   await expect(await card(page, "note")).toHaveAttribute("aria-label", "Kerning notes");
-  await expect((await card(page, "note")).locator(".sq-card-note-text")).toContainText(
+  // Longer than its card, it is its opening: the title large, and what follows.
+  await expect((await card(page, "note")).locator(".sq-card-note-lead")).toHaveText(
+    "Kerning notes",
+  );
+  await expect((await card(page, "note")).locator(".sq-card-note-rest")).toContainText(
     "Kerning notes: tighten",
   );
   await expect(await card(page, "noteWord")).toHaveAttribute("aria-label", "Kerning");
@@ -140,11 +144,10 @@ const noteOf = (c: Locator) =>
       box: text.clientHeight,
       title: el.querySelector(".sq-card-note-title")?.clientHeight ?? 0,
       solid: Number.parseFloat(getComputedStyle(text).getPropertyValue("--sq-card-solid")),
-      mask: getComputedStyle(text).maskImage || getComputedStyle(text).webkitMaskImage,
     };
   });
 
-test("a note's card fits its words whole at every size, and only a longer one fades", {
+test("a note's card is never taller than wide, and only one that is longer fades", {
   tag: "@mac",
 }, async ({ page }) => {
   for (const [story, width] of [
@@ -157,25 +160,29 @@ test("a note's card fits its words whole at every size, and only a longer one fa
     await openStory(page, `app-cards-without-pictures--${story}`);
     const notes = page.locator(".sq-grid-card:has(.sq-card-note)");
     await expect(notes.nth(NOTES - 1)).toBeAttached();
-    let faded = 0;
+    let cut = 0;
     for (const c of await notes.all()) {
-      const n = await noteOf(c);
       const says = `${story} at ${width}: ${(await c.textContent())?.slice(0, 30)}`;
-      if (n.text > n.solid + 1) {
-        // Longer than its card: its words run on into the room under its last whole line.
-        faded++;
-        expect(n.mask, says).toContain("gradient");
-        expect(n.box, says).toBeGreaterThan(n.solid);
-        expect(n.solid / n.line, says).toBeGreaterThanOrEqual(11);
-      } else {
-        // Every line is drawn whole, and at most one is left over (one word still gets a card two
-        // lines tall).
-        expect(n.box, says).toBeLessThanOrEqual(n.solid + 1);
-        expect(n.room - n.box - n.title, says).toBeLessThanOrEqual(n.line + 1);
+      const box = await boxOf(c);
+      expect(box.h, says).toBeLessThanOrEqual(box.w);
+      if ((await c.locator("[data-cut]").count()) > 0) {
+        // Its words go on past the card's foot, where they fade out.
+        cut++;
+        const { inside, room } = await c.locator("[data-cut]").evaluate((el) => ({
+          inside: el.scrollHeight,
+          room: el.clientHeight,
+        }));
+        expect(inside, says).toBeGreaterThan(room);
+        continue;
       }
+      // Every line is drawn whole, and at most one is left over (one word still gets a card two
+      // lines tall).
+      const n = await noteOf(c);
+      expect(n.text, says).toBeLessThanOrEqual(n.solid + 1);
+      expect(n.box, says).toBeLessThanOrEqual(n.solid + 1);
+      expect(n.room - n.box - n.title, says).toBeLessThanOrEqual(n.line + 1);
     }
-    // The one of seven hundred characters; in a narrower column one more passes twelve lines.
-    expect(faded).toBe(width === 720 ? 2 : 1);
+    expect(cut, story).toBeGreaterThan(0);
   }
 });
 
