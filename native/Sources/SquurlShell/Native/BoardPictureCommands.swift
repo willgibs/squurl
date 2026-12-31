@@ -21,8 +21,8 @@ public typealias BoardMovieMaker =
         drawn: DrawnMovie, file: URL
     )
 
-/// A file made of a board, as the page asks for it.
-protocol BoardFileWanted: Decodable, Equatable, Sendable {
+/// A file made of a board, or out of a picture, as the page asks for it.
+protocol OutgoingFileWanted: Decodable, Equatable, Sendable {
     associatedtype Params: Sendable
     associatedtype Drawn: Sendable
     /// The ending of its name, which says what it is.
@@ -34,13 +34,13 @@ protocol BoardFileWanted: Decodable, Equatable, Sendable {
     func params() throws -> Params
 }
 
-extension BoardFileWanted {
+extension OutgoingFileWanted {
     static var unnamed: String { "Board" }
 }
 
 extension ShellPayload {
     /// The picture of a board the page asks for (BRIDGE.md, "A board's picture").
-    struct BoardPicture: BoardFileWanted {
+    struct BoardPicture: OutgoingFileWanted {
         typealias Drawn = DrawnBoard
         static let ending = "png"
         var id: String
@@ -67,7 +67,7 @@ extension ShellPayload {
     }
 
     /// The PDF of a board the page asks for (BRIDGE.md, "A board's PDF").
-    struct BoardPDF: BoardFileWanted {
+    struct BoardPDF: OutgoingFileWanted {
         typealias Drawn = DrawnPages
         static let ending = "pdf"
         var id: String
@@ -85,7 +85,7 @@ extension ShellPayload {
     }
 
     /// The movie of a board the page asks for (BRIDGE.md, "A board's movie").
-    struct BoardMovie: BoardFileWanted {
+    struct BoardMovie: OutgoingFileWanted {
         typealias Drawn = DrawnMovie
         static let ending = "mp4"
         var id: String
@@ -111,14 +111,14 @@ extension ShellPayload {
     }
 }
 
-/// The picture, the PDF or the movie of the board whose panel is open, made once and used for everything done with
+/// The picture, the PDF or the movie of the board whose panel is open, or what is lifted out of a picture, made once and used for everything done with
 /// it: drawing takes from a quarter of a second to a few, and a drag has to begin while the button is
 /// down. The page asks for it as the pointer comes near (`ready`); what else is asked for then has it.
 ///
-/// The files are this process's, under the board's name, and go at quit with the other files handed
+/// The files are this process's, under the board's or the picture's name, and go at quit with the other files handed
 /// out: the clipboard or another app may still read one long after the panel has closed.
 @MainActor
-final class BoardDesk<Wanted: BoardFileWanted> {
+final class OutgoingDesk<Wanted: OutgoingFileWanted> {
     typealias Maker = @Sendable (Wanted.Params) async throws -> (drawn: Wanted.Drawn, file: URL)
     struct Made: Sendable {
         var file: URL
@@ -209,7 +209,7 @@ final class BoardDesk<Wanted: BoardFileWanted> {
         return job
     }
 
-    /// The board's name, which is the person's text, as a file's name: `unnamed` when nothing of it can
+    /// The name, which is the person's text, as a file's name: `unnamed` when nothing of it can
     /// be seen there. A letter under a heap of accents counts as one with them, and is cut as one.
     static func fileName(_ name: String) -> String {
         OutgoingName(name, else: Wanted.unnamed, ext: Wanted.ending).text()
@@ -227,9 +227,9 @@ final class BoardDesk<Wanted: BoardFileWanted> {
     }
 }
 
-typealias BoardPictureDesk = BoardDesk<ShellPayload.BoardPicture>
-typealias BoardPDFDesk = BoardDesk<ShellPayload.BoardPDF>
-typealias BoardMovieDesk = BoardDesk<ShellPayload.BoardMovie>
+typealias BoardPictureDesk = OutgoingDesk<ShellPayload.BoardPicture>
+typealias BoardPDFDesk = OutgoingDesk<ShellPayload.BoardPDF>
+typealias BoardMovieDesk = OutgoingDesk<ShellPayload.BoardMovie>
 
 /// Where the person wants the file: the system's save panel, as a sheet of the window. Tests put a
 /// stand-in in its place, so none opens a panel.
@@ -306,9 +306,11 @@ extension NativeCommands {
     }
 
     /// False when the person decided against it.
-    private func save<Wanted>(_ wanted: Wanted, from desk: BoardDesk<Wanted>) async throws -> Bool {
+    private func save<Wanted>(_ wanted: Wanted, from desk: OutgoingDesk<Wanted>) async throws
+        -> Bool
+    {
         let job = try desk.begin(wanted, keep: true)
-        let name = BoardDesk<Wanted>.fileName(wanted.name)
+        let name = OutgoingDesk<Wanted>.fileName(wanted.name)
         guard let place = try await askWhere(name, boardPictureWindow) else {
             // It stays for as long as the panel does: they may want it after all.
             desk.unneeded(job)

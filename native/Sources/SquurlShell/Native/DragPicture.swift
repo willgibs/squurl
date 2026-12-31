@@ -9,6 +9,8 @@ import SquurlModels
 enum DragPicture {
     /// DragStack `WIDE`: the top picture's width.
     static let wide: CGFloat = 150
+    /// The longer side of a thing that stands free, the size of a picture as tall as it is wide or so.
+    static let free: CGFloat = 200
     /// DragStack `TURN`: degrees for the top picture and the two under it.
     static let turn: [CGFloat] = [0, 4, -6]
     /// `--sq-radius-row`.
@@ -28,6 +30,8 @@ enum DragPicture {
     struct Piece {
         var thumbnail: NSImage?
         var icon: NSImage?
+        /// A thing on a clear ground: held as itself, with no card behind it.
+        var standsFree = false
     }
 
     struct Drawn {
@@ -41,6 +45,10 @@ enum DragPicture {
     static func size(of piece: Piece, width: CGFloat = wide) -> CGSize {
         guard let size = piece.thumbnail?.size, size.width > 0, size.height > 0 else {
             return CGSize(width: width, height: width)
+        }
+        if piece.standsFree {
+            let k = free / max(size.width, size.height)
+            return CGSize(width: size.width * k, height: size.height * k)
         }
         let h = max(1, min(width * maxAspect, (width * size.height / size.width).rounded()))
         return CGSize(width: width, height: h)
@@ -123,7 +131,15 @@ enum DragPicture {
                 cg.rotate(by: degrees * .pi / 180)
                 let r = CGRect(
                     x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height)
-                if let thumbnail = piece.thumbnail {
+                if piece.standsFree, let thumbnail = piece.thumbnail {
+                    cg.setShadow(
+                        offset: CGSize(width: 0, height: -12 * zoom), blur: 22 * zoom,
+                        color: NSColor.black.withAlphaComponent(0.35).cgColor)
+                    thumbnail.draw(
+                        in: r, from: .zero, operation: .sourceOver, fraction: 1,
+                        respectFlipped: true,
+                        hints: [.interpolation: NSImageInterpolation.high.rawValue])
+                } else if let thumbnail = piece.thumbnail {
                     drawPicture(thumbnail, in: r, zoom: zoom, cg)
                 } else {
                     piece.icon?.draw(

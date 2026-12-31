@@ -34,6 +34,7 @@ export {
   type HostUpdates,
   type KeptPictureOut,
   type LicensePackage,
+  type LiftedOut,
   type LiftedUrl,
   type MediaUse,
   type PageAsk,

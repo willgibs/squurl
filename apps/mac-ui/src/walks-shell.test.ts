@@ -15,11 +15,11 @@ const names = (text: string, name: RegExp) => [...text.matchAll(name)].map((m) =
 const NOT_BY_ITSELF = `
   acknowledgeUpdated anyAppClose anyAppCopied anyAppDrawn anyAppHeight anyAppOpened anyAppReady
   anyAppShortcut anyAppShow anyAppTakesKeys beginFileDrag boardMovieDrawn boardPDFDrawn checkForUpdates chooseFolder
-  chooseLibrary copyBoardPicture copyKeptPicture copyPicture copyText dismissUpdateNote
-  dragBoardPicture dragCollectionFile dragKeptPicture filesOpened giveKeptPicture keepInSight
+  chooseLibrary copyBoardPicture copyKeptPicture copyLifted copyPicture copyText dismissUpdateNote
+  dragBoardPicture dragCollectionFile dragKeptPicture dragLifted filesOpened giveKeptPicture keepInSight
   libraryCopies libraryFailure libraryGiven
   libraryMendedTold licenses menuCommand openExternal openFile openLibraryCopy
-  pauseAnyAppShortcut quickLook readyBoardMovie readyBoardPDF readyBoardPicture readyCollectionFile relaunch
+  pauseAnyAppShortcut quickLook readyBoardMovie readyBoardPDF readyBoardPicture readyCollectionFile readyLifted relaunch
   restartToUpdate reveal revealApp revealFolder revealLibrary sampleColor saveBoardMovie saveBoardPDF
   saveBoardPicture saveCollectionFile saveKeptPicture setAnyAppShortcut setAutomaticUpdateChecks
   settings share shareCollectionFile shareKeptPicture showItem stopBoardMovie stopBoardPDF updateChanged

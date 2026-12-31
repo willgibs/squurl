@@ -120,6 +120,7 @@ public final class ShellHost: NSObject {
             try await $0.made(by: core)
         }
         native.boardPictures.make = configuration.boardPicture
+        native.lifted.make = configuration.lifted
         if let make = configuration.boardPDF {
             native.boardPDFs.make = { [weak bridge] params in
                 try await make(params) { drawn in

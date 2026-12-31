@@ -3,7 +3,7 @@ import SquurlModels
 
 extension ShellPayload {
     /// The file of a collection the page asks for (BRIDGE.md, "A collection as one file").
-    struct CollectionFile: BoardFileWanted {
+    struct CollectionFile: OutgoingFileWanted {
         typealias Drawn = API.CollectionsSaveFileResult
         static let ending = "squurl"
         static let unnamed = "Collection"
@@ -87,7 +87,7 @@ extension ShellPayload {
     }
 }
 
-typealias CollectionFileDesk = BoardDesk<ShellPayload.CollectionFile>
+typealias CollectionFileDesk = OutgoingDesk<ShellPayload.CollectionFile>
 
 /// A collection on its way out of the app as one file: saved where the person says, dragged, or shared.
 extension NativeCommands {

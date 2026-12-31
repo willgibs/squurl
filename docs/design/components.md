@@ -287,7 +287,7 @@ Everything of Squurl's own goes: the bars, titles, rings, marks, toasts, and aft
 
 ### 5e. What is lifted out of its picture
 
-On a board (`packages/canvas/src/lifting.ts`), beside Crop, X, and in the menu.
+On a board (`packages/canvas/src/lifting.ts`), beside Crop, X, and in the menu; and in the open picture (`packages/app/src/lifted`), from the corner, X, and the palette.
 
 ```css
 light   { stroke: #fff; width: 2.4px, with a tail of 30% of the way round; one round in 640 ms }
@@ -303,6 +303,7 @@ shadow  { filter: var(--sq-board-cutout-shadow); at the foot var(--sq-board-cuto
 - On a light ground it casts a shadow, close under it and wide. On the dark ground a shadow would not be seen: it stands in a small pool of light, with the shadow in that.
 - What is clear is not there: a press beside the thing takes what lies behind it, and words over it read that ground for their ink.
 - Put Back gives it the picture around it again, at the size and with the crop it had. The picture comes back around the thing, which stands still.
+- In the open picture the rest steps back to a tenth, and the thing can be dragged into another app or copied: a PNG as sharp as the picture, with a clear ground.
 - Nothing to lift is one line, "Nothing in this picture stands out enough to lift", and nothing changes.
 - With Reduce Motion there is no light and no fall: a plain fade.
 

@@ -91,6 +91,8 @@ final class NativeCommands {
     var boardPictures = BoardPictureDesk(root: DragOutFiles.defaultRoot())
     var boardPDFs = BoardPDFDesk(root: DragOutFiles.defaultRoot())
     var boardMovies = BoardMovieDesk(root: DragOutFiles.defaultRoot())
+    /// What is lifted out of the picture that is open.
+    var lifted = LiftedDesk(root: DragOutFiles.defaultRoot())
     /// The picture the page drew itself and gave.
     var keptPictures = KeptPictureDesk(root: DragOutFiles.defaultRoot())
     /// The file of a collection that is dragged or shared.
@@ -127,6 +129,7 @@ final class NativeCommands {
         bridge.register("shell.share") { [weak self] in try await self?.share($0) ?? "null" }
         registerHostCommands(on: bridge)
         registerBoardPicture(on: bridge)
+        registerLifted(on: bridge)
         registerKeptPicture(on: bridge)
         registerCollectionFile(on: bridge)
     }

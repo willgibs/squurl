@@ -24,6 +24,10 @@ export const pairingPromptPart = lazyPart(() =>
 /** The focused view, with its flight, its player and its pages; and the inspector beside it. */
 export const stagePart = lazyPart(() => import("./stagePart.ts"));
 export const inspectorPart = lazyPart(() => import("./Inspector.tsx").then((m) => m.Inspector));
+/** What is lifted out of the open picture. Fetched as the first is asked for. */
+export const liftedPart = lazyPart(() =>
+  import("../lifted/LiftLayer.tsx").then((m) => m.LiftLayer),
+);
 /** Rediscover: its rule, its page, and what stands around a save there. */
 export const rediscoverPart = lazyPart(() => import("../rediscover/part.ts"));
 

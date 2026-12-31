@@ -22,6 +22,7 @@
 @import "./shell/color-strip.css";
 @import "./shell/bars.css";
 @import "./shell/pick-color.css";
+@import "./lifted/lifted.css";
 @import "./shell/player-bar.css";
 @import "./pointed/pointed.css";
 @import "./shell/start.css";

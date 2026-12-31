@@ -1,0 +1,100 @@
+/* What is lifted out of the open picture (LiftLayer.tsx): over the stage and its controls, under nothing
+   but the corner, whose Close is always there. */
+.sq-lift {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  touch-action: none;
+}
+.sq-lift-ground,
+.sq-lift-things {
+  position: absolute;
+  pointer-events: none;
+}
+/* The picture is still seen, faintly: where the thing came from. */
+.sq-lift-ground {
+  background: var(--sq-ground);
+  opacity: 0;
+  scale: 1.002;
+}
+.sq-lift[data-stands] .sq-lift-ground {
+  opacity: 0.88;
+}
+.sq-lift-things > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sq-lift-things > img {
+  opacity: 0;
+  filter: drop-shadow(0 0 0 transparent);
+}
+.sq-lift[data-stands] .sq-lift-things > img {
+  opacity: 1;
+  filter: var(--sq-board-cutout-shadow);
+}
+.sq-lift[data-stands] .sq-lift-things > img[data-back] {
+  opacity: 0.35;
+}
+.sq-lift[data-held] .sq-lift-things > img:not([data-back]) {
+  opacity: 0.35;
+}
+.sq-lift-things path {
+  fill: transparent;
+  fill-rule: evenodd;
+  outline: none;
+}
+.sq-lift[data-stands] .sq-lift-things path {
+  pointer-events: fill;
+  cursor: grab;
+}
+.sq-lift-things path:focus-visible {
+  stroke: var(--sq-focus-ring);
+  stroke-width: 2px;
+}
+.sq-shell .sq-lift-bar {
+  top: auto;
+  bottom: 20px;
+  translate: -50% 0;
+  padding-left: 16px;
+  gap: 6px;
+  white-space: nowrap;
+  opacity: 0;
+}
+.sq-lift[data-stands] .sq-lift-bar {
+  opacity: 1;
+}
+.sq-lift-says {
+  margin-right: 4px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-on-glass);
+}
+.sq-morph[data-lifting] .sq-focus-controls > * {
+  opacity: 0;
+  pointer-events: none;
+}
+.sq-lift-ground,
+.sq-lift-things > img,
+.sq-lift-bar {
+  transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sq-lift-ground {
+    transition-duration: 420ms;
+  }
+  .sq-lift-things > img {
+    transition:
+      opacity var(--sq-dur-hover-in) var(--sq-ease-standard),
+      filter 420ms var(--sq-ease-standard);
+  }
+  .sq-lift[data-stands] :is(.sq-lift-things, .sq-board__light) {
+    animation: sq-lift-stands 420ms var(--sq-ease-standard);
+  }
+}
+@keyframes sq-lift-stands {
+  45% {
+    translate: 0 -6px;
+  }
+}

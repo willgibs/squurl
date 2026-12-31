@@ -184,6 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.sampleLibrary = choice == .sample
         if let library = self.library {
             configuration.boardPicture = { try await library.library().core.pictureForApp($0) }
+            configuration.lifted = { try await library.library().core.cutoutForApp($0) }
             configuration.boardPDF = {
                 try await library.library().core.pdfForApp($0, drawn: $1)
             }

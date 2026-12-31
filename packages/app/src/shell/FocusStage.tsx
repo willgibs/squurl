@@ -1,7 +1,7 @@
 // The focused view's stage: zoom and moving around a picture,
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
-import type { Item, ItemID } from "@squurl/api/types";
+import type { Item, ItemID, ItemsSubjectsResult, PictureSubject } from "@squurl/api/types";
 import { onScreenPixels, pointPixels, screenPixels } from "@squurl/canvas/density";
 import { type FoundWords, tileOf } from "@squurl/data";
 import { prefersReducedMotion, SPRING_MORPH, springEasing } from "@squurl/tokens";
@@ -18,7 +18,7 @@ import {
   once,
   Tooltip,
 } from "@squurl/ui";
-import { ChevronLeft, ChevronRight, FileQuestion, Minus, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileQuestion, Minus, Plus, Scissors } from "lucide-react";
 import {
   type CSSProperties,
   type ReactElement,
@@ -39,6 +39,11 @@ import { pastViewport } from "../grid/drop.ts";
 import type { ItemDragSession } from "../grid/index.ts";
 import type { PictureFlight } from "../grid/morph.ts";
 import { cssColor } from "../grid/rows.ts";
+import type { LiftedOut, LiftedUrl } from "../host.ts";
+import { usePart } from "../lazy.ts";
+import type { LiftHandle } from "../lifted/LiftLayer.tsx";
+import { LIFT_FAILED, LIFT_LATER, LIFT_NOTHING } from "../lifted/words.ts";
+import { usePaletteCommands } from "../palette/registry.ts";
 import type { PointedHandle } from "../pointed/state.ts";
 import { type Pointed, type PointedWith, usePointed } from "../pointed/usePointed.tsx";
 import { onResize } from "../resize.ts";
@@ -63,6 +68,7 @@ import { BESIDE_FROM } from "./inspectorPlace.ts";
 import { keepShown } from "./keptFrame.ts";
 import { isTextField } from "./keys.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
+import { refusalText } from "./messages.ts";
 import { PageSign } from "./PageSign.tsx";
 import {
   type PagesAt,
@@ -73,6 +79,7 @@ import {
   usePdf,
 } from "./PdfPages.tsx";
 import { type Drawn, PickColor, type PickHandle, type Shown } from "./PickColor.tsx";
+import { liftedPart } from "./parts.ts";
 import { sizeOf } from "./pdfPages.ts";
 import { playerOf } from "./player.ts";
 import type { StageDrag } from "./useDragOut.ts";
@@ -206,11 +213,21 @@ export interface FocusStageProps {
   page?: StagePage | undefined;
   /** The picture is dragged into another app; absent, it cannot be. */
   onDragOut?: StageDrag | undefined;
+  /** Lifts things out of the picture; absent where nothing can be. */
+  lift?: StageLift | undefined;
   /** What a change to the picture's details needs, and a frame of it that is kept; absent, neither
    * is made here. */
   details?: PointedWith | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
+}
+
+/** What lifting out of the open picture needs. */
+export interface StageLift {
+  find(id: ItemID): Promise<ItemsSubjectsResult>;
+  url: LiftedUrl;
+  out: LiftedOut;
+  toast(text: string): void;
 }
 
 export interface StagePage {
@@ -952,6 +969,61 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     root: () => surface.current?.closest<HTMLElement>(".sq-morph") ?? null,
   });
 
+  // ---------------------------------------------------------------- lifting out
+
+  const [things, setThings] = useState<{ of: ItemID; subjects: PictureSubject[] } | null>(null);
+  const LiftLayer = usePart(liftedPart, things !== null);
+  const liftLayer = useRef<LiftHandle>(null);
+  const { lift: lifts } = props;
+  const canLift =
+    lifts !== undefined && item?.kind === "image" && shows && !doc && !svg && !frame && n.w > 0;
+  const lifting = canLift && things?.of === item.id ? things.subjects : null;
+  const asking = useRef(false);
+  const startLift = async () => {
+    if (!canLift || lifting || asking.current) return;
+    asking.current = true;
+    const of = item.id;
+    try {
+      const [{ state, subjects }] = await Promise.all([lifts.find(of), liftedPart.load()]);
+      // Asked for while the picture still flies: as soon as it has landed.
+      const isHere = () => latest.current.props.itemKey === of && !!latest.current.props.picture();
+      while (isHere() && latest.current.props.picture()?.busy)
+        await new Promise(requestAnimationFrame);
+      if (!isHere()) return;
+      if (subjects.length === 0) {
+        lifts.toast(state === "pending" ? LIFT_LATER : LIFT_NOTHING);
+        return;
+      }
+      // All of it is in sight for this.
+      if (!atFit()) show(null, undefined, true);
+      setTimeout(
+        () => latest.current.props.itemKey === of && setThings({ of, subjects }),
+        Math.max(0, until.current - performance.now()),
+      );
+    } catch (e) {
+      lifts.toast(`${LIFT_FAILED}: ${refusalText(e)}`);
+    } finally {
+      asking.current = false;
+    }
+  };
+  const isLifting = lifting !== null && LiftLayer !== null;
+  useLayoutEffect(() => {
+    const layer = surface.current?.closest(".sq-morph");
+    layer?.toggleAttribute("data-lifting", isLifting);
+    return () => layer?.removeAttribute("data-lifting");
+  }, [isLifting]);
+  usePaletteCommands([
+    {
+      id: "focus.lift",
+      label: "Lift Out of Its Picture",
+      keywords: ["cut out", "background", "remove", "subject", "isolate"],
+      shortcut: ["X"],
+      icon: Scissors,
+      available: () => canLift && !lifting,
+      run: () => void startLift(),
+    },
+  ]);
+
   // --------------------------------------------------------------------- keys
 
   useImperativeHandle(
@@ -959,7 +1031,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     (): FocusStageHandle => ({
       canPick: () => lens.current?.can() ?? false,
       pick: () => lens.current?.start(),
-      pickKey: (e) => (lens.current?.key(e) || pointed.current?.key(e)) ?? false,
+      pickKey: (e) =>
+        (liftLayer.current?.key(e) || lens.current?.key(e) || pointed.current?.key(e)) ?? false,
       get pointed() {
         return (pointed.current as Pointed).handle;
       },
@@ -988,6 +1061,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           return true;
         }
         if (e.altKey || e.shiftKey) return false;
+        if (canLift && (e.key === "x" || e.key === "X")) {
+          if (!e.repeat) void startLift();
+          return true;
+        }
         if (e.key === "d" || e.key === "D") {
           if (!e.repeat) pointed.current?.handle.ask(true);
           return pointed.current?.making() ?? false;
@@ -1043,7 +1120,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const stage = stageRect(s);
   const capsule = useRef<HTMLDivElement>(null);
   // Close, and what stands before it.
-  const corner = 1 + (props.inspectorSwitch ? 1 : 0) + (props.onKeepInSight ? 1 : 0);
+  const corner =
+    1 + (props.inspectorSwitch ? 1 : 0) + (props.onKeepInSight ? 1 : 0) + (canLift ? 1 : 0);
   const over = (!doc || held !== null) && overflows(v, n, s);
   const at = seen ? viewRect(v, n) : placed(held, n, s);
   const { place } = props;
@@ -1494,10 +1572,30 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           </div>
         ) : null}
       </div>
+      {lifting && LiftLayer && lifts && item ? (
+        <LiftLayer
+          ref={liftLayer}
+          key={item.id}
+          item={item}
+          name={itemName(item)}
+          subjects={lifting}
+          at={at}
+          middle={stage.x + stage.w / 2}
+          url={(lift, pixels) => lifts.url(item, lift, pixels)}
+          out={lifts.out}
+          toast={lifts.toast}
+          announce={props.announce}
+          onEnd={() => {
+            setThings(null);
+            surface.current?.closest<HTMLElement>(".sq-morph")?.focus({ preventScroll: true });
+          }}
+        />
+      ) : null}
       {frame || !props.onDismiss ? null : (
         <FocusCorner
           inspector={props.inspectorSwitch}
           onKeepInSight={props.onKeepInSight}
+          onLift={canLift ? () => void startLift() : undefined}
           onClose={props.onDismiss}
           hold={hold}
         />
