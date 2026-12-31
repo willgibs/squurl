@@ -337,6 +337,17 @@ See Everything (`packages/app/src/wall`) is the grid from so far away that all o
 - **Its button**, columns of tiles as they stand there, is before View where a view holds more than the window shows. It belongs to the view: a search that finds three does not take it away. While everything is seen it has the ground of a chosen segment, and an edge with more contrast: who came by a pinch sees there that it is open, and how to leave.
 - **Keep as Picture** is before that button only while everything is seen, and so are its lines in both View menus and in the palette. Where the toolbar has no room (the sidebar in the narrowest window), both buttons step aside, after the search has folded and before Add loses its word; the panel then stands under the toolbar's buttons. Its panel is the one a board has for its picture, with one size and nothing to choose: the picture itself, then Share, Copy and Save, and it can be dragged out. It is made for whoever looks at it: 4,096 pixels wide, about in the shape of the window, with a margin as wide as the gaps on all four sides. What has no picture (a note, a file) stays out of it and the others fill the room; where nothing has one it is not offered. What a search has not found is fallen back as it is in the window. It is drawn as the panel opens and given up as it closes. When something else stands there meanwhile, such as after one was hidden, it is drawn anew.
 
+### Play
+
+What the grid shows, one thing after another over the whole window (`packages/app/src/shell/play`), calm enough to be left running for an hour.
+
+- **A picture is whole**, as large as the window lets it be with a margin of about a twentieth, and at most twice its own size. While it stands it drifts to the left, by less than half the margin. One over three times as tall as wide is a page: 62 percent of the window wide, it rests at its top, goes up at the pace somebody reads and rests at its foot. A note is type on the ground, a line or two as large as a title.
+- **The ground** is the picture's own color, the one of its palette that is both much and vivid, taken back until it is only felt: OKLCH 0.165 light in the dark and 0.94 in the light, with a quarter of the color or less.
+- **One gives way to the next as a breath.** The old one sinks back by 3.5 percent and is gone, the new one comes forward out of the ground, which has gone over to its color meanwhile; the two are hardly ever seen at once. 2.4 s at the calm pace, 0.8 s by hand. A plain cross-fade laid two pictures over each other at every change, and a slide drew the eye from across the room.
+- **It begins and ends in the grid:** the first picture flies up from its card, the last one to its own.
+- **Nothing else is there** until the pointer moves: the bar at the foot, which leaves two seconds after it rests, with the pointer itself and the window's own buttons.
+- **With less motion** nothing drifts or travels, videos and animated pictures stand still, and one fades into the other in 0.32 s.
+
 ## 6. Inspector (Focus)
 
 A label beside the picture, as a museum sets one: text on the bare ground, with no card and no rules.

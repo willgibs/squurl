@@ -36,6 +36,7 @@ export interface RowMenuProps {
   onOpen(of: RailItem): void;
   onRename(of: RailItem): void;
   onNewBoard(of: Collection | KeptSearch): void;
+  onPlay(of: Collection | KeptSearch): void;
   /** Saves one as a file, from a panel at its row; absent where none can be written. */
   onSaveFile: ((id: CollectionID, row: HTMLElement | null) => void) | undefined;
   focusGrid(): void;
@@ -83,6 +84,7 @@ export function RowMenu(p: RowMenuProps): ReactElement {
             finalFocus={back}
             onOpen={kept.shown?.id === of.id ? undefined : () => p.onOpen(of)}
             onRename={() => (at.onPage ? kept.rename(of.id) : p.onRename(of))}
+            onPlay={() => p.onPlay(of)}
             onNewBoard={() => p.onNewBoard(of)}
             onMove={(by) => kept.move(of.id, by)}
             onDelete={() => kept.remove(of.id)}
@@ -102,6 +104,7 @@ export function RowMenu(p: RowMenuProps): ReactElement {
               setColorFor(of);
             }}
             onResetCover={() => void ctl.setCover(of, null)}
+            onPlay={of.itemCount > 0 && !isHidden ? () => p.onPlay(of) : undefined}
             onNewBoard={of.itemCount > 0 ? () => p.onNewBoard(of) : undefined}
             onSaveFile={
               p.onSaveFile && of.itemCount > 0

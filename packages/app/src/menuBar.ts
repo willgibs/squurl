@@ -59,6 +59,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "cards.large": one("Large"),
   "everything.see": one("See Everything"),
   "everything.keep": one("Keep as Picture"),
+  "view.play": one("Play"),
   "focus.inspector": { titles: ["Show Inspector", "Hide Inspector"] },
   "rail.toggle": { titles: RAIL_TOGGLE },
   "text.larger": one("Larger Text"),
@@ -130,7 +131,7 @@ export function viewChecks(
       turns[command] = { checked: id === "all" ? kinds.length === 0 : kinds.includes(id) };
     else if (group === "cards") turns[command] = { checked: id === size };
     else if (group === "mode") turns[command] = { checked: id === mode };
-    else if (group === "view" && command !== "view.search")
+    else if (group === "view" && command !== "view.search" && command !== "view.play")
       turns[command] = { checked: mode === "library" && id === view };
   }
   return turns;

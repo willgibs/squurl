@@ -90,6 +90,12 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number] | SearchOrder, string>
   by_color: "By Color",
 };
 
+/** What the grid shows, one after another over the window: its command. */
+export const PLAY = "Play";
+/** How long each thing stands while a view is played. */
+export const PLAY_PACES = ["slow", "calm", "brisk"] as const;
+export type Pace = (typeof PLAY_PACES)[number];
+
 /** The orders everything at once can stand in (See Everything), and what the core is asked for each. */
 export const WALL_ORDERS = ["color", "likeness", "time"] as const;
 export type WallOrder = (typeof WALL_ORDERS)[number];

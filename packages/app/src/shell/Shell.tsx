@@ -7,6 +7,7 @@
 //   useReveal         showing saves where they are, going there first when they are elsewhere
 //   useStage          the save shown large, and the verbs that open, step and close it
 //   useRediscover     a few old saves a day, over whatever was there
+//   usePlay           what the grid shows, one after another over the window
 //   useUndoLog        every toast, and the session's changes behind Undo
 //   useSelection, useItemActions, useTrash, useFileCommands    what is selected, what is done to it
 //   useBoards         every board, and the one that is open over the window
@@ -121,6 +122,7 @@ import {
   openAnotherPart,
   otherLibrariesPart,
   pairingPromptPart,
+  playPart,
   rediscoverPart,
   SHELL_PARTS,
   settingsPart,
@@ -158,6 +160,7 @@ import { useLibraryView } from "./useLibraryView.ts";
 import { useLikeChip } from "./useLikeChip.ts";
 import { useMended } from "./useMended.ts";
 import { useFileCheck } from "./useMissingFiles.ts";
+import { usePlay } from "./usePlay.ts";
 import { useRail } from "./useRail.ts";
 import { useReveal } from "./useReveal.ts";
 import { useRowMenu } from "./useRowMenu.tsx";
@@ -564,6 +567,20 @@ export function Shell({
     place: { mode, view, board: at.board, query: at.query },
   });
   const ComparePage = usePart(comparePart, compare.open !== null);
+  const play = usePlay({
+    view: at,
+    rows,
+    away:
+      closed ||
+      at.board !== null ||
+      sorting ||
+      rediscover.on ||
+      start.whole ||
+      stage.id !== null ||
+      compare.on ||
+      fileOpen,
+  });
+  const PlayPart = usePart(playPart, play.on);
   useEffect(() => onlyWordsAreChosen(window), []);
   useLayoutEffect(watchBars, []);
   useWholeWindow({
@@ -573,11 +590,23 @@ export function Shell({
       rediscover.whole ||
       at.board !== null ||
       fileOpen ||
-      compare.on,
+      compare.on ||
+      play.on,
     besideRail: sorting || (rediscover.on && !rediscover.whole),
     railHidden: !rail.shown,
     setWindowButtons: host.setWindowButtons,
   });
+  // What stood last has the keys as Play ends, once what it covered can take them: after this change,
+  // since the grid draws at once what is asked of it.
+  const playedLast = useRef<ItemID | null>(null);
+  useLayoutEffect(() => {
+    if (play.on) return;
+    queueMicrotask(() => {
+      const last = playedLast.current;
+      playedLast.current = null;
+      if (last && focusIsFree()) grid.current?.startAt(last);
+    });
+  }, [play.on]);
   // While searching, or with some kinds hidden, the grid's total is not the Trash's.
   const trashCount = narrowed(at) ? (snap?.info?.trashCount ?? 0) : rows.status.total;
   const { clear: clearSelection } = selection;
@@ -813,6 +842,10 @@ export function Shell({
     if (to === "inbox") leaveSort();
     if (search) kept.open(search);
     else showView(to);
+  });
+  const playRow = useEvent((to: ViewId) => {
+    play.startNext(to);
+    showRow(to);
   });
   const { on: inRediscover, open: beginRediscover, leave: leaveRediscover } = rediscover;
   const openRediscover = useCallback(() => {
@@ -1167,6 +1200,7 @@ export function Shell({
     boards,
     showRow,
     onSaveFile: host.collectionFile && ((id, shelf) => setSaving({ id, shelf })),
+    onPlay: playRow,
     focusGrid,
   });
   const { keep: keepSearch } = kept;
@@ -1265,7 +1299,10 @@ export function Shell({
   const wall = useRef<WallHandle | null>(null);
   // Whoever asks what is open and selected is told what is in sight. The samples are nobody's items.
   const engine = boards.open?.session.engine ?? null;
-  const covered = at.board !== null || rediscover.on || everything.open || sorting;
+  // A page of the window's own lies over the grid and its notes.
+  const overGrid =
+    stage.id !== null || compare.on || sorting || rediscover.on || at.board !== null || play.on;
+  const covered = at.board !== null || rediscover.on || everything.open || sorting || play.on;
   selected.current = useViewTeller(real, After, engine, () =>
     samples.session
       ? {}
@@ -1299,6 +1336,17 @@ export function Shell({
       : undefined;
   // What is selected in the grid is out of sight under it.
   const chosen = rediscover.on || everything.open ? 0 : selection.count;
+
+  // Play begins with what is chosen, the first of several.
+  const firstChosen = (): ItemID | undefined => {
+    const ctl = grid.current?.controller;
+    if (!ctl || everything.open || selection.count === 0) return undefined;
+    const first = selectedIds().reduce(
+      (least, id) => Math.min(least, ctl.rows.indexOf(id)),
+      ctl.rows.count,
+    );
+    return ctl.rows.idsAt(first)[0];
+  };
 
   // ------------------------------------------------------- keys and commands
 
@@ -1348,6 +1396,7 @@ export function Shell({
     board: at.board ? { view: boardView, tidy: tidyBoard, close: closeBoard } : null,
     everything,
     compare,
+    play: play.start,
     searchLibrary,
     keepSearch: () => {
       if (keepsSearch()) keepSearch();
@@ -1749,6 +1798,7 @@ export function Shell({
           marks={changed.marks}
           mediaOf={mediaOf}
           onNewBoard={rowMenu.newBoard}
+          onPlay={playRow}
           onSaveFile={host.collectionFile && ((id, shelf) => setSaving({ id, shelf }))}
           onOpen={openShelf}
         />
@@ -1781,6 +1831,7 @@ export function Shell({
       posts,
       everything: everything.choice,
       keepAsPicture,
+      play: play.start,
       ...sizes,
     }),
     collections: () =>
@@ -1877,9 +1928,7 @@ export function Shell({
             onCompare={compare.can ? compare.start : undefined}
             onDeleteForever={trash.askDelete}
             onFocusLeaving={focusGrid}
-            blocked={
-              compare.on || stage.id !== null || sorting || rediscover.on || at.board !== null
-            }
+            blocked={overGrid}
           />
         ) : null}
         {MovesLayer ? (
@@ -1895,7 +1944,7 @@ export function Shell({
             undo={undo}
             announce={announce}
             notice={notice}
-            covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            covered={overGrid}
             opened={realHost.opened}
             size={size}
             onFile={setFileOpen}
@@ -2055,6 +2104,25 @@ export function Shell({
             onMakeBoard={(itemIds, from) => createBoard({ itemIds }, from)}
           />
         ) : null}
+        {play.on && PlayPart ? (
+          <PlayPart
+            client={client}
+            ids={() => grid.current?.controller.rows.ids() ?? []}
+            start={firstChosen()}
+            recordOf={(id) => grid.current?.controller.records?.current(id)}
+            // Under See Everything no card is in sight.
+            cards={() => (everything.open ? null : (grid.current?.morphHost() ?? null))}
+            mediaOf={mediaOf}
+            size={size}
+            name={search.props.place}
+            hideWindowButtons={host.hideWindowButtons}
+            presentingBoard={host.presentingBoard}
+            onEnd={(id) => {
+              playedLast.current = everything.open ? null : id;
+              play.end();
+            }}
+          />
+        ) : null}
         {boards.open && boards.drawing && BoardPart ? (
           <BoardPart.BoardPage
             key={boards.open.session.opening}
@@ -2197,7 +2265,7 @@ export function Shell({
             board={pictures.board}
             undo={undo}
             announce={announce}
-            covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            covered={overGrid}
             over={moveTells}
             onOpenItem={openOwn}
             onStop={pictures.onStop}
@@ -2242,6 +2310,7 @@ export function Shell({
             setSize,
             everything: everything.choice,
             keepAsPicture,
+            play: play.start,
             add: intake.choose,
             bringIn: intake.chooseFolders,
             undo: undoNow,

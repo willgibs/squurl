@@ -22,6 +22,7 @@ import {
   kindsOffered,
   ORDER_LABELS,
   ORDERS,
+  PLAY,
   SEE_EVERYTHING,
   type SearchOrder,
   type ViewOrder,
@@ -48,6 +49,8 @@ export type ViewChoices =
       everything?: { on: boolean; toggle(): void } | undefined;
       /** Opens the panel of its picture; absent unless everything stands there. */
       keepAsPicture?: (() => void) | undefined;
+      /** Absent where there is nothing to play. */
+      play?: (() => void) | undefined;
     }
   | {
       of: "collections";
@@ -191,6 +194,11 @@ export function ViewMenuContent({ view: v }: { view: ViewChoices }): ReactElemen
           {v.of === "library" && v.keepAsPicture ? (
             <MenuItem icon={tick(false)} onClick={v.keepAsPicture}>
               {KEEP_AS_PICTURE}
+            </MenuItem>
+          ) : null}
+          {v.of === "library" && v.play ? (
+            <MenuItem icon={tick(false)} onClick={v.play}>
+              {PLAY}
             </MenuItem>
           ) : null}
         </>

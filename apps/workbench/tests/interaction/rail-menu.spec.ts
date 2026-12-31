@@ -23,6 +23,7 @@ test("a collection's row has the menu of its page", async ({ page }) => {
   await row(page, "Collections", second).click({ button: "right" });
   await expect(items(page)).toHaveText([
     "Open",
+    "Play",
     "Rename",
     "Color…",
     "New Board from Collection",

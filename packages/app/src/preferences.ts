@@ -47,6 +47,8 @@ import {
   COLLECTION_SORT_IDS,
   type CollectionSort,
   ORDERS,
+  type Pace,
+  PLAY_PACES,
   WALL_ORDERS,
   type WallOrder,
 } from "./shell/views.ts";
@@ -248,6 +250,9 @@ export const PREFERENCES = {
   ),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
   order: entry<ItemSort>("library.order", oneOf(ORDERS), "newest"),
+  /** How long each thing stands in Play, and whether they come in no order (its bar). */
+  playPace: entry<Pace>("play.pace", oneOf(PLAY_PACES), "calm"),
+  playShuffled: entry<boolean>("play.shuffled", bool, false),
   /** The order everything at once stands in (the switch at its foot). */
   wallOrder: entry<WallOrder>("everything.order", oneOf(WALL_ORDERS), "color"),
   /** The order of the Collections page's shelves, one choice in its View menu. */

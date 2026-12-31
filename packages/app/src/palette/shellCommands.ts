@@ -14,6 +14,7 @@ import {
   Library,
   type LucideIcon,
   Maximize2,
+  Play,
   Plus,
   Proportions,
   Redo2,
@@ -36,6 +37,7 @@ import {
   KEEP_AS_PICTURE,
   MODES,
   type Mode,
+  PLAY,
   SEE_EVERYTHING,
   WALL_ORDER_LABELS,
   WALL_ORDERS,
@@ -59,6 +61,8 @@ export interface ShellCommandActions {
   everything?: EverythingChoice | undefined;
   /** Opens the panel of its picture; absent unless everything stands there. */
   keepAsPicture?: (() => void) | undefined;
+  /** Plays what the grid shows; absent where there is nothing to play. */
+  play?: (() => void) | undefined;
   add(): void;
   /** Bring In a Folder…; absent where the host names no folders. */
   bringIn?: (() => void) | undefined;
@@ -257,6 +261,16 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       available: () => a.keepAsPicture !== undefined,
       run: () => a.keepAsPicture?.(),
       order: 79.5,
+    },
+    {
+      id: "view.play",
+      label: PLAY,
+      keywords: ["slideshow", "show", "present", "watch", "lean back", "second display", "screen"],
+      shortcut: ["⌥", "⌘", "P"],
+      icon: Play,
+      available: () => a.play !== undefined,
+      run: () => a.play?.(),
+      order: 79.7,
     },
     {
       id: "settings.open",
