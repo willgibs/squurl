@@ -32,6 +32,8 @@ interface Scene {
   play(mine: () => boolean): Promise<void>;
   /** Out of the window altogether. */
   gone?: (() => void) | undefined;
+  /** So much of it has to be in view. */
+  seen: number;
 }
 
 const scenes: Scene[] = [];
@@ -45,7 +47,7 @@ function judge(): void {
     const { top, bottom, height } = scene.el.getBoundingClientRect();
     const seen = Math.min(bottom, innerHeight) - Math.max(top, 0);
     if (seen <= 0) scene.gone?.();
-    if (seen < Math.min(height, innerHeight) * SEEN) continue;
+    if (seen < Math.min(height, innerHeight) * scene.seen) continue;
     const far = Math.abs((top + bottom) / 2 - innerHeight / 2);
     if (far < least) [least, best] = [far, scene];
   }
@@ -72,12 +74,17 @@ export function hold(all: boolean): void {
 }
 
 /** `play` runs from its start each time the turn comes to `el`. */
-export function scene(el: Element, play: (turn: Turn) => Promise<void>, gone?: () => void): void {
+export function scene(
+  el: Element,
+  play: (turn: Turn) => Promise<void>,
+  { gone, seen = SEEN }: { gone?: () => void; seen?: number } = {},
+): void {
   if (quiet) return;
   let last = 0;
   scenes.push({
     el,
     gone,
+    seen,
     async play(has) {
       const me = ++last;
       const mine = () => has() && me === last;

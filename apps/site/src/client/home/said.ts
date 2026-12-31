@@ -26,6 +26,6 @@ export function runSaid(box: HTMLElement): void {
         go(n % at.length);
       }
     },
-    () => go(0),
+    { gone: () => go(0) },
   );
 }

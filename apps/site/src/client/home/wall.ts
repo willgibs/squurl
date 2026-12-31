@@ -43,6 +43,8 @@ const LINE_AT = 92;
 const PACE = 0.72;
 /** The pictures come over their colors from left to right in this time, in ms. */
 const DEVELOP_MS = 620;
+/** With so much of it in view it begins: one screen down from the top of the page. */
+const SEEN = 0.38;
 /** They are fetched once the wall is so many windows away. */
 const NEAR = 1.2;
 
@@ -342,13 +344,17 @@ function draw(section: HTMLElement, known: ReturnType<typeof read>): void {
   );
   near.observe(field);
 
-  scene(field, async ({ pause }) => {
-    if (!whole) {
-      await pause(250);
-      if (!whole) await assemble();
-    }
-    if (taken || order !== "color") return;
-    await pause(2600);
-    if (!taken) await turnTo("likeness");
-  });
+  scene(
+    field,
+    async ({ pause }) => {
+      if (!whole) {
+        await pause(250);
+        if (!whole) await assemble();
+      }
+      if (taken || order !== "color") return;
+      await pause(2600);
+      if (!taken) await turnTo("likeness");
+    },
+    { seen: SEEN },
+  );
 }
