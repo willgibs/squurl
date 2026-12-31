@@ -18,7 +18,11 @@ test("the wall comes together once it is looked at, goes on to Likeness, and is 
   await page.goto("/");
   await expect(canvas(page)).toHaveAttribute("data-order", "color");
   await expect(page.locator("#wall")).not.toHaveAttribute("data-whole", "");
-  await look(page);
+  // Somebody goes down by about one screen, and has only the upper part of it in view.
+  await page.evaluate(() => {
+    document.documentElement.style.scrollBehavior = "auto";
+    document.querySelector("#wall")?.scrollIntoView();
+  });
   await expect(canvas(page)).toHaveAttribute("data-pictures", String(COUNT));
   await expect(canvas(page)).toHaveAttribute("data-order", "likeness");
   await expect(order(page, "Likeness")).toHaveAttribute("aria-pressed", "true");

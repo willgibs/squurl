@@ -167,8 +167,10 @@ export function runBoard(panel: HTMLElement): void {
       await wait(1400);
       tip.style.opacity = "0";
     },
-    () => {
-      played = false;
+    {
+      gone() {
+        played = false;
+      },
     },
   );
 }
