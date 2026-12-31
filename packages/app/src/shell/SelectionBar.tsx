@@ -8,6 +8,7 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
+  once,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -15,6 +16,7 @@ import {
   Tooltip,
 } from "@squurl/ui";
 import {
+  Columns2,
   Eye,
   FolderMinus,
   FolderPlus,
@@ -68,6 +70,8 @@ export interface SelectionBarProps {
   onNewCollection?(): void;
   /** Add to Board: a new one, or one of those there are. */
   toBoard?: AddToBoardChoices | undefined;
+  /** Looks at them together; absent where they are not two to four pictures. */
+  onCompare?: (() => void) | undefined;
   onClear(): void;
   /** In the Trash: asks whether to delete the selection forever (`from` is the bar's button). */
   onDeleteForever?(from: HTMLElement): void;
@@ -192,8 +196,23 @@ function RemoveButton(p: { from: string; folded: boolean; onClick(): void }): Re
   );
 }
 
+/** With a tooltip also where its word stands: it says the key. */
+const CompareButton = (p: { folded: boolean; onClick(): void }): ReactElement => (
+  <Tooltip content="Compare" keys={["C"]}>
+    {p.folded ? (
+      <IconButton label="Compare" onClick={once(p.onClick)}>
+        <Icon icon={Columns2} />
+      </IconButton>
+    ) : (
+      <Button variant="quiet" icon={<Icon icon={Columns2} />} onClick={once(p.onClick)}>
+        Compare
+      </Button>
+    )}
+  </Tooltip>
+);
+
 /** The order the words go in, from the right. */
-const FOLDS = ["tag", "board", "remove", "collection"] as const;
+const FOLDS = ["compare", "tag", "board", "remove", "collection"] as const;
 
 /**
  * How many of the bar's words fold for it to fit where it stands, tried one after another before
@@ -236,7 +255,10 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
   const root = useRef<HTMLDivElement>(null);
   const { onFocusLeaving } = p;
   const inside = p.inCollection ? displayName(p.inCollection) : null;
-  const folds = useFolds(root, `${n} ${p.place} ${inside !== null} ${p.toBoard !== undefined}`);
+  const folds = useFolds(
+    root,
+    `${n} ${p.place} ${inside !== null} ${p.toBoard !== undefined} ${p.onCompare !== undefined}`,
+  );
   const folded = (word: (typeof FOLDS)[number]) => FOLDS.indexOf(word) < folds;
   // Inert drops focus to the body (Chromium does so as soon as the attribute is set), so whether
   // focus was inside is read while rendering, before the commit makes the bar inert.
@@ -350,6 +372,9 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
               onTag={(name) => p.onAction({ kind: "tag", name })}
               folded={folded("tag")}
             />
+            {p.onCompare ? (
+              <CompareButton folded={folded("compare")} onClick={p.onCompare} />
+            ) : null}
             <Divider />
             {p.place === "hidden" ? (
               <Tooltip content="Unhide">

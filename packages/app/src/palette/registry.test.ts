@@ -172,6 +172,7 @@ describe("windowCommands", () => {
       hide: vi.fn(),
       setMaker: vi.fn(),
       trash: vi.fn(),
+      compare: { can: true, start: vi.fn() },
       reveal: { can: () => true, run: vi.fn() },
       openFile: { can: () => true, run: vi.fn(), app: null },
       inspector: "hidden",

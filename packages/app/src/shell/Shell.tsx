@@ -112,6 +112,7 @@ import {
   awayPart,
   boardPart,
   chosenPart,
+  comparePart,
   doingPart,
   everythingPart,
   filePart,
@@ -141,6 +142,7 @@ import type { UpdateNoteView } from "./updateNote.ts";
 import { useUpdateState } from "./updates.ts";
 import { useAnyAppOffer } from "./useAnyAppOffer.ts";
 import { useAppPlace } from "./useAppPlace.ts";
+import { useCompare } from "./useCompare.ts";
 import { useDragOut } from "./useDragOut.ts";
 import { EVERYTHING_MOST, everythingDraws, useEverything } from "./useEverything.ts";
 import { useFileCommands } from "./useFileCommands.ts";
@@ -554,11 +556,24 @@ export function Shell({
     // Rediscover and the stage take the focus themselves.
     if (mode === "library" && !rediscover.on && !stage.shown()) focusGridAfter(grid);
   });
+  const compare = useCompare({
+    grid,
+    few: selection.few,
+    here:
+      mode === "library" && !inTrash && at.board === null && !rediscover.on && !sorting && !closed,
+    place: { mode, view, board: at.board, query: at.query },
+  });
+  const ComparePage = usePart(comparePart, compare.open !== null);
   useEffect(() => onlyWordsAreChosen(window), []);
   useLayoutEffect(watchBars, []);
   useWholeWindow({
     shell,
-    open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null || fileOpen,
+    open:
+      (stage.id !== null && !sorting) ||
+      rediscover.whole ||
+      at.board !== null ||
+      fileOpen ||
+      compare.on,
     besideRail: sorting || (rediscover.on && !rediscover.whole),
     railHidden: !rail.shown,
     setWindowButtons: host.setWindowButtons,
@@ -1332,6 +1347,7 @@ export function Shell({
     newBoard,
     board: at.board ? { view: boardView, tidy: tidyBoard, close: closeBoard } : null,
     everything,
+    compare,
     searchLibrary,
     keepSearch: () => {
       if (keepsSearch()) keepSearch();
@@ -1404,7 +1420,8 @@ export function Shell({
             openCollection && openCollection.id !== savesTo?.id ? openCollection : null,
           ),
       },
-      selected: () => chosen,
+      // What is compared lies over what is chosen.
+      selected: () => (compare.on ? 0 : chosen),
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
       inHidden: () => view === "hidden",
@@ -1419,6 +1436,7 @@ export function Shell({
         can: () => !everything.open && fileCommands.sights().length > 0,
         run: () => inSight(fileCommands.sights()),
       },
+      compare: { can: compare.can && !everything.open && !compare.on, start: compare.start },
       openFile: openFile && {
         can: () => !everything.open && sole !== null && sole.app !== false,
         run: () => sole && openFile(sole.id),
@@ -1856,9 +1874,12 @@ export function Shell({
             onNewCollection={newCollectionForSelection}
             toBoard={toBoard}
             onClear={selection.clear}
+            onCompare={compare.can ? compare.start : undefined}
             onDeleteForever={trash.askDelete}
             onFocusLeaving={focusGrid}
-            blocked={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            blocked={
+              compare.on || stage.id !== null || sorting || rediscover.on || at.board !== null
+            }
           />
         ) : null}
         {MovesLayer ? (
@@ -2072,6 +2093,23 @@ export function Shell({
             }
           />
         ) : null}
+        {compare.open && ComparePage ? (
+          <ComparePage
+            key={compare.open.items.map((i) => i.id).join(" ")}
+            opening={compare.open}
+            stage={stage}
+            grid={grid}
+            client={client}
+            store={store}
+            mediaOf={mediaOf}
+            pageMedia={pageMedia}
+            size={size}
+            announce={announce}
+            onLeaving={compare.onLeaving}
+            onEnd={compare.end}
+            handle={compare.handle}
+          />
+        ) : null}
         {Stage ? (
           <Stage.StageLayer
             stage={stage}
@@ -2131,6 +2169,7 @@ export function Shell({
                   onReveal={fileCommands.reveal}
                   onRestore={() => actOnShown({ kind: "restore" })}
                   onMoreLike={moreLike}
+                  onCompare={sorting || day || compare.open ? undefined : compare.begin}
                   boards={boardList.boards}
                   onOpenBoard={openBoardAt}
                   onShowColor={itemsOfColor}
