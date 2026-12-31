@@ -46,7 +46,7 @@
   padding-bottom: 48px;
 }
 /* A note sits in the middle of its card, so the part of a line its height may leave over is shared
-   between its top and its bottom. One longer than its card starts at the top. */
+   between its top and its bottom. */
 .sq-card-note {
   flex: none;
   margin-block: auto;
@@ -71,6 +71,31 @@
 }
 .sq-card-note[data-big] > .sq-card-note-text {
   text-wrap: balance;
+}
+/* One longer than its card starts at the top and is read as an opening: what it begins with large and
+   in ink, what follows quieter, and all of it going out at the foot. */
+.sq-card-note[data-cut] {
+  margin-block: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    to top,
+    transparent 4px,
+    rgb(0 0 0 / 0.4) min(28px, 18%),
+    rgb(0 0 0 / 0.8) min(52px, 34%),
+    #000 min(76px, 50%)
+  );
+}
+.sq-card-note-lead {
+  font: 400 var(--sq-card-big);
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+.sq-card-note-rest {
+  white-space: pre-line;
+}
+.sq-card-note-lead + .sq-card-note-rest {
+  margin-top: 8px;
+  color: var(--sq-text-secondary);
 }
 /* A link: its address or its title, then its foot. */
 .sq-card-head {

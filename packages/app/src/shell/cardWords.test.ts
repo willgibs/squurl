@@ -12,6 +12,7 @@ import {
   noteHeightOf,
   noteLines,
   oneLine,
+  openingOf,
   plainHeight,
 } from "./cardWords.tsx";
 import { CARD_FILE_MISSING } from "./messages.ts";
@@ -240,24 +241,46 @@ describe("a note's height", () => {
     expect(noteLines(72, 380, "large")).toBe(4);
     // A list grows with its lines, a paragraph with its length.
     expect(noteLines(5025, 229, "medium")).toBe(6);
-    expect(noteLines(5120, 229, "medium")).toBe(12);
+    expect(noteLines(5120, 229, "medium")).toBe(13);
     expect(noteLines(5025, 474, "large")).toBe(6);
     expect(noteLines(3, 229, "medium")).toBe(1);
-    // No card is taller than twelve lines.
-    expect(noteLines(700, 229, "medium")).toBe(12);
-    expect(noteHeightOf("medium", false)(700, 229)).toBe(14 + 12 * 21 + 14);
+    // No card is taller than twelve lines, nor taller than it is wide.
+    expect(noteHeightOf("large", false)(700, 474)).toBe(18 + 12 * 24 + 18);
+    expect(noteHeightOf("medium", false)(700, 229)).toBe(14 + 9 * 21 + 14);
   });
 
-  it("never gets shorter with more text, nor taller in a wider column", () => {
+  it("never makes a card taller than wide, nor shorter with more text", () => {
     for (const size of SIZES) {
-      const of = noteHeightOf(size, false);
-      for (let w = 150; w <= 580; w += 10) {
-        for (let ems = 32; ems < 400; ems += 7) {
-          expect(of(ems + 7, w)).toBeGreaterThanOrEqual(of(ems, w));
-          expect(of(ems, w + 10)).toBeLessThanOrEqual(of(ems, w));
+      for (const clear of [false, true]) {
+        const of = noteHeightOf(size, clear);
+        for (let w = 150; w <= 580; w += 10) {
+          for (let ems = 32; ems < 700; ems += 7) {
+            expect(of(ems + 7, w)).toBeGreaterThanOrEqual(of(ems, w));
+            expect(of(ems, w)).toBeLessThanOrEqual(w);
+          }
         }
       }
     }
+  });
+
+  it("opens a longer one with its title or its first line, and a list with neither", () => {
+    expect(openingOf("Kerning", "One\nTwo")).toEqual({ lead: "Kerning", rest: "One\nTwo" });
+    expect(openingOf("", "Notes from the visit.\n\nThe reds are not one red.")).toEqual({
+      lead: "Notes from the visit.",
+      rest: "The reds are not one red.",
+    });
+    expect(openingOf("", "One long paragraph")).toEqual({ lead: "One long paragraph", rest: "" });
+    expect(openingOf("", "grey card\nloupe\ncrops")).toEqual({
+      lead: "",
+      rest: "grey card\nloupe\ncrops",
+    });
+    // By the characters that were counted it would fit the wider card; it holds more than those.
+    const note = of({ kind: "note", note: "Warmer red. ".repeat(80), textAmount: 330 });
+    for (const [size, w, h] of [
+      ["medium", 229, 217],
+      ["large", 474, 324],
+    ] as const)
+      expect(html(cardWordsOf(note, size)?.render(w, h, false))).toContain("sq-card-note-lead");
   });
 
   it("is a card for one word, and keeps the bottom clear for a caption", () => {
@@ -271,10 +294,10 @@ describe("a note's height", () => {
   it("holds the lines it was made for, and room under them where longer words fade", () => {
     for (const size of SIZES) {
       for (const clear of [false, true]) {
-        for (const amount of [18, 72, 5025, 700]) {
-          const h = noteHeightOf(size, clear)(amount, 229);
+        for (const amount of [18, 72, 5025]) {
+          const h = noteHeightOf(size, clear)(amount, 320);
           const box = noteBox(h, clear, size, isBigNote(amount));
-          expect(box.lines).toBe(Math.max(2, noteLines(amount, 229, size)));
+          expect(box.lines).toBe(Math.max(2, noteLines(amount, 320, size)));
           expect(box.height).toBeGreaterThan(box.solid);
         }
       }

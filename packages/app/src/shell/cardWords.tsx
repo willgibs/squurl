@@ -1,5 +1,5 @@
 // A save without a picture is set as type: a note is its own words,
-// large when they are few; a link is its address, the site in ink and the path quiet, or its title
+// large when they are few, and its opening alone when they are many; a link is its address, the site in ink and the path quiet, or its title
 // over its site; a file or a frameless video leads with its extension. A save whose file is missing
 // is set as a file and says that it is missing.
 // Every outside text passes the shared cleaner first; the words are only ever text, never markup.
@@ -193,7 +193,7 @@ const AMOUNT_BREAK = 1000;
 /** Up to so many ems (about a sentence) in up to three lines of its own, a note is set large. */
 const BIG_EMS = 30;
 const BIG_BREAKS = 2;
-/** The most lines a note's card is tall enough for; longer, its last ones fade out. */
+/** The most lines a note's card is tall enough for, and never more than keep it as wide as tall. */
 const NOTE_LINES = 12;
 /** What a line loses, in ems, to the word that did not fit on it. */
 const LOST = 1.5;
@@ -220,8 +220,15 @@ export function noteLines(amount: number, w: number, size: CardSize): number {
   // line its last one leaves empty.
   const own = breaks + 1;
   const lines = breaks === 0 ? ems / line + 0.05 : own * Math.max(1, ems / own / line + 0.5);
-  return Math.min(NOTE_LINES, Math.max(1, Math.ceil(lines)));
+  return Math.max(1, Math.ceil(lines));
 }
+
+/** A `textAmount` counts so many characters of a note and no more. */
+const COUNTED = 600;
+
+/** All the lines of a note whose words are here. */
+const linesOfNote = (t: Extract<CardText, { kind: "note" }>, w: number, size: CardSize): number =>
+  noteLines(t.amount, w, size) * Math.max(1, t.text.length / COUNTED);
 
 type TextHeight = (amount: number, w: number) => number;
 const heights = new Map<string, TextHeight>();
@@ -237,8 +244,10 @@ export function noteHeightOf(size: CardSize, clear: boolean): TextHeight {
     const t = TYPE[size];
     of = (amount, w) => {
       const line = isBigNote(amount) ? t.bigLine : t.line;
+      const inset = t.y + (clear ? CLEAR : t.y);
+      const most = Math.min(NOTE_LINES, Math.floor((w - inset) / line));
       // One word still gets a card, not a strip.
-      return t.y + Math.max(2, noteLines(amount, w, size)) * line + (clear ? CLEAR : t.y);
+      return inset + Math.max(2, Math.min(most, noteLines(amount, w, size))) * line;
     };
     heights.set(key, of);
   }
@@ -248,7 +257,7 @@ export function noteHeightOf(size: CardSize, clear: boolean): TextHeight {
 /**
  * A note's words in a card `h` high: the whole `lines` that fit under `used` others, and
  * the `fade` under them, in the card's bottom inset, where words past them go. A note that fits
- * ends above it, so only a longer one shows its next line fading, and none ends in an ellipsis.
+ * ends above it, so only one that was thought shorter shows its next line fading.
  */
 export function noteBox(
   h: number,
@@ -263,6 +272,20 @@ export function noteBox(
   const lines = Math.max(1, fits);
   // Over a caption the words stop 10 px sooner than the clear room does.
   return { lines, solid: lines * line, height: lines * line + (clear ? 10 : t.y) };
+}
+
+/** A next line shorter than this is one of a list's, which has no opening. */
+const LIST_LINE = 40;
+
+/**
+ * What a note longer than its card opens with, set large, and what follows it: its title, else its
+ * first line, which is all of one paragraph. A list is only what follows.
+ */
+export function openingOf(title: string, text: string): { lead: string; rest: string } {
+  if (title) return { lead: title, rest: text };
+  const [first = "", ...others] = text.split("\n");
+  if (others[0] && others[0].length < LIST_LINE) return { lead: "", rest: text };
+  return { lead: first, rest: others.join("\n").trimStart() };
 }
 
 // ------------------------------------------------------- a link and a file
@@ -420,6 +443,27 @@ function Body({ t, size, w, h, clear, missing }: WordsProps): ReactElement {
   if (t.kind === "note") {
     const big = isBigNote(t.amount);
     const box = noteBox(h, clear, size, big, t.title ? 1 : 0);
+    if (linesOfNote(t, w, size) > box.lines + (t.title ? 1 : 0)) {
+      const { lead, rest } = openingOf(t.title, t.text);
+      return (
+        <div
+          className="sq-card-note"
+          data-cut=""
+          style={{ height: h - TYPE[size].y - (clear ? CLEAR - 10 : 0) }}
+        >
+          {lead ? (
+            <div className="sq-card-note-lead" dir="auto">
+              {lead}
+            </div>
+          ) : null}
+          {rest ? (
+            <div className="sq-card-note-rest" dir="auto">
+              {rest}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
     const style = { maxHeight: box.height, "--sq-card-solid": px(box.solid) };
     return (
       <div className="sq-card-note" data-big={big ? "" : undefined}>
