@@ -37,6 +37,8 @@ export function useRowMenu(o: {
   showRow(view: ViewId): void;
   /** `RowMenuProps.onSaveFile`. */
   onSaveFile: ((id: CollectionID, row: HTMLElement | null) => void) | undefined;
+  /** Goes to a collection or a kept search and plays it. */
+  onPlay(view: ViewId): void;
   focusGrid(): void;
 }): RowMenus {
   const { ctl, kept, boards } = o;
@@ -86,6 +88,7 @@ export function useRowMenu(o: {
         onRename={setNamed}
         onNewBoard={newBoard}
         onSaveFile={o.onSaveFile}
+        onPlay={(of) => o.onPlay(isSearchShelf(of) ? searchView(of.id) : collectionView(of.id))}
         focusGrid={o.focusGrid}
       />
     ) : null,

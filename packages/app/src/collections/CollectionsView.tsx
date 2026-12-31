@@ -41,7 +41,7 @@ import type { KeptSearches } from "../searches/useKeptSearches.ts";
 import { isMenuKey } from "../shell/keys.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { LoadingState } from "../shell/States.tsx";
-import type { CardSize } from "../shell/views.ts";
+import { type CardSize, collectionView, searchView, type ViewId } from "../shell/views.ts";
 import { CollectionMenu, ColorPicker } from "./CollectionMenu.tsx";
 import { CollectionPicturesContext } from "./CollectionPicture.tsx";
 import { NameField } from "./NameField.tsx";
@@ -98,6 +98,8 @@ export interface CollectionsViewProps {
   mediaOf: MediaOf;
   /** A new board of everything in a collection, or of what a search finds now. */
   onNewBoard(of: Shelved): void;
+  /** Goes to one and plays it; absent where nothing is played. */
+  onPlay?: ((view: ViewId) => void) | undefined;
   /** Saves one as a file, from a panel at `shelf`; absent where none can be written. */
   onSaveFile: ((id: CollectionID, shelf: HTMLElement | null) => void) | undefined;
   /** Opens a shelf's own page, at the item that was pressed. */
@@ -613,6 +615,9 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
             count={found.length}
             finalFocus={() => linkOf(menuOf.id)}
             onOpen={() => actions.onOpen(menuOf)}
+            onPlay={
+              p.onPlay && !isEmpty(menuOf) ? () => p.onPlay?.(searchView(menuOf.id)) : undefined
+            }
             onRename={() => setRenaming(menuOf.id)}
             onNewBoard={isEmpty(menuOf) ? undefined : () => p.onNewBoard(menuOf)}
             onMove={(d) => moveBy(menuOf, d)}
@@ -626,6 +631,11 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
             {...siblingPlace(base, menuOf.id)}
             finalFocus={() => linkOf(menuOf.id)}
             onOpen={() => actions.onOpen(menuOf)}
+            onPlay={
+              p.onPlay && menuOf.itemCount > 0
+                ? () => p.onPlay?.(collectionView(menuOf.id))
+                : undefined
+            }
             saves={p.savesTo === menuOf.id}
             onSaves={() => void ctl.saveHere(p.savesTo === menuOf.id ? null : menuOf)}
             onRename={() => setRenaming(menuOf.id)}

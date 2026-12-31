@@ -22,6 +22,9 @@ import type { Stage } from "./useStage.ts";
 import { MODES, type Mode } from "./views.ts";
 import { partKey } from "./windowParts.ts";
 
+/** P by its place. */
+const P = 80;
+
 export function useShellKeys(o: {
   view: LibraryView;
   stage: Stage;
@@ -52,6 +55,8 @@ export function useShellKeys(o: {
   everything: EverythingState;
   /** What is chosen, looked at together. */
   compare: Comparison;
+  /** Plays what the grid shows; undefined where there is nothing to play. */
+  play: (() => void) | undefined;
   /** Goes to the library with the focus in its search field. */
   searchLibrary(): void;
   /** Keeps the search that is on; null where the library is not what the keys act on. */
@@ -144,6 +149,12 @@ export function useShellKeys(o: {
     }
     if (meta && e.shiftKey && !e.altKey && key === "r") {
       if (!t.closest?.("[role='menu']")) rediscover.open();
+      e.preventDefault();
+      return;
+    }
+    // The key that presents a board plays anything else. With Option, what it types is another letter.
+    if (meta && e.altKey && !e.shiftKey && e.keyCode === P && !o.board) {
+      if (!e.repeat && !t.closest?.("[role='menu'], [role='dialog']")) o.play?.();
       e.preventDefault();
       return;
     }

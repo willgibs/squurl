@@ -339,8 +339,8 @@ export interface HostServices {
    */
   hideWindowButtons?(hidden: boolean): void;
   /**
-   * A board is presented from here on, or no more (the Mac app's `shell.presentingBoard`): the host
-   * keeps the display on meanwhile. It ends by itself when the page is gone. Absent in a browser.
+   * A board is presented or a collection plays from here on, or no more (the Mac app's
+   * `shell.presentingBoard`): the host keeps the display on meanwhile. It ends by itself when the page is gone. Absent in a browser.
    */
   presentingBoard?(on: boolean): void;
   /**

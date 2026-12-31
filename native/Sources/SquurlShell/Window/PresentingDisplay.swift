@@ -18,7 +18,7 @@ public final class SystemDisplayHolder: DisplayHolder {
     public func hold() {
         guard activity == nil else { return }
         activity = ProcessInfo.processInfo.beginActivity(
-            options: .idleDisplaySleepDisabled, reason: "Presenting a board")
+            options: .idleDisplaySleepDisabled, reason: "Presenting")
     }
 
     public func letGo() {
@@ -27,8 +27,8 @@ public final class SystemDisplayHolder: DisplayHolder {
     }
 }
 
-/// Keeps the display on while a board is presented (`shell.presentingBoard`) in a window that is
-/// there to be seen: not while it is closed or minimized, or Squurl is hidden.
+/// Keeps the display on while a board is presented or a collection plays (`shell.presentingBoard`)
+/// in a window that is there to be seen: not while it is closed or minimized, or Squurl is hidden.
 @MainActor
 final class PresentingDisplay {
     private let holder: (any DisplayHolder)?

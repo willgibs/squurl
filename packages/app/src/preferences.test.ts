@@ -33,6 +33,8 @@ describe("the table", () => {
       "rail.hidden",
       "focus.inspector",
       "library.order",
+      "play.pace",
+      "play.shuffled",
       "everything.order",
       "boards.order",
       "backups.told",

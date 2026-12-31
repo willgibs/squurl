@@ -4,6 +4,7 @@ import { MenuContent, MenuItem, MenuSeparator } from "@squurl/ui";
 import type { ReactElement } from "react";
 import { displayName } from "../collections/names.ts";
 import type { MenuAnchor } from "../collections/Shelf.tsx";
+import { PLAY } from "../shell/views.ts";
 
 export function SearchMenu(p: {
   kept: KeptSearch;
@@ -18,6 +19,8 @@ export function SearchMenu(p: {
   finalFocus(how: unknown, movedOn: boolean): HTMLElement | null;
   /** Absent where it is open. */
   onOpen: (() => void) | undefined;
+  /** Absent on the page of shelves, which plays nothing. */
+  onPlay?: (() => void) | undefined;
   onRename(): void;
   /** Absent for one that finds nothing. */
   onNewBoard: (() => void) | undefined;
@@ -33,6 +36,7 @@ export function SearchMenu(p: {
       finalFocus={p.finalFocus}
     >
       {p.onOpen ? <MenuItem onClick={p.onOpen}>Open</MenuItem> : null}
+      {p.onPlay ? <MenuItem onClick={p.onPlay}>{PLAY}</MenuItem> : null}
       <MenuItem {...key("F2")} takesFocus onClick={p.onRename}>
         Rename
       </MenuItem>

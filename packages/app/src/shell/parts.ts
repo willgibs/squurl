@@ -69,6 +69,9 @@ export const linksPart = lazyPart(() =>
 /** The whole view in the window at once, and the pinch that leads there. */
 export const everythingPart = lazyPart(() => import("../wall/part.ts"));
 
+/** Play: one picture after another over the window. Fetched as it is asked for. */
+export const playPart = lazyPart(() => import("./play/Play.tsx").then((m) => m.Play));
+
 /** The panel that saves a collection as one file. */
 export const filePart = lazyPart(() =>
   import("../collections/FilePanel.tsx").then((m) => m.FilePopover),

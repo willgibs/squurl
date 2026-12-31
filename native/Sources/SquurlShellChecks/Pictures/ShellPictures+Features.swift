@@ -72,6 +72,32 @@ extension ShellPictures {
             """)
     }
 
+    /// The library, played from its first row that is `which`, and paused there.
+    private static func played(_ which: String) -> String {
+        feature(
+            """
+            P.cmd("view.all");
+            const row = () => P.grid()?.rows.rows.find(\(which));
+            if (!(await P.until(row, 8000))) return P.done(false, "it is not in the grid");
+            await P.settle(3000);
+            const ctl = P.grid();
+            ctl.setSelection(ctl.selection.union([row()[0]]));
+            P.cmd("view.play");
+            const layer = () => P.all(".sq-play")[0];
+            const stands = () => P.all('.sq-play [data-phase="stands"] img:not([data-waits])').length > 0;
+            if (!(await P.until(() => layer() && stands(), 10000))) return P.done(false, "nothing is played");
+            P.key(" ", layer());
+            // The one that comes next is made ready meanwhile.
+            await P.settle();
+            const move = (x) => layer().dispatchEvent(
+              new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: 300, pointerType: "mouse" }));
+            for (const x of [300, 340]) move(x);
+            const r = await P.done();
+            move(380);
+            return r;
+            """)
+    }
+
     /// The panel the board goes out by, at one of its formats, then `more`.
     private static func export(as format: String, _ more: String) -> String {
         """
@@ -135,6 +161,9 @@ extension ShellPictures {
             show().dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 380, clientY: 300, pointerType: "mouse" }));
             return r;
             """),
+        // A picture and then a page far taller than the window, each held where it stands, with the bar.
+        "play": played("([id]) => id === I.picture"),
+        "play-page": played("([, w, h]) => w > 0 && h > 3 * w"),
         "hidden-collection": feature(
             """
             P.cmd("view.hidden");

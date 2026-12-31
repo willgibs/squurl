@@ -12,6 +12,7 @@ import {
 } from "@squurl/ui";
 import { Check } from "lucide-react";
 import type { ReactElement } from "react";
+import { PLAY } from "../shell/views.ts";
 import { displayName } from "./names.ts";
 import { COLLECTION_COLORS } from "./palette.ts";
 import type { MenuAnchor } from "./Shelf.tsx";
@@ -30,6 +31,7 @@ export function CollectionMenu({
   count,
   finalFocus,
   onOpen,
+  onPlay,
   saves,
   onSaves,
   onRename,
@@ -53,6 +55,8 @@ export function CollectionMenu({
   finalFocus(how: unknown, movedOn: boolean): HTMLElement | null;
   /** Absent on its own page. */
   onOpen: (() => void) | undefined;
+  /** Absent for an empty one and a hidden one. */
+  onPlay?: (() => void) | undefined;
   /** New items go to it. */
   saves: boolean;
   /** Turns that on, or off again. */
@@ -91,6 +95,7 @@ export function CollectionMenu({
       finalFocus={finalFocus}
     >
       {onOpen ? <MenuItem onClick={onOpen}>Open</MenuItem> : null}
+      {onPlay ? <MenuItem onClick={onPlay}>{PLAY}</MenuItem> : null}
       <MenuItem end={tick(saves)} checked={saves} checkbox onClick={onSaves}>
         Save New Items Here
       </MenuItem>

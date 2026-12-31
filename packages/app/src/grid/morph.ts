@@ -106,16 +106,16 @@ interface Fade {
 
 const CROSSFADE_MS = 160;
 
-const transformFor = (r: Rect, base: Rect) =>
+export const transformFor = (r: Rect, base: Rect): string =>
   `translate(${r.x - base.x}px, ${r.y - base.y}px) scale(${r.w / base.w}, ${r.h / base.h})`;
 
 const progress = (a: Animation, e: SampledEasing) =>
   e.at(typeof a.currentTime === "number" ? a.currentTime : 0);
 
-const WHOLE: Cut = { top: 0, right: 0, bottom: 0, left: 0 };
+export const WHOLE: Cut = { top: 0, right: 0, bottom: 0, left: 0 };
 /** A side nothing is cut from is let out a little: a hairline around the picture is outside it. */
 const side = (cut: number): string => (cut > 0 ? `${cut * 100}%` : "-2px");
-const clipFor = (c: Cut): string =>
+export const clipFor = (c: Cut): string =>
   `inset(${side(c.top)} ${side(c.right)} ${side(c.bottom)} ${side(c.left)})`;
 const cutAt = (a: Cut, b: Cut, p: number): Cut => ({
   top: lerp(a.top, b.top, p),

@@ -315,7 +315,11 @@ public enum MainMenu {
             page("text.larger", "Larger Text", symbol: "textformat.size.larger"),
             page("text.smaller", "Smaller Text", symbol: "textformat.size.smaller"),
         ],
-        [page("board.present", "Present", "p", [.option, .command], symbol: "play.rectangle")],
+        // One key for both: on an open board the one can run, anywhere else the other.
+        [
+            page("view.play", "Play", "p", [.option, .command], symbol: "play"),
+            page("board.present", "Present", "p", [.option, .command], symbol: "play.rectangle"),
+        ],
         [page("palette.open", "Command Palette…", "k", symbol: "command")],
     ]
 

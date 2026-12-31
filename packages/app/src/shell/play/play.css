@@ -1,0 +1,151 @@
+/* Play (Play.tsx): one thing after another over the whole window, on a ground of its own color. */
+
+.sq-play {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sq-layer-modal);
+  overflow: hidden;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: none;
+}
+.sq-play[data-awake] {
+  cursor: default;
+}
+/* What there is to say waits: a toast over what is shown would be the only thing seen. */
+body:has(.sq-play) .sq-toast-viewport {
+  visibility: hidden;
+}
+/* The grounds lie under all the pictures, each over the one before it. */
+.sq-play-thing {
+  display: contents;
+}
+.sq-play-ground {
+  position: absolute;
+  inset: 0;
+  background: light-dark(var(--sq-play-light), var(--sq-play-dark));
+}
+.sq-play-ground[data-plain] {
+  background: var(--sq-ground);
+}
+.sq-play-way {
+  position: absolute;
+  z-index: 1;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+.sq-play-way[data-words] {
+  inset: 0;
+}
+.sq-play-thing[data-phase="comes"] > * {
+  opacity: 0;
+}
+.sq-play-moves {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+.sq-play-moves > :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--sq-radius-card);
+}
+/* A logo on its tile, which is the card it has in the grid. */
+.sq-play-way[data-tile] > .sq-play-moves::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-tile-color);
+}
+/* The card's picture stands until the full one is here. */
+.sq-play-moves > img {
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-play-moves > :is(img, video)[data-waits] {
+  opacity: 0;
+}
+/* Notes and links are set as in the open view, for somebody further away. */
+.sq-play .sq-focus-page-scroll {
+  right: 0;
+  overflow: visible;
+  animation: none;
+}
+.sq-play .sq-focus-page-scroll[data-kind="note"]::before {
+  height: 64px;
+}
+.sq-play .sq-focus-page[data-kind="note"] {
+  --sq-focus-note: 400 34px / 46px var(--sq-font-ui);
+  width: min(680px, 100% - 96px);
+  margin: auto;
+  letter-spacing: -0.014em;
+  cursor: inherit;
+}
+.sq-play .sq-focus-page[data-kind="note"][data-long] {
+  --sq-focus-note: 400 24px / 38px var(--sq-font-ui);
+}
+/* A line or two stand as a title does. */
+.sq-play [data-few] > .sq-focus-page {
+  --sq-focus-note: 400 54px / 64px var(--sq-font-ui);
+  width: min(860px, 100% - 96px);
+  letter-spacing: -0.024em;
+  text-align: center;
+  text-wrap: balance;
+}
+@media (max-width: 900px) {
+  .sq-play .sq-focus-page[data-kind="note"] {
+    --sq-focus-note: 400 26px / 37px var(--sq-font-ui);
+  }
+  .sq-play .sq-focus-page[data-kind="note"][data-long] {
+    --sq-focus-note: 400 20px / 32px var(--sq-font-ui);
+  }
+  .sq-play [data-few] > .sq-focus-page {
+    --sq-focus-note: 400 38px / 47px var(--sq-font-ui);
+  }
+}
+.sq-play :is(.sq-focus-page-verbs, .sq-focus-page-said) {
+  display: none;
+}
+
+.sq-play-bar {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 44px;
+  padding: 0 6px;
+  border-radius: 22px;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-play[data-awake="bar"] .sq-play-bar {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--sq-dur-hover-in);
+}
+/* The paces, as the orders of See Everything stand in their bar. */
+.sq-play-bar > .sq-segmented {
+  padding: 0;
+  border-radius: var(--sq-radius-capsule);
+  background: none;
+}
+.sq-play-bar .sq-segment {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--sq-radius-capsule);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  color: var(--sq-text-on-glass);
+}
+.sq-play-shuffle[aria-pressed="true"] {
+  color: var(--sq-accent);
+}

@@ -103,6 +103,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "text.smaller": "Smaller Text:false",
     // Only on an open board with something on it.
     "board.present": "Present:false",
+    "view.play": "Play:true",
     "palette.open": "Command Palette…:true",
     // Go checks where the window is and dims nothing for being current.
     "mode.library": "Library:true:checked",

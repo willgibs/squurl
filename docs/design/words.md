@@ -32,6 +32,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | disk | Where the library can be, by the name Finder gives it | drive, volume |
 | See Everything | All of a view in the window at once: by Color, by Likeness or by Time | wall, map, overview, timeline (the code's word is wall) |
 | Likeness | The order in which pictures that look alike lie near each other | similarity, semantic, clusters, AI |
+| Play | What the grid shows, one thing after another over the whole window, by itself: a collection, a search, the library. Its paces are Slow, Calm and Brisk; it is ended by Stop Playing | slideshow, slide, present (a board is presented) |
 | Keep as Picture | Everything, as it stands there, as one picture to save, copy, share or drag out | export, screenshot, poster |
 | Compare | Two to four pictures looked at together: Side by Side, or two of them as an Overlay with an edge between them. One is “Removed from the comparison”, which changes nothing in the library | diff, A/B, slider, onion skin |
 | Inbox | Items in no collection | unsorted (except as a scope's value) |
