@@ -932,6 +932,32 @@ extension ShellPictures {
          { at: [0.33, 0.55, 0.22, 0.17] }]
         """
 
+    /// The first pictures of the grid, chosen as a pointer chooses them and compared, then `more`.
+    private static func compared(_ count: Int, _ more: String = "") -> String {
+        body(
+            """
+            const cards = P.all(".sq-grid [role=option]:not([data-words], [data-page], [data-missing])").slice(0, \(count));
+            cards.forEach((card, i) => {
+              const r = card.getBoundingClientRect();
+              const at = { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + 40, button: 0,
+                detail: 1, pointerType: "mouse", isPrimary: true, metaKey: i > 0 };
+              card.dispatchEvent(new PointerEvent("pointerdown", at));
+              card.dispatchEvent(new PointerEvent("pointerup", at));
+              card.dispatchEvent(new MouseEvent("click", at));
+            });
+            const button = () => P.named(".sq-shell-selection button", "Compare");
+            if (!(await P.until(button, 4000))) return P.done(false, "no Compare in the selection bar");
+            button().click();
+            if (!(await P.until(() => P.all(".sq-compare-picture").length === \(count), 5000)))
+              return P.done(false, "they do not stand beside each other");
+            await P.settle();
+            \(more)
+            P.all(".sq-compare")[0].dispatchEvent(
+              new PointerEvent("pointermove", { bubbles: true, clientX: 4, clientY: innerHeight / 2, pointerType: "mouse" }));
+            return P.done();
+            """)
+    }
+
     /// The states after the seed, in the order they are drawn.
     static let states: KeyValuePairs<String, String> = [
         "grid-small": cards("small"),
@@ -974,6 +1000,14 @@ extension ShellPictures {
             P.all("button[aria-label='Keep as Picture']")[0]?.click();
             const made = () => P.all(".sq-wall-keep img").some((img) => img.naturalWidth > 0);
             return P.done(await P.until(made, 30000), "the picture was not made");
+            """),
+        "compare": compared(4),
+        "compare-overlay": compared(
+            2,
+            """
+            P.key("o");
+            if (!(await P.until(() => P.all(".sq-compare-edge").length, 3000)))
+              return P.done(false, "they do not lie over each other");
             """),
         "focus-picture": body("return P.focus(I.picture);"),
         "focus-picture-inspector": inspector("I.picture"),
