@@ -20,5 +20,6 @@ export function samples(generated?: Parameters<typeof openSampleCore>[0]) {
  */
 export function sampleSession(): SampleSession {
   const { client, host, close } = samples();
-  return { client, mediaUrl: host.mediaUrl, close };
+  const { mediaUrl, liftedUrl } = host;
+  return { client, mediaUrl, ...(liftedUrl && { liftedUrl }), close };
 }

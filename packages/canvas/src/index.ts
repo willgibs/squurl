@@ -33,6 +33,7 @@ export {
 export * from "./film.ts";
 export * from "./geometry.ts";
 export type { Kept } from "./keep.ts";
+export * from "./lift.ts";
 export * from "./model.ts";
 export * from "./movie.ts";
 export { pixelsFor } from "./nodes.ts";
@@ -41,6 +42,7 @@ export { type BoardPageOf, type BoardPages, pagesOf } from "./pages.ts";
 export { BoardPicture, type BoardPictureOptions, pictureViewport } from "./picture.ts";
 export type { Presenting, PresentingState, PresentStep } from "./present.ts";
 export * from "./snap.ts";
+export type { LiftedOf } from "./solids.ts";
 export type { Tool } from "./stage.ts";
 export { type Still, type StillWanted, shownOn, still, wordHeights, wordWidths } from "./still.ts";
 export { canPresent } from "./stops.ts";

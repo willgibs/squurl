@@ -4,14 +4,15 @@
 import type {
   BoardBackground,
   BoardItem,
+  BoardLift,
   BoardNode,
   BoardNodeItem,
   Item,
   ItemID,
   NodeID,
 } from "@squurl/api/types";
-import { BoardPicture, pixelsFor, type Size, still, wordHeights } from "@squurl/canvas";
-import type { MediaUse } from "../host.ts";
+import { BoardPicture, liftKey, pixelsFor, type Size, still, wordHeights } from "@squurl/canvas";
+import type { LiftedUrl, MediaUse } from "../host.ts";
 import { boardDrawing } from "./draw.tsx";
 
 export interface StillBoard {
@@ -77,6 +78,7 @@ export async function layStill(
   host: HTMLElement,
   board: StillBoard,
   mediaUrl: (item: Item, use: MediaUse) => string | undefined,
+  liftedUrl?: LiftedUrl,
 ): Promise<LaidStill | null> {
   const el = document.createElement("div");
   el.className = "sq-still";
@@ -90,18 +92,18 @@ export async function layStill(
   const missing = new Set(board.missing);
   const byID = new Map(items.map((i) => [i.id, i]));
   const records = new Map(board.records.map((r) => [r.id, r]));
-  const loaded = await loadPictures(
-    laid.nodes,
-    (n) => pixelsFor(n, n.item?.itemId && byID.get(n.item.itemId), laid.scale),
-    (id, pixels) => {
-      const record = records.get(id);
-      return record ? addressesOf(record, pixels, missing.has(id), mediaUrl) : [];
-    },
-  );
+  const needed = (n: BoardNode) =>
+    pixelsFor(n, n.item?.itemId && byID.get(n.item.itemId), laid.scale);
+  const cut = await loadLifted(laid.nodes, needed, (id) => records.get(id), liftedUrl);
+  const loaded = await loadPictures(laid.nodes, needed, (id, pixels) => {
+    const record = records.get(id);
+    return record ? addressesOf(record, pixels, missing.has(id), mediaUrl) : [];
+  });
 
   const drawing = boardDrawing({
     records: { get: (id) => records.get(id), subscribe: () => () => {} },
     mediaOf: (item) => loaded.get(item.id)?.src,
+    liftedOf: cut,
     size: () => "large",
     isMissing: (id) => missing.has(id),
     atOnce: true,
@@ -115,11 +117,43 @@ export async function layStill(
     density: laid.density,
     words: true,
     small: (item) => loaded.get(item.id)?.src ?? null,
+    lifted: drawing.lifted,
   });
   picture.show(laid.nodes, items);
   await picture.inked();
   const { size: page, density, width, height, scale } = laid;
   return { page, density, ratio: window.devicePixelRatio || 1, width, height, scale };
+}
+
+/**
+ * What is lifted out of the pictures among `nodes`, once it has come, each as large as the largest of
+ * its places takes. One that did not come has no address, and shows with its ground.
+ */
+export async function loadLifted(
+  nodes: readonly BoardNode[],
+  pixelsOf: (n: BoardNode) => number,
+  record: (id: ItemID) => Item | undefined,
+  liftedUrl: LiftedUrl | undefined,
+): Promise<LiftedUrl> {
+  const nameOf = (id: ItemID, lift: BoardLift) => `${id} ${liftKey(lift)}`;
+  const needs = new Map<string, { item: Item; lift: BoardLift; pixels: number }>();
+  for (const n of nodes) {
+    const { itemId, lift } = n.item ?? {};
+    const item = itemId && record(itemId);
+    if (!item || !lift) continue;
+    const name = nameOf(item.id, lift);
+    const pixels = Math.max(needs.get(name)?.pixels ?? 0, pixelsOf(n));
+    needs.set(name, { item, lift, pixels });
+  }
+  const loaded = new Map<string, HTMLImageElement>();
+  await Promise.all(
+    [...needs].map(async ([name, { item, lift, pixels }]) => {
+      const address = liftedUrl?.(item, lift, pixels);
+      const img = address && (await load(address));
+      if (img) loaded.set(name, img);
+    }),
+  );
+  return (item, lift) => loaded.get(nameOf(item.id, lift))?.src;
 }
 
 /**

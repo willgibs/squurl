@@ -21,6 +21,7 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
     boardMovie: _boardMovie,
     collectionFile: _collectionFile,
     pageUrl: _pageUrl,
+    liftedUrl: _liftedUrl,
     smallPictures: _smallPictures,
     reveal: _reveal,
     revealItems: _revealItems,
@@ -33,7 +34,8 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
     visitsPages: _visitsPages,
     ...rest
   } = host;
-  return { ...rest, mediaUrl: session.mediaUrl };
+  const { mediaUrl, liftedUrl } = session;
+  return { ...rest, mediaUrl, ...(liftedUrl && { liftedUrl }) };
 }
 
 export interface SampleRun {

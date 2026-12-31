@@ -4,7 +4,7 @@
 // The address's shape is the shell's (`squurl-media://media/<id>/<variant>`, BRIDGE.md) and the
 // variants are the core's `MediaVariant`; nothing else in the interface knows either.
 
-import type { AgentAppSetup, BrowserId, Item, ItemID } from "@squurl/api/types";
+import type { AgentAppSetup, BoardLift, BrowserId, Item, ItemID } from "@squurl/api/types";
 import type { MediaUse, PageAsk } from "@squurl/app";
 
 /** A mark (a collection's in the sidebar, 18 px) decodes no more than it needs. */
@@ -80,6 +80,20 @@ function mediaIn(place: Place, item: Item, use: MediaUse): string | undefined {
 /** The original no larger than so many pixels on its longer side, for the page a board is drawn in. */
 export const macFittedUrl = (item: Item, most: number): string =>
   `squurl-media://media/${encodeURIComponent(item.id)}/page.most${most}`;
+
+/** The sizes the core keeps what is lifted out of a picture at, by the longer side of the picture. */
+const LIFTED_SIDES = [512, 1536, 4096] as const;
+
+/** What is lifted out of a picture, made by the core when it is asked for (BRIDGE.md, media). */
+export function macLiftedUrl(item: Item, { from, at }: BoardLift, pixels: number): string {
+  // To a nine-thousandth, in four digits each.
+  const digits = (...shares: number[]) =>
+    shares.map((v) => String(Math.round(Math.min(1, v) * 9999)).padStart(4, "0")).join("");
+  const side = LIFTED_SIDES.find((s) => s >= pixels) ?? 4096;
+  const part = from ? digits(from.x, from.y, from.w, from.h) : "0";
+  const points = (at ?? []).map((p) => `.${digits(p.x, p.y)}`).join("");
+  return `squurl-media://media/${encodeURIComponent(item.id)}/cutout.${side}.${part}${points}`;
+}
 
 /** A page of a saved PDF, drawn by the shell when it is asked for (BRIDGE.md, media). */
 function pageIn(place: Place, item: Item, page: number, ask: PageAsk): string {

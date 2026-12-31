@@ -131,6 +131,10 @@ export function canCrop(item: BoardItem | undefined): item is BoardItem {
 export const canPlay = (item: BoardItem | undefined): boolean =>
   item?.kind === "video" || item?.kind === "gif";
 
+/** Whether a thing on a board can move. What is lifted out of its picture stands still. */
+export const playsOn = (doc: BoardDoc, n: BoardNode): boolean =>
+  !n.item?.lift && canPlay(doc.itemOf(n));
+
 /** The order the keyboard walks: down the board and across, what a frame holds right after it. */
 export function readingOrder(doc: BoardDoc): NodeID[] {
   const byPlace = (a: BoardNode, b: BoardNode) =>

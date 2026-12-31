@@ -2,7 +2,7 @@
 // chosen, what can be done with it; while words are typed or chosen, how they look. It is the same
 // piece of glass throughout: what it holds changes, its ends move apart or together, and Remove is
 // always at its right end.
-import type { BoardLayout, HexColor, ItemID, NodeID } from "@squurl/api/types";
+import type { BoardItem, BoardLayout, HexColor, ItemID, NodeID } from "@squurl/api/types";
 import type { BoardDoc, BoardView, Tool } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import {
@@ -22,11 +22,13 @@ import {
   Captions,
   Crop,
   Frame,
+  Image as ImageIcon,
   Layers2,
   LayoutTemplate,
   Maximize2,
   Palette,
   RotateCcw,
+  Scissors,
   SquareMinus,
   Type,
   X,
@@ -45,21 +47,25 @@ import { GhostsContext, useBarWidth } from "./useMorph.ts";
 /** The order the words go in for a bar that is too wide, each to its icon or to less. */
 const FOLDS: Record<BarFace, readonly string[]> = {
   tools: [],
-  chosen: ["remove", "second", "first", "take", "count"],
+  chosen: ["remove", "second", "first", "take", "lift", "count"],
   words: ["remove", "face", "sizes"],
   crop: [],
+  lift: [],
 };
 const LABELS: Record<BarFace, string> = {
   tools: "Tools",
   chosen: "Selection",
   words: "Text",
   crop: "Crop",
+  lift: "Lift",
 };
 
 export interface BoardBarProps {
   view: BoardView;
   records: ItemRecords;
   act: BoardAct;
+  /** Whether a thing can be lifted out of an item's picture here. */
+  canLift(item: BoardItem): boolean;
   onTidy(layout: BoardLayout): void;
   /** Which menu over the board is open, the bar's among them. */
   open: string | null;
@@ -75,7 +81,7 @@ export function BoardBar(p: BoardBarProps): ReactElement {
   const selection = useSyncExternalStore(heard, () => engine.selection);
   const now = {
     face: faceOf(state, doc, selection),
-    chosen: chosenOn(doc, selection),
+    chosen: chosenOn(doc, selection, p.canLift),
     first: [...selection][0],
     look: state,
   };
@@ -92,7 +98,7 @@ export function BoardBar(p: BoardBarProps): ReactElement {
   const said =
     face === "words"
       ? [look.words.face, look.words.size, look.mixed.join()]
-      : [middle, chosen.count, chosen.tidies, chosen.aligns, chosen.opens];
+      : [middle, chosen.count, chosen.tidies, chosen.aligns, chosen.opens, chosen.lifts];
   const folds = useBarWidth(room, inside, ghosts, `${face} ${said.join(" ")}`, FOLDS[face].length);
   const bar: BarState = {
     view,
@@ -128,6 +134,21 @@ export function BoardBar(p: BoardBarProps): ReactElement {
                 <Divider />
                 <Button variant="quiet" onClick={() => view.finish()}>
                   Done
+                </Button>
+              </Part>
+            ) : face === "lift" ? (
+              <Part key="lift">
+                <span className="sq-board-count sq-board-lift-says">
+                  {state.lifting?.chosen
+                    ? `${state.lifting.chosen} chosen`
+                    : "Press the thing to lift"}
+                </span>
+                <Divider />
+                <Button variant="quiet" onClick={() => view.liftChosen()}>
+                  {state.lifting?.chosen ? "Lift" : "Lift All"}
+                </Button>
+                <Button variant="quiet" onClick={() => view.finish()}>
+                  Cancel
                 </Button>
               </Part>
             ) : face === "words" ? (
@@ -298,6 +319,15 @@ function Middle(p: {
             icon={Crop}
             keys={["⇧", "↵"]}
             onClick={() => act("crop")}
+          />
+        ) : null}
+        {c.lifts ? (
+          <Worded
+            folded={bar.folded("lift")}
+            label={c.lifts === "back" ? "Put Back" : "Lift"}
+            icon={c.lifts === "back" ? ImageIcon : Scissors}
+            keys={["X"]}
+            onClick={() => act("lift")}
           />
         ) : null}
         <Popover {...bar.menu("take")}>

@@ -8,12 +8,12 @@ import { FIRST_SCREEN } from "./first-screen.ts";
 
 /** The sample library's pictures, the one copy in git, which the site serves from the same place. */
 const SAMPLES = new URL("../site/src/static/samples/", import.meta.url);
-const SIZES = ["grid", "full", "play"] as const;
+const SIZES = ["grid", "full", "play", "lifted"] as const;
 const TYPES = { webp: "image/webp", mp4: "video/mp4" } as const;
-const PICTURE = /^\/(grid|full|play)\/([a-z0-9-]+\.(webp|mp4))(?:\?.*)?$/;
+const PICTURE = /^\/(grid|full|play|lifted)\/([a-z0-9-]+(?:\.\d+)?\.(webp|mp4))(?:\?.*)?$/;
 
 /**
- * The sample library's pictures, and its loops in `play`: served at `/samples/<size>/<file>` in
+ * The sample library's pictures, its loops in `play` and what is lifted out of some in `lifted`: served at `/samples/<size>/<file>` in
  * development and emitted as `samples/<size>/<file>` in a build, so they reach the app's resources by
  * its copy of `dist` and load from the page's own origin.
  */

@@ -4,7 +4,7 @@
 // view traveling from the cover's to the whole; a board just made from a selection has its pictures
 // fly from their cards. It leaves the way it came: back onto its cover where that is in sight, or
 // it fades. Under Reduce Motion it fades both ways.
-import type { BoardID, BoardLayout, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import type { BoardID, BoardItem, BoardLayout, BoardNode, ItemID, NodeID } from "@squurl/api/types";
 import { BoardView, pictureViewport, type Size, sameBox, type Viewport } from "@squurl/canvas";
 import { BOARD_COVER_MOST } from "@squurl/data";
 import { duration, prefersReducedMotion } from "@squurl/tokens";
@@ -24,8 +24,9 @@ import {
 import { fullName } from "../collections/names.ts";
 import type { BoardMovieOut, BoardPDFOut, BoardPictureOut, HostServices } from "../host.ts";
 import { keepInSight } from "../inSight.ts";
+import { LIFT_FAILED, LIFT_LATER, LIFT_NOTHING } from "../lifted/words.ts";
 import { focusIsFree } from "../shell/focus.ts";
-import { BOARD_THINGS_MOST } from "../shell/messages.ts";
+import { BOARD_THINGS_MOST, refusalText } from "../shell/messages.ts";
 import type { BoardIntake } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
 import { movesWindow } from "../shell/windowPress.ts";
@@ -229,10 +230,13 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       draw: drawing.drawOpen,
       small: drawing.small,
       whole: drawing.whole,
+      lifted: drawing.lifted,
+      lift: (id) => void latestLift.current(id, v),
+      notLifted: () => latest.current.toast(LIFT_FAILED),
       name: drawing.name,
       help:
         "Control T tidies up what is chosen, or everything. " +
-        "W says what a chosen picture is for. ",
+        "W says what a chosen picture is for, and X lifts the thing out of it. ",
       insets: firstInsets.current,
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
       open: (id) => latest.current.onOpenItem(id, v),
@@ -331,6 +335,30 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     return () => cancelAnimationFrame(frame);
   }, [covered, view]);
 
+  /** Looks for the things in a picture, and has them lifted out of it; or puts one back. */
+  const lift = async (id: NodeID, on: BoardView) => {
+    const n = on.engine.doc.get(id);
+    const itemId = n?.item?.itemId;
+    if (!itemId || !(n && drawing.canLift(on.engine.doc.itemOf(n) as BoardItem))) return;
+    if (n.item?.lift) return on.putBack(id);
+    const { client } = p.library;
+    const crop = on.seenPart(id);
+    try {
+      const { state, subjects } = await client.call("items.subjects", {
+        id: itemId,
+        ...(crop && { crop }),
+      });
+      // The board may have gone on meanwhile.
+      if (latest.current.view.current !== on || on.engine.doc.get(id) !== n) return;
+      if (subjects.length > 0) on.startLift(id, subjects);
+      else p.toast(state === "pending" ? LIFT_LATER : LIFT_NOTHING);
+    } catch (error) {
+      p.toast(`${LIFT_FAILED}: ${refusalText(error)}`);
+    }
+  };
+  const latestLift = useRef(lift);
+  latestLift.current = lift;
+
   const act = useCallback<BoardAct>(
     (what) => {
       if (!view) return;
@@ -354,6 +382,9 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           return;
         case "crop":
           view.startCrop();
+          return;
+        case "lift":
+          if (first) void latestLift.current(first, view);
           return;
         case "colors": {
           const item = first && doc.get(first)?.item?.itemId;
@@ -510,6 +541,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           at={menu}
           onClose={() => setMenu(null)}
           act={act}
+          canLift={drawing.canLift}
           onTidy={tidy}
           onOpen={setBarMenu}
         />

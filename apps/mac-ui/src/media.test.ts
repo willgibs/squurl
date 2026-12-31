@@ -1,6 +1,6 @@
 import type { Item } from "@squurl/api/types";
 import { expect, test } from "vitest";
-import { macMediaUrl, macPageUrl, openedMediaUrl, openedPageUrl } from "./media.ts";
+import { macLiftedUrl, macMediaUrl, macPageUrl, openedMediaUrl, openedPageUrl } from "./media.ts";
 
 const item = (mime: string | undefined) => ({ id: "itm_01", mime }) as unknown as Item;
 
@@ -9,6 +9,19 @@ test("the host maps a use to the shell's media address", () => {
   expect(macMediaUrl(item("image/png"), "focus")).toBe("squurl-media://media/itm_01/original");
   expect(macMediaUrl(item("video/mp4"), "card")).toBe("squurl-media://media/itm_01/poster");
   expect(macMediaUrl(item(undefined), "card")).toBeUndefined();
+});
+
+test("what is lifted out of a picture is named by the part it was found in and a point on each", () => {
+  const url = (lift: Parameters<typeof macLiftedUrl>[1], pixels: number) =>
+    macLiftedUrl(item("image/png"), lift, pixels).split("/").at(-1);
+  expect(url({}, 300)).toBe("cutout.512.0");
+  const at = [
+    { x: 0.25, y: 1 },
+    { x: 0, y: 0.00005 },
+  ];
+  expect(url({ at, from: { x: 0, y: 0.5, w: 0.5, h: 0.5 } }, 1537)).toBe(
+    "cutout.4096.0000500050005000.25009999.00000000",
+  );
 });
 
 test("what is in a collection file has addresses of its own", () => {

@@ -6,6 +6,7 @@ import type { CoreClient } from "@squurl/core-client";
 import type { HostPreferences, HostServices, MediaUse } from "../src/host.ts";
 import type { CardSize } from "../src/shell/views.ts";
 import { POOL } from "./art.ts";
+import { samplesLifted } from "./lifted.ts";
 
 const hash = (s: string): number => {
   let h = 2166136261;
@@ -90,6 +91,10 @@ export function sampleHost(
       }
       if (options.noArt) return undefined;
       return `${base}/${hash(item.id) % POOL}.png`;
+    },
+    liftedUrl(item, lift) {
+      const file = added.has(item.id) ? undefined : options.pictureOf?.(item);
+      return file && samplesLifted(file, lift);
     },
   };
   return { client: wrapped, host };

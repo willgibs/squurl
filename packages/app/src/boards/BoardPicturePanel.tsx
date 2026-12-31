@@ -590,6 +590,7 @@ function SmallPicture(p: {
       words: true,
       presented,
       far: { small: drawing.small, whole: drawing.whole, shown: shrink },
+      lifted: drawing.lifted,
     });
     drawn.current = picture;
     picture.show(still.nodes, items);

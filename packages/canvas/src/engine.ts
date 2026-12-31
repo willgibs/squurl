@@ -28,6 +28,7 @@ export type CommandKind =
   | "crop"
   | "duplicate"
   | "frame"
+  | "lift"
   | "move"
   | "order"
   | "remove"

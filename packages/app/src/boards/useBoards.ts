@@ -37,6 +37,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { displayName, typedName } from "../collections/names.ts";
+import type { LiftedUrl } from "../host.ts";
 import { onLeaving } from "../leaving.ts";
 import { doWith } from "../shell/acts.ts";
 import { useEvent } from "../shell/hooks.ts";
@@ -139,6 +140,7 @@ export function useBoards(o: {
   go(board: BoardID | null): void;
   undo: UndoLog;
   mediaOf: MediaOf;
+  liftedOf?: LiftedUrl | undefined;
   size: CardSize;
   files: FileCheck;
   /** Items were taken from the grid onto a new board: they are not selected any more. */
@@ -170,6 +172,7 @@ export function useBoards(o: {
   // -------------------------------------------------- how items are drawn
 
   const mediaOf = useEvent(o.mediaOf);
+  const { liftedOf } = o;
   const size = useRef(o.size);
   size.current = o.size;
   const [drawn, setDrawn] = useState<{
@@ -190,7 +193,10 @@ export function useBoards(o: {
     });
     void boardPart.load().then((part) => {
       if (!live) return;
-      drawing = part.boardDrawing({ records, mediaOf, isMissing, size: () => size.current });
+      drawing = part.boardDrawing({
+        ...{ records, mediaOf, liftedOf, isMissing },
+        size: () => size.current,
+      });
       setDrawn({ library, records, drawing });
     });
     return () => {
@@ -200,7 +206,7 @@ export function useBoards(o: {
       records.dispose();
       setDrawn(null);
     };
-  }, [client, library, ready, mediaOf, isMissing, missingFiles]);
+  }, [client, library, ready, mediaOf, liftedOf, isMissing, missingFiles]);
   const { missing } = files;
   const wasMissing = useRef(missing);
   useEffect(() => {

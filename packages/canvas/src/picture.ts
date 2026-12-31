@@ -10,6 +10,7 @@ import { fitBox, type Insets, type Size, union, type Viewport } from "./geometry
 import { BoardDoc, type BoardItem, type BoardNode, type Box, boxOf } from "./model.ts";
 import { drawnBox, NodeLayer } from "./nodes.ts";
 import { Labels } from "./overlay.ts";
+import type { LiftedOf } from "./solids.ts";
 import { div } from "./stage.ts";
 
 export interface BoardPictureOptions {
@@ -40,6 +41,8 @@ export interface BoardPictureOptions {
     whole?(item: BoardItem): boolean;
     shown: number;
   };
+  /** The address of what is lifted out of a picture (`PictureOptions.lifted`). */
+  lifted?: LiftedOf;
   /** It will be looked at from several places (`look`): all of it is in the page from the start. */
   whole?: boolean;
   /** The address of a small picture of an item, to see how light it is under words. */
@@ -92,11 +95,12 @@ export class BoardPicture {
       budget: Number.POSITIVE_INFINITY,
       measured: () => this.#ink(),
       small: (item) => (opts.small ?? opts.far?.small)?.(item) ?? null,
+      lifted: opts.lifted,
       whole: opts.far?.whole,
       density: opts.density,
     });
     this.#far = opts.far
-      ? new FarLayer(opts.far.small, () => this.#drawFar(), opts.far.whole)
+      ? new FarLayer(opts.far.small, () => this.#drawFar(), opts.far.whole, opts.lifted)
       : null;
     this.root.append(
       ...(this.#far ? [this.#far.canvas] : []),

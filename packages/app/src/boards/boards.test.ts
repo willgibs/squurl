@@ -287,7 +287,7 @@ describe("several things on a board with a frame", () => {
     expect(chosenOn(doc, ids("later"))).toMatchObject({ only: "unknown", words: false });
   });
 
-  const state = { tool: "select", editing: null, cropping: null } as const;
+  const state = { tool: "select", editing: null, cropping: null, lifting: null } as const;
   it.each([
     ["nothing chosen", state, ids(), "tools"],
     ["a picture", state, ids("a"), "chosen"],
@@ -297,6 +297,12 @@ describe("several things on a board with a frame", () => {
     ["new words", { ...state, editing: "nod_new" as NodeID }, ids(), "words"],
     ["a frame's title", { ...state, editing: "nod_f" as NodeID }, ids("f"), "chosen"],
     ["a crop", { ...state, cropping: "nod_a" as NodeID }, ids("a"), "crop"],
+    [
+      "things to choose from",
+      { ...state, lifting: { id: "nod_a" as NodeID, things: 3, chosen: 0 } },
+      ids("a"),
+      "lift",
+    ],
   ])("the bar for %s", (_, now, chosen, face) => expect(faceOf(now, doc, chosen)).toBe(face));
 });
 

@@ -2,6 +2,7 @@
 import type { ItemID, NodeID } from "@squurl/api/types";
 import {
   type BoardDoc,
+  type BoardItem,
   type BoardNode,
   canCrop,
   hasPicture,
@@ -20,6 +21,8 @@ export interface Chosen {
   opens: boolean;
   /** One picture. */
   crops: boolean;
+  /** One picture that a thing can be lifted out of, or whose thing can be put back. */
+  lifts: "lift" | "back" | null;
   /** One item with a picture, a page too: what it is here for can be said. */
   takes: boolean;
   /** Things that can be laid out in rows, columns or a grid. */
@@ -66,7 +69,11 @@ export function tidyGroups(doc: BoardDoc, ids?: Iterable<NodeID>): NodeID[][] {
   return [...groups.values()].filter((g) => g.size > 1).map((g) => [...g]);
 }
 
-export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen {
+export function chosenOn(
+  doc: BoardDoc,
+  selection: ReadonlySet<NodeID>,
+  canLift: (item: BoardItem) => boolean = () => false,
+): Chosen {
   let trashed = 0;
   let movable = 0;
   let framed = 0;
@@ -89,6 +96,7 @@ export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen 
     trashed,
     opens: item !== undefined,
     crops: canCrop(item),
+    lifts: item && canLift(item) ? (only?.item?.lift ? "back" : "lift") : null,
     takes: hasPicture(item) && item.trashedAt === undefined,
     tidies: tidyGroups(doc, selection).length > 0,
     aligns: movable > 1,

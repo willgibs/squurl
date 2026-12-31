@@ -27,10 +27,17 @@ import {
   wordHeights,
   wordWidths,
 } from "@squurl/canvas";
-import type { MediaUse } from "../host.ts";
+import type { LiftedUrl, MediaUse } from "../host.ts";
 import { boardDrawing } from "./draw.tsx";
 import { cutPictures } from "./pages.ts";
-import { addressesOf, itemsAtRest, loadPictures, type StillBoard, setGround } from "./still.ts";
+import {
+  addressesOf,
+  itemsAtRest,
+  loadLifted,
+  loadPictures,
+  type StillBoard,
+  setGround,
+} from "./still.ts";
 
 export interface MovieBoard
   extends Pick<StillBoard, "nodes" | "items" | "records" | "missing" | "background"> {
@@ -103,6 +110,7 @@ export function layFilm(
   mediaUrl: (item: Item, use: MediaUse) => string | undefined,
   /** An original no larger than so many pixels on its longer side. */
   fittedUrl: (item: Item, most: number) => string,
+  liftedUrl?: LiftedUrl,
 ): FilmLaid | null {
   const items = itemsAtRest(board.items);
   const byID = new Map(items.map((i) => [i.id, i]));
@@ -176,9 +184,16 @@ export function layFilm(
     };
     // Laid out with the smallest there are: what is seen of the others is cut out of them below.
     const loaded = await loadPictures(nodes, () => 1, addresses);
+    const cut = await loadLifted(
+      nodes,
+      (n) => pixels.get(n.id) ?? 1,
+      (id) => records.get(id),
+      liftedUrl,
+    );
     const drawing = boardDrawing({
       records: { get: (id) => records.get(id), subscribe: () => () => {} },
       mediaOf: (item) => loaded.get(item.id)?.src,
+      liftedOf: cut,
       size: () => "large",
       isMissing: (id) => missing.has(id),
       atOnce: true,
@@ -195,6 +210,7 @@ export function layFilm(
       whole: true,
       ...(page && { page }),
       small: (item) => loaded.get(item.id)?.src ?? null,
+      lifted: drawing.lifted,
     });
     picture.show(nodes, items);
     await picture.inked();
@@ -205,7 +221,9 @@ export function layFilm(
       const needed = pixels.get(n.id) ?? 1;
       const id = n.item?.itemId;
       await cutPictures(node, near(n), INK, async (img) =>
-        id && img.classList.contains("sq-picture") ? decode(addresses(id, needed)) : null,
+        id && img.classList.contains("sq-picture") && !img.closest("[data-cutout]")
+          ? decode(addresses(id, needed))
+          : null,
       );
     }
     el.style.visibility = "";

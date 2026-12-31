@@ -32,9 +32,9 @@ import {
   type BoardNode,
   type Box,
   boxOf,
-  canPlay,
   type NodeID,
   type Point,
+  playsOn,
 } from "./model.ts";
 import { div } from "./stage.ts";
 import { looseOn, type Stop, type StopsBy, stopOf, stopsOf, titleOf } from "./stops.ts";
@@ -636,7 +636,7 @@ export class Presenting {
     const things = (hole?.over ?? []).flatMap((id): Over[] => {
       const [el, n] = [this.#host.elementOf(id), doc.get(id)];
       if (!el || !n) return [];
-      const plays = canPlay(doc.itemOf(n)) && playing < GAPS_MOST;
+      const plays = playsOn(doc, n) && playing < GAPS_MOST;
       if (plays) playing += 1;
       return [{ id, el, box: boxOf(n), plays }];
     });

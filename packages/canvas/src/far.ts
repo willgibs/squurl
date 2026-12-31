@@ -18,7 +18,9 @@ import {
 import { screenPixels } from "./density.ts";
 import { boxToScreen, intersects, type Size, type Viewport } from "./geometry.ts";
 import { hexOf, type Ink, type Stroke } from "./ink.ts";
+import { liftKey } from "./lift.ts";
 import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
+import type { LiftedOf } from "./solids.ts";
 
 /** More things than this in view are drawn from far; with fewer than NEAR, once the view is still,
  * they are elements again. */
@@ -64,6 +66,7 @@ class Sheets {
     foot: number,
     color: number | undefined,
     whole: boolean,
+    clear: boolean,
   ): void {
     const across = Math.floor(SHEET / this.cell);
     if (!this.#sheet || this.#next === across * across) {
@@ -90,7 +93,7 @@ class Sheets {
     const sy = foot > 0 ? 0 : img.naturalHeight * crop.y + (ih - sh) / 2;
     g.save();
     g.beginPath();
-    g.roundRect(x, y, w, h, foot > 0 ? [10 * k, 10 * k, 0, 0] : 10 * k);
+    g.roundRect(x, y, w, h, foot > 0 ? [10 * k, 10 * k, 0, 0] : clear ? 0 : 10 * k);
     g.clip();
     g.imageSmoothingQuality = "high";
     // What is clear in it shows its color, as from near.
@@ -103,6 +106,9 @@ class Sheets {
     this.slots.set(key, { sheet: g.canvas, x, y, w, h });
   }
 }
+
+/** Of a lifted thing, on the longer side of the picture it is from. */
+const LIFTED_PIXELS = 512;
 
 type Inks = Record<"raised" | "fill" | "line" | "ink" | "accent" | Ink, string>;
 
@@ -129,6 +135,7 @@ export class FarLayer {
   /** The smallest picture of an item; null for one without. */
   readonly #small: (item: BoardItem) => string | null;
   readonly #whole: (item: BoardItem) => boolean;
+  readonly #lifted: LiftedOf | undefined;
   readonly #redraw: () => void;
   #sheets: Sheets | null = null;
   /** The copies made for another size, shown until there are new ones. */
@@ -147,9 +154,11 @@ export class FarLayer {
     small: (item: BoardItem) => string | null,
     redraw: () => void,
     whole: (item: BoardItem) => boolean = () => false,
+    lifted?: LiftedOf,
   ) {
     this.#small = small;
     this.#whole = whole;
+    this.#lifted = lifted;
     this.#redraw = redraw;
     this.canvas.className = "sq-board__far";
     this.canvas.setAttribute("aria-hidden", "true");
@@ -227,7 +236,7 @@ export class FarLayer {
       if (foot > 0) this.#plain(g, b, inks.raised, 10 * v.zoom, inks.line);
       if (slot) {
         g.drawImage(slot.sheet, slot.x, slot.y, slot.w, slot.h, b.x, b.y, b.w, b.h - foot);
-      } else {
+      } else if (!this.#cut(n, item)) {
         const color = item?.color;
         const fill = color === undefined ? inks.fill : hexOf(color);
         this.#plain(g, { ...b, h: b.h - foot }, fill, 10 * v.zoom, null);
@@ -247,7 +256,13 @@ export class FarLayer {
     if (!item || item.width === 0 || this.#small(item) === null) return null;
     const c = n.item?.crop;
     const shape = Math.round((n.w / Math.max(n.h, 1)) * 50);
-    return `${item.id}/${item.color ?? ""}/${shape}/${c ? [c.x, c.y, c.w, c.h].map((f) => f.toFixed(3)).join() : ""}`;
+    const cut = this.#cut(n, item) && n.item?.lift ? liftKey(n.item.lift) : "";
+    return `${item.id}/${item.color ?? ""}/${shape}/${c ? [c.x, c.y, c.w, c.h].map((f) => f.toFixed(3)).join() : ""}/${cut}`;
+  }
+  /** The address of what is lifted out of a picture; null for one with its ground. */
+  #cut(n: BoardNode, item: BoardItem | undefined): string | null {
+    const lift = n.item?.lift;
+    return (item && lift && this.#lifted?.(item, lift, LIFTED_PIXELS)) || null;
   }
   #slot(key: string): Slot | undefined {
     return this.#sheets?.slots.get(key) ?? this.#before?.slots.get(key);
@@ -283,7 +298,8 @@ export class FarLayer {
       if (this.#loading.size >= this.#most) return;
       const { n, key } = this.#wanted[this.#asked] as { n: BoardNode; key: string };
       const item = this.#doc?.itemOf(n);
-      const src = item && this.#small(item);
+      const cut = this.#cut(n, item);
+      const src = cut ?? (item && this.#small(item));
       if (!src || this.#loading.has(key) || this.#failed.has(key) || sheets.slots.has(key))
         continue;
       this.#loading.add(key);
@@ -298,9 +314,10 @@ export class FarLayer {
                 key,
                 img,
                 n,
-                isPage(item) ? pageFoot(n) : 0,
-                item.color,
-                !n.item?.crop && this.#whole(item),
+                item && isPage(item) ? pageFoot(n) : 0,
+                cut ? undefined : item?.color,
+                item !== undefined && !n.item?.crop && this.#whole(item),
+                cut !== null,
               );
           },
           () => this.#failed.add(key),
