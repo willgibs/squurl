@@ -23,8 +23,6 @@ grain="noise=alls=3:allf=u,format=yuv420p"
 
 # Satin, first without its color: its light and dark, then a color for each.
 satin="format=gbrp16le,colorchannelmixer=rr=.55:rg=.45:rb=0:gr=.55:gg=.45:gb=0:br=.55:bg=.45:bb=0,$width,gblur=sigma=1.8,curves=all='0/0 0.02/0.03 0.18/0.42 0.36/0.74 0.62/1 1/1'"
-make mat-20 pearl "crop=1500:967:0:0,$satin,curves=r='0/0.70 0.45/0.845 1/0.978':g='0/0.735 0.45/0.865 1/0.953':b='0/0.83 0.45/0.925 1/0.925',$grain"
-make mat-20 pearl-night "crop=1500:967:0:0,$satin,curves=r='0/0.055 0.45/0.165 1/0.50':g='0/0.065 0.45/0.185 1/0.53':b='0/0.115 0.45/0.29 1/0.66',$grain"
 
 # The panel of the search takes the color looked for: `silk` lays its light and dark over that
 # color, and `glow`, its shine alone, lies on top.

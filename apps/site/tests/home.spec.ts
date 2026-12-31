@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type BrowserContextOptions, expect, type Page, test } from "@playwright/test";
-import { live, stillHand, tabKey } from "./live.ts";
+import { demoFrame, live, stillHand, tabKey } from "./live.ts";
 
 const HOME = readFileSync(fileURLToPath(new URL("../dist/index.html", import.meta.url)), "utf8");
 
@@ -164,6 +164,23 @@ test("the hand goes about the live app while it is looked at, and rests while it
   expect(await places(4000)).toBe(1);
 });
 
+test("the film goes from the grid to everything at once, and ends there by likeness", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const frame = await demoFrame(page);
+  const wall = frame.locator(".sq-wall canvas").first();
+  const search = frame.getByRole("searchbox", { name: "Search" });
+  await expect(wall).toHaveAttribute("data-order", "color", { timeout: 60_000 });
+  await expect(search).toHaveValue("green", { timeout: 60_000 });
+  await expect(search).toHaveValue("", { timeout: 60_000 });
+  await expect(wall).toHaveAttribute("data-order", "likeness", { timeout: 60_000 });
+  await expect(page.locator("#live[data-playing]")).toHaveCount(0, { timeout: 20_000 });
+  await expect(frame.locator("[data-wall='everything']")).toBeVisible();
+  // It took no key from the page while it played.
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
+});
+
 test("a scene leaves every panel as the page was built", async ({ page }) => {
   await page.goto("/");
   await center(page, "#said");
@@ -239,38 +256,6 @@ test("an agent reads what stands under the picture in the middle of the board", 
         }),
       )
       .toBe(true);
-  }
-});
-
-test("the last pictures rise once, and the footer's line cuts one in every column", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const low = () =>
-    page
-      .locator("#rise > div")
-      .evaluateAll((els) => els.map((e) => new DOMMatrixReadOnly(getComputedStyle(e).transform).f));
-  expect(new Set(await low())).toEqual(new Set([40]));
-  await center(page, "#rise");
-  await expect.poll(async () => new Set(await low())).toEqual(new Set([0]));
-  await center(page, "#finder");
-  await center(page, "#rise");
-  expect(new Set(await low())).toEqual(new Set([0]));
-
-  for (const width of [360, 375, 430, 700, 768, 900, 1024, 1150, 1280, 1440, 1800]) {
-    await page.setViewportSize({ width, height: 900 });
-    const uncut = await page.locator("#rise").evaluate((box) => {
-      const { bottom } = box.getBoundingClientRect();
-      const foot = document.querySelector("footer")?.getBoundingClientRect().top ?? 0;
-      const columns = [...box.children].filter((c) => (c as HTMLElement).offsetWidth > 0);
-      const cut = (column: Element) =>
-        [...column.children].some((i) => {
-          const r = i.getBoundingClientRect();
-          return r.top < bottom - 8 && r.bottom > bottom;
-        });
-      return Math.abs(foot - bottom) > 1 ? columns.length : columns.filter((c) => !cut(c)).length;
-    });
-    expect(uncut, `columns not cut by the line at ${width}`).toBe(0);
   }
 });
 

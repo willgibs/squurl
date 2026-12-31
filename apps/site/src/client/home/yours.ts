@@ -6,6 +6,8 @@ import { KEEP, OWN, type OwnPictures, SAMPLES, type Shows } from "../protocol.ts
 import type { Live } from "./live.ts";
 import { wait } from "./scenes.ts";
 
+/** So long something that is missing is said over the app. */
+const SAID_MS = 9000;
 const pictures = (n: number) => (n === 1 ? "1 picture" : `${n.toLocaleString("en")} pictures`);
 
 /** What there is to say of a library of somebody's own: what is missing from it, or nothing. */
@@ -18,31 +20,34 @@ function missing({ count, of, unread }: NonNullable<Shows["own"]>): string {
   return "";
 }
 
-export function runYours(win: HTMLElement, line: HTMLElement, start: () => Live): void {
+export function runYours(win: HTMLElement, line: HTMLElement, live: Live): void {
   const choose = line.querySelector("button") as HTMLButtonElement;
   const input = line.querySelector("input") as HTMLInputElement;
-  const [offer, has] = [line.querySelector(".offer"), line.querySelector(".has")] as HTMLElement[];
+  const [invites, has] = [
+    line.querySelector(".invites"),
+    line.querySelector(".has"),
+  ] as HTMLElement[];
   const said = win.querySelector(".corner p") as HTMLElement;
   const own = [...document.querySelectorAll<HTMLElement>("[data-own]")];
-  if (!offer || !has) return;
+  if (!invites || !has) return;
 
   /** Says something in place of the offer; nothing to say brings the offer back. */
   const tell = (words: string) => {
-    offer.hidden = words !== "";
+    invites.hidden = words !== "";
     has.hidden = words === "";
     (has.firstElementChild as HTMLElement).textContent = words;
   };
-  let live: Live | undefined;
-  const app = () => {
-    live ??= start();
-    live.onShows = ({ own: shown }) => {
-      const words = shown ? missing(shown) : "";
-      said.textContent = words;
-      said.hidden = words === "";
-      for (const el of own) el.hidden = !shown;
-      tell(shown ? words || `${pictures(shown.count)} of yours, in this tab alone.` : "");
-    };
-    return live;
+  live.onShows = ({ own: shown }) => {
+    const words = shown ? missing(shown) : "";
+    said.textContent = words;
+    said.hidden = words === "";
+    // The line under the window goes on saying it.
+    if (words)
+      void wait(SAID_MS).then(() => {
+        if (said.textContent === words) said.hidden = true;
+      });
+    for (const el of own) el.hidden = !shown;
+    tell(shown ? words || `${pictures(shown.count)} of yours, in this tab alone.` : "");
   };
   const open = (found: Own | null) => {
     if (!found) {
@@ -50,9 +55,8 @@ export function runYours(win: HTMLElement, line: HTMLElement, start: () => Live)
       void wait(4000).then(() => tell(""));
       return;
     }
-    const it = app();
-    it.grow(choose);
-    it.post({ type: OWN, ...found } satisfies OwnPictures);
+    live.grow(choose);
+    live.post({ type: OWN, ...found } satisfies OwnPictures);
   };
 
   choose.addEventListener("click", () => input.click());
@@ -61,8 +65,8 @@ export function runYours(win: HTMLElement, line: HTMLElement, start: () => Live)
     input.value = "";
   });
   for (const el of document.querySelectorAll("[data-samples]"))
-    el.addEventListener("click", () => app().post({ type: SAMPLES }));
-  win.querySelector("[data-keep]")?.addEventListener("click", () => app().post({ type: KEEP }));
+    el.addEventListener("click", () => live.post({ type: SAMPLES }));
+  win.querySelector("[data-keep]")?.addEventListener("click", () => live.post({ type: KEEP }));
 
   // A picture of the page itself that is dragged also says it carries files.
   let ours = false;

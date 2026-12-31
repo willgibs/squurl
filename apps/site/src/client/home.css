@@ -269,10 +269,20 @@ main > section + section {
   background: var(--track);
 }
 
+/* What there is to say of somebody's own pictures, over it and for a while. */
 .corner p {
-  padding: 0 10px;
-  color: var(--soft);
+  position: absolute;
+  right: 0;
+  bottom: 44px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: inherit;
+  -webkit-backdrop-filter: inherit;
+  backdrop-filter: inherit;
+  box-shadow: inherit;
+  color: var(--ink);
   font-weight: 400;
+  white-space: nowrap;
 }
 
 .corner kbd {
@@ -337,8 +347,13 @@ main > section + section {
 }
 
 /* What stands under the window stands in the dark room. */
-.hero .yours {
-  margin-top: 26px;
+.below {
+  padding-top: 26px;
+  background: var(--night);
+}
+
+.yours {
+  margin-bottom: 8px;
   color: rgba(255, 255, 255, 0.92);
 }
 
@@ -355,8 +370,7 @@ main > section + section {
   text-decoration-color: currentColor;
 }
 
-.hero .below {
-  margin-top: 8px;
+.below .note {
   color: rgba(255, 255, 255, 0.56);
 }
 
@@ -1293,6 +1307,13 @@ main > .wall + section {
   }
 }
 
+/* The app's own switch stands in the middle there. */
+@media (max-width: 1099px) {
+  .corner {
+    bottom: 76px;
+  }
+}
+
 @media (max-width: 959px) {
   .find .panel {
     display: grid;
@@ -1381,9 +1402,7 @@ main > .wall + section {
   /* The app's window runs out of the phone's at the right: what is seen has its own size. */
   .stage {
     height: 400px;
-    margin: 36px -20px 0;
-    padding-left: 20px;
-    overflow-x: clip;
+    margin-top: 36px;
   }
 
   .window {
