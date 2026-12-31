@@ -13,7 +13,6 @@ export type { MediaOf } from "./shell/media.ts";
 export { smallPart } from "./shell/parts.ts";
 export { SearchCapsule } from "./shell/SearchCapsule.tsx";
 export { ROW_ASKS } from "./shell/similarAsks.ts";
-export { startPlaces } from "./shell/startLayout.ts";
 export { usePictureCaptions } from "./shell/usePictureCaptions.tsx";
 export { WALL_ORDER_LABELS, WALL_ORDERS } from "./shell/views.ts";
 export { SortPage, type SortPageProps } from "./sort/SortPage.tsx";
