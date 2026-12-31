@@ -5,7 +5,7 @@ import Synchronization
 
 // How a board's things are stored, and what a write did to a board (packages/api/README.md,
 // "Boards"). A row is a box, an order and two references; `data` is the JSON of what the thing is
-// (the contract's `text`, `color`, `arrow` or `frame`, or an item's `crop`), one value to an undo.
+// (the contract's `text`, `color`, `arrow` or `frame`, or an item's `crop` and `lift`), one value to an undo.
 // `item_id` has a column of its own, so taking back a crop names no item; and so has `take`, what a
 // picture is on the board for, so that undoing one of the two says nothing of the other.
 
@@ -56,8 +56,9 @@ struct BoardThing {
         func read<T: Decodable>(_ type: T.Type) -> T? { read(type, from: data) }
         switch Kind(rawValue: kind) {
         case .item:
+            let shown = read(API.BoardNodeItem.self)
             node.item = API.BoardNodeItem(
-                itemId: item, crop: read(API.BoardNodeItem.self)?.crop,
+                itemId: item, crop: shown?.crop, lift: shown?.lift,
                 take: read(API.BoardTake.self, from: take))
         case .text: node.text = read(API.BoardNodeText.self)
         case .color: node.color = read(API.BoardNodeColor.self)
@@ -96,7 +97,8 @@ struct BoardThing {
     /// The `kind` and `data` columns of a thing; nil for a kind this build does not know.
     static func content(of node: API.BoardNode) throws -> (kind: Kind, data: String?)? {
         if let item = node.item {
-            return (.item, try item.crop.map { try json(API.BoardNodeItem(crop: $0)) })
+            let shown = API.BoardNodeItem(crop: item.crop, lift: item.lift)
+            return (.item, shown == API.BoardNodeItem() ? nil : try json(shown))
         }
         if let text = node.text { return (.text, try json(text)) }
         if let color = node.color { return (.color, try json(color)) }

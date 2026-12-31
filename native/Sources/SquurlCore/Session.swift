@@ -350,6 +350,13 @@ extension API.ItemsImageTextResult: RecordedRead { var readItems: Int { texts.co
 extension API.ItemsPartColorsResult: RecordedRead {
     var readItems: Int { parts.count { $0.state == .ready } }
 }
+extension API.ItemsSubjectsResult: RecordedRead { var readItems: Int { state == .ready ? 1 : 0 } }
+extension API.ItemsCutoutResult: RecordedRead {
+    var readItems: Int { 1 }
+    func notAnswered(_ core: Core) {
+        if let path { core.pictures.remove(URL(filePath: path)) }
+    }
+}
 extension API.ItemsPagesResult: RecordedRead { var readItems: Int { 1 } }
 extension API.ItemsPageTextResult: RecordedRead { var readItems: Int { texts.count } }
 extension API.ItemsMatchesResult: RecordedRead { var readItems: Int { matches.count } }

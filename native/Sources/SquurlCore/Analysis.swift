@@ -45,6 +45,8 @@ extension PictureAnalyzing {
 /// the delays.
 public struct AnalysisConfiguration: Sendable {
     public var analyzer: any PictureAnalyzing
+    /// Finds the things in a picture when someone asks for them (`CutOutDesk`); never in the queue.
+    public var subjects: any SubjectFinding = VisionSubjectFinder()
     /// The longest one item may take before it is given up on for now.
     public var itemLimit: Double
     /// How long one that ran out of time waits for each of its next readings while the core runs; after

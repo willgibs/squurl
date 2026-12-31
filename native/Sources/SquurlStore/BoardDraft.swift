@@ -282,8 +282,9 @@ public struct BoardDraft {
         if now.frame != before.frame { set["parent_id"] = .of(now.frame?.rawValue) }
         // What it is: compared as it reads, so a row this build could not read is left as it was.
         if let node = entries[at].node, let was = entries[at].original,
-            node.item?.crop != was.item?.crop || node.text != was.text || node.color != was.color
-                || node.arrow != was.arrow || node.frame != was.frame
+            node.item?.crop != was.item?.crop || node.item?.lift != was.item?.lift
+                || node.text != was.text || node.color != was.color || node.arrow != was.arrow
+                || node.frame != was.frame
         {
             set["data"] = .of(try BoardThing.content(of: node)?.data)
         }

@@ -13,6 +13,11 @@ public enum ImageInput {
     public static let maxDeclaredPixels = 40_000_000
 
     public static func load(_ url: URL) throws(AnalysisFailure) -> CGImage {
+        try bounded(try read(url, edge: maxEdge))
+    }
+
+    /// The picture as it is, what is clear in it clear, no longer than `edge` on its longer side.
+    public static func read(_ url: URL, edge: Int) throws(AnalysisFailure) -> CGImage {
         // Local files only: ImageIO must never be handed a URL it could fetch.
         guard url.isFileURL else { throw AnalysisFailure(.unreadableImage, "not a file URL") }
         // ImageIO opens PDFs too, whatever they are called, and counts their pages when asked how many
@@ -38,13 +43,13 @@ public enum ImageInput {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(max(width, height), maxEdge),
+            kCGImageSourceThumbnailMaxPixelSize: min(max(width, height), edge),
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceShouldCache: false,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { throw AnalysisFailure(.unreadableImage, "could not decode") }
-        return try bounded(image)
+        return image
     }
 
     /// Whether the first kilobyte names a PDF, which may have a little junk before it.
@@ -54,7 +59,7 @@ public enum ImageInput {
         guard file >= 0 else { return false }
         defer { close(file) }
         var head = [UInt8](repeating: 0, count: 1024)
-        let count = read(file, &head, head.count)
+        let count = Foundation.read(file, &head, head.count)
         return count > 0 && Data(head.prefix(count)).range(of: Data("%PDF-".utf8)) != nil
     }
 

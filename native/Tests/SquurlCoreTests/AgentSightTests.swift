@@ -123,6 +123,8 @@ import Testing
                 "items.partColors",
                 ["parts": [["id": item, "part": ["x": 0, "y": 0, "w": 1, "h": 1]]]]
             ),
+            ("items.subjects", ["id": item]),
+            ("items.cutout", ["id": item]),
             ("items.update", ["id": item, "title": "Mine"]),
             ("items.trash", ["ids": [item]]),
             ("items.restore", ["ids": [item]]),
