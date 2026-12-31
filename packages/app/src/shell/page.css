@@ -225,7 +225,7 @@
     animation: none;
   }
   .sq-focus-page-scroll,
-  .sq-focus-page,
+  .sq-focus-page:is([data-kind="link"], [data-kind="file"]),
   .sq-focus-page[data-visiting]::after {
     animation: none;
   }
