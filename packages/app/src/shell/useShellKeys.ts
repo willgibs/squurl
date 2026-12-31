@@ -10,6 +10,7 @@ import type { RediscoverPlace } from "../rediscover/useRediscover.ts";
 import type { Sort } from "../sort/useSort.ts";
 import { isMeta, isTextField, take } from "./keys.ts";
 import { boardPart, sortPart, stagePart } from "./parts.ts";
+import type { Comparison } from "./useCompare.ts";
 import type { EverythingState } from "./useEverything.ts";
 import type { FileCommands } from "./useFileCommands.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
@@ -49,6 +50,8 @@ export function useShellKeys(o: {
   } | null;
   /** Everything in the view at once, and the steps of size that lead there. */
   everything: EverythingState;
+  /** What is chosen, looked at together. */
+  compare: Comparison;
   /** Goes to the library with the focus in its search field. */
   searchLibrary(): void;
   /** Keeps the search that is on; null where the library is not what the keys act on. */
@@ -63,6 +66,11 @@ export function useShellKeys(o: {
 
   const onCapture = useEffectEvent((e: KeyboardEvent) => {
     if (partKey(e) || modalOpen()) return;
+    // One of those compared can be open over them: then the keys are the stage's.
+    if (o.compare.handle.current?.key(e)) {
+      take(e);
+      return;
+    }
     // The lens over a picture has its keys before the place the picture is shown in.
     if (stage.id !== null && stage.controls.current?.pickKey(e)) {
       take(e);
@@ -213,6 +221,9 @@ export function useShellKeys(o: {
       fileCommands.copy();
     } else if ((e.key === "Backspace" || e.key === "Delete") && some && view.view !== "trash") {
       o.trash();
+      e.preventDefault();
+    } else if (key === "c" && !meta && !e.altKey && !e.shiftKey && o.compare.can) {
+      if (!e.repeat) o.compare.start();
       e.preventDefault();
     } else if (e.key === "Escape" && some) {
       selection.clear();

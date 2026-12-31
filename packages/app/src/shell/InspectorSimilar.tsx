@@ -12,6 +12,7 @@ import { roomOn } from "../grid/tile.ts";
 import { LABEL } from "./inspectorPlace.ts";
 import { spokenLabel } from "./labels.ts";
 import { similarRow } from "./similarRow.ts";
+import type { Rect } from "./zoom.ts";
 
 /** What the section asks of the shell. */
 export interface SimilarSource {
@@ -20,12 +21,34 @@ export interface SimilarSource {
   srcOf(item: Item): string | undefined;
   /** Opens one of them in the focused view. */
   onOpen(item: Item): void;
+  /** Option and a press: it and the picture that is open, looked at together. `at`: where it is seen. */
+  onCompare?: ((item: Item, at: Rect) => void) | undefined;
   /** The grid with a "Like" chip for this picture. */
   onMore(id: ItemID): void;
 }
 
 const hex = (c: number | null | undefined): string | undefined =>
   c === null || c === undefined ? undefined : `#${c.toString(16).padStart(6, "0")}`;
+
+/** Option is held, which turns a press into another command, as it does in the Mac's menus. */
+function useOption(on: boolean): boolean {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const hear = (e: KeyboardEvent) => setHeld(e.altKey);
+    const letGo = () => setHeld(false);
+    window.addEventListener("keydown", hear, true);
+    window.addEventListener("keyup", hear, true);
+    window.addEventListener("blur", letGo);
+    return () => {
+      window.removeEventListener("keydown", hear, true);
+      window.removeEventListener("keyup", hear, true);
+      window.removeEventListener("blur", letGo);
+      setHeld(false);
+    };
+  }, [on]);
+  return on && held;
+}
 
 export function InspectorSimilar({
   item,
@@ -43,6 +66,7 @@ export function InspectorSimilar({
   } | null>(null);
   // The pictures whose image has loaded or failed: until then the section is still settling.
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  const compares = useOption(source.onCompare !== undefined);
   const finish = (src: string) => setDone((d) => (d.has(src) ? d : new Set(d).add(src)));
   const read = hasPicture(item) && item.analysis !== "pending";
   // Asked again when the item is read (its analysis changes) or another item is shown. Of one that is
@@ -86,7 +110,7 @@ export function InspectorSimilar({
           onClick={once(() => source.onMore(item.id))}
           onKeyDown={onlyFirstPress}
         >
-          More Like This
+          {compares ? "Compare With" : "More Like This"}
           <Icon icon={ChevronRight} size={14} />
         </button>
       </h3>
@@ -100,7 +124,12 @@ export function InspectorSimilar({
               className="sq-unbutton sq-inspector-near"
               aria-label={spokenLabel(n)}
               style={{ width: row?.widths[i], background: hex(n.color) }}
-              onClick={once(() => source.onOpen(n))}
+              onClick={(e) => {
+                if (e.detail > 1) return;
+                const { x, y, width: w, height: h } = e.currentTarget.getBoundingClientRect();
+                if (e.altKey && source.onCompare) source.onCompare(n, { x, y, w, h });
+                else source.onOpen(n);
+              }}
               onKeyDown={onlyFirstPress}
             >
               {src ? (

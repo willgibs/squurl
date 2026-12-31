@@ -1,0 +1,245 @@
+/* Two to four pictures looked at together (ComparePage.tsx). The ground and the controls are those of
+   an open picture (focus.css), and like there nothing stands on the pictures at rest. */
+.sq-compare {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sq-layer-modal);
+  overflow: hidden;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+/* The open picture it was started from stands behind it until the ground has come. */
+.sq-compare[data-over] {
+  z-index: calc(var(--sq-layer-modal) + 1);
+}
+.sq-compare[data-leaving] {
+  pointer-events: none;
+}
+.sq-compare-ground {
+  position: absolute;
+  inset: 0;
+  background: var(--sq-ground);
+}
+.sq-compare-pane {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sq-compare-pane[data-away] {
+  visibility: hidden;
+}
+.sq-compare-picture {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  transform-origin: 0 0;
+}
+.sq-compare-picture[data-moving] {
+  will-change: transform;
+}
+.sq-compare-picture > :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Drawn well after quick steps too (controls.css, at the picture mark, says why). */
+  image-rendering: optimizeQuality;
+}
+.sq-compare-picture > [data-late] {
+  opacity: 0;
+}
+.sq-compare-picture[data-pixels] > img {
+  image-rendering: pixelated;
+}
+.sq-compare-picture[data-small] {
+  border-radius: 0;
+}
+.sq-compare-picture[data-line] {
+  box-shadow: 0 0 0 0.5px var(--sq-line-outline);
+}
+/* What stands on a picture while it is pointed at, or the keys are on it. */
+.sq-compare-hand {
+  position: absolute;
+}
+.sq-compare-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--sq-radius-card);
+  cursor: zoom-in;
+}
+.sq-compare[data-movable],
+.sq-compare[data-movable] .sq-compare-open {
+  cursor: grab;
+}
+.sq-compare[data-grabbed],
+.sq-compare[data-grabbed] .sq-compare-open {
+  cursor: grabbing;
+}
+.sq-compare-open:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell .sq-compare-away {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border-radius: var(--sq-radius-capsule);
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-shell :is(.sq-compare-hand[data-on] > .sq-compare-away, .sq-compare-away:focus-visible) {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-compare-name {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  font: var(--sq-type-caption);
+  white-space: nowrap;
+  color: var(--sq-text-secondary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-compare-name > * {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.sq-compare-name > b {
+  font-weight: var(--sq-weight-medium);
+  color: var(--sq-text-primary);
+}
+.sq-compare-name > span {
+  flex: none;
+  max-width: 50%;
+}
+/* The two names under what lies over each other, each on its side. */
+.sq-compare-names {
+  position: absolute;
+  height: 0;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) 240ms backwards;
+}
+.sq-compare-names[data-idle] {
+  opacity: 0;
+}
+.sq-compare-names > .sq-compare-name {
+  max-width: calc(50% - 12px);
+  opacity: 1;
+}
+.sq-compare-names > .sq-compare-name:last-child {
+  right: 0;
+  left: auto;
+}
+
+/* As on a card: once the pointer has rested there, and sooner for the keys. */
+.sq-compare-hand[data-on] > .sq-compare-name {
+  opacity: 1;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard) 400ms;
+}
+.sq-compare-open:focus-visible ~ .sq-compare-name {
+  opacity: 1;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard) 150ms;
+}
+.sq-shell .sq-compare:is([data-flying], [data-leaving]) .sq-compare-hand > * {
+  opacity: 0;
+  transition: none;
+}
+.sq-compare-play {
+  position: absolute;
+  top: calc(50% - 22px);
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.sq-compare-play::after {
+  content: "";
+  position: absolute;
+  inset: 13px 12px 13px 16px;
+  background: var(--sq-text-on-glass);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* The edge between two that lie over each other: a hairline that can be seen on any picture, and a
+   small grip in its middle. */
+.sq-compare-edge {
+  position: absolute;
+  top: 0;
+  left: -14px;
+  width: 28px;
+  outline: none;
+  cursor: ew-resize;
+}
+.sq-compare-edge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 13.5px;
+  width: 1px;
+  background: var(--sq-ref-white);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.35);
+}
+.sq-compare-edge > i {
+  position: absolute;
+  top: calc(50% - 16px);
+  left: 11px;
+  width: 6px;
+  height: 32px;
+  border-radius: 3px;
+  background: var(--sq-ref-white);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.35),
+    0 1px 4px rgb(0 0 0 / 0.3);
+}
+.sq-compare-edge:focus-visible > i {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-compare-edge {
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) 160ms backwards;
+}
+.sq-compare[data-leaving] :is(.sq-compare-edge, .sq-compare-names) {
+  opacity: 0;
+}
+.sq-compare[data-leaving] > :is(.sq-focus-controls, .sq-focus-corner) {
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+/* Beside Close, in the corner. */
+.sq-compare-zoom {
+  right: calc(24px + var(--sq-control-lg) + 12px);
+}
+.sq-compare-ways svg {
+  display: none;
+}
+@media (max-width: 719px) {
+  .sq-compare-ways svg {
+    display: block;
+  }
+  .sq-compare-ways .sq-focus-seg > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-compare-names,
+  .sq-compare-edge {
+    animation: none;
+  }
+}

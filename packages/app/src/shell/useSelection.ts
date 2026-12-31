@@ -1,6 +1,7 @@
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type RefObject, useCallback, useState } from "react";
+import { LEAST, MOST } from "../compare/comparing.ts";
 import type { GridHandle, Selection } from "../grid/index.ts";
 
 export interface GridSelection {
@@ -8,6 +9,8 @@ export interface GridSelection {
   count: number;
   /** The selected save, when it is one. */
   sole: ItemID | null;
+  /** The selected saves while they are two to four, as many as can be compared. */
+  few: readonly ItemID[];
   /** The ids selected, as of the call. */
   ids(): ItemID[];
   idsIn(selection: Selection<ItemID>): ItemID[];
@@ -25,6 +28,8 @@ export interface GridSelection {
   onChange(selection: Selection<ItemID>): void;
 }
 
+const NONE: readonly ItemID[] = [];
+
 /** What is selected in the grid. The grid holds the selection; this mirrors what the window draws. */
 export function useSelection(
   grid: RefObject<GridHandle<ItemID, Item> | null>,
@@ -32,7 +37,11 @@ export function useSelection(
   /** Called at every change, also one that nothing here is drawn for. */
   onAny?: () => void,
 ): GridSelection {
-  const [now, setNow] = useState<{ count: number; sole: ItemID | null }>({ count: 0, sole: null });
+  const [now, setNow] = useState<Pick<GridSelection, "count" | "sole" | "few">>({
+    count: 0,
+    sole: null,
+    few: NONE,
+  });
   const idsIn = useCallback(
     (s: Selection<ItemID>): ItemID[] => {
       const ctl = grid.current?.controller;
@@ -72,7 +81,12 @@ export function useSelection(
       onAny?.();
       const count = s.size(grid.current?.controller.total ?? 0);
       const sole = count === 1 ? (idsIn(s)[0] ?? null) : null;
-      setNow((was) => (was.count === count && was.sole === sole ? was : { count, sole }));
+      const few = count >= LEAST && count <= MOST ? idsIn(s) : NONE;
+      setNow((was) =>
+        was.count === count && was.sole === sole && few.every((id, i) => id === was.few[i])
+          ? was
+          : { count, sole, few },
+      );
     },
     [grid, idsIn, onAny],
   );

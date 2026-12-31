@@ -74,6 +74,7 @@ function registered(): Set<string> {
     hide: none,
     setMaker: none,
     trash: none,
+    compare: { can: false, start: none },
     inspector: "none",
     toggleInspector: none,
     order: () => "newest",

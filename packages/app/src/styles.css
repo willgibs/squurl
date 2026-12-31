@@ -25,6 +25,7 @@
 @import "./lifted/lifted.css";
 @import "./shell/player-bar.css";
 @import "./pointed/pointed.css";
+@import "./compare/compare.css";
 @import "./shell/start.css";
 @import "./shell/small-window.css";
 @import "./moves/moves.css";
