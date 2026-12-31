@@ -116,9 +116,8 @@ export function timeNames(
   { by, stretches }: { by: "day" | "month"; stretches: readonly Stretch[] },
   wide: (words: string, first: boolean) => number,
 ): TimeName[] {
-  const locale = dateLocale();
-  const long = new Intl.DateTimeFormat(locale, { month: "long" });
-  const short = new Intl.DateTimeFormat(locale, { month: "short" });
+  const long = new Intl.DateTimeFormat(dateLocale(), { month: "long" });
+  const short = new Intl.DateTimeFormat(dateLocale(), { month: "short" });
   const xOf = (row: number) => wall.columnX[wall.columnOf[row] as number] as number;
   const all = stretches.map(({ row, at }, i) => {
     const last = stretches[i - 1]?.at;

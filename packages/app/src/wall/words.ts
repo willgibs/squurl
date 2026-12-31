@@ -58,6 +58,9 @@ export function wordsOf(item: Item): TileWords | null {
       return at("link", siteOf(item.url) || siteOf(item.sourceUrl) || firstWords(item.title ?? ""));
     case "file":
       return at("file", kindOf(item));
+    // One that no frame could be taken of says its kind, as on its card.
+    case "video":
+      return item.width && item.height ? null : at("file", kindOf(item));
     default:
       // A picture that has not been made yet keeps its color.
       return null;
