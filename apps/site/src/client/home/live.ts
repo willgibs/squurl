@@ -5,7 +5,7 @@
 //
 // Until then the app takes no wheel, click or key. In its place it gives them back when the pointer
 // leaves or on Escape with nothing open in it; grown, Escape puts it back.
-import { APP_WIDTH, READY, RELEASE } from "../protocol.ts";
+import { APP_WIDTH, READY, RELEASE, SHOWS, type Shows } from "../protocol.ts";
 import { click, playFilm } from "./film.ts";
 import { growing } from "./grow.ts";
 import { quiet, scene } from "./scenes.ts";
@@ -14,6 +14,10 @@ import type { Everything } from "./wall.ts";
 export interface Live {
   /** The app is the visitor's, as large as the browser's window. `from`: what was pressed. */
   grow(from: HTMLElement): void;
+  /** Says something to the demo, as soon as it can hear it. */
+  post(message: { type: string }): void;
+  /** Hears which library is open in it, each time that another is. */
+  onShows: (shows: Shows) => void;
 }
 
 export function runLive(win: HTMLElement, everything: Everything): Live {
@@ -95,6 +99,8 @@ export function runLive(win: HTMLElement, everything: Everything): Live {
     });
   });
 
+  /** What was said before the demo could hear it. */
+  const early: { type: string }[] = [];
   addEventListener("message", (e: MessageEvent) => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
     const type = (e.data as { type?: unknown } | null)?.type;
@@ -102,8 +108,10 @@ export function runLive(win: HTMLElement, everything: Everything): Live {
       if (growth.grown) return growth.putBack();
       give();
       take.focus({ preventScroll: true });
-    } else if (type === READY && !("live" in win.dataset)) {
+    } else if (type === SHOWS) live.onShows(e.data as Shows);
+    else if (type === READY && !("live" in win.dataset)) {
       win.dataset.live = "";
+      for (const message of early.splice(0)) live.post(message);
       if (taken) return frame.contentWindow?.focus();
       if (quiet) return;
       const now = { zoom: () => zoom, looked: () => looked(), taken: () => taken };
@@ -111,7 +119,7 @@ export function runLive(win: HTMLElement, everything: Everything): Live {
     }
   });
 
-  return {
+  const live: Live = {
     grow(from) {
       growth.grow(() => {
         give();
@@ -119,5 +127,11 @@ export function runLive(win: HTMLElement, everything: Everything): Live {
       });
       handOver();
     },
+    post(message) {
+      if ("live" in win.dataset) frame.contentWindow?.postMessage(message, location.origin);
+      else early.push(message);
+    },
+    onShows: () => {},
   };
+  return live;
 }

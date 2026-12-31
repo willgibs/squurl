@@ -126,11 +126,40 @@ function Hero(): ReactElement {
             type="button"
             aria-label="Use the app. Press Escape inside it to leave."
           />
-          <button className="back scripted" type="button" aria-label="Back to Page">
-            Back to Page
-            <kbd>esc</kbd>
-          </button>
+          <p className="drop" aria-hidden="true">
+            <b>Drop a folder of pictures</b>
+            It stays in this tab
+          </p>
+          <div className="corner scripted">
+            <p role="status" hidden />
+            <button type="button" data-own data-keep hidden>
+              Keep as Picture
+            </button>
+            <button type="button" data-own data-samples hidden>
+              Sample Library
+            </button>
+            <button className="back" type="button" aria-label="Back to Page">
+              Back to Page
+              <kbd>esc</kbd>
+            </button>
+          </div>
         </div>
+      </div>
+      <div className="yours for-mac scripted" id="yours">
+        <p className="offer">
+          Or drop{" "}
+          <button className="said-so" type="button">
+            a folder of your own
+          </button>
+          . It stays in this tab.
+          <input type="file" accept="image/*" multiple tabIndex={-1} hidden />
+        </p>
+        <p className="has" role="status" hidden>
+          <span />{" "}
+          <button className="said-so" type="button" data-own data-samples hidden>
+            Sample Library
+          </button>
+        </p>
       </div>
       <p className="note below">
         {/* Where there is room, the link beside the button has said it. */}

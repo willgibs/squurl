@@ -15,3 +15,54 @@ html.demo-page #root {
 html.demo-page .sq-grid {
   overscroll-behavior: contain;
 }
+
+/* While somebody's own pictures are read: their colors, side by side, in a line that grows. */
+#reading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--sq-ground);
+  animation: reading-in 160ms linear;
+}
+
+#reading[hidden] {
+  display: none;
+}
+
+#reading .line {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  display: flex;
+  width: 0;
+  height: 6px;
+  transition: width 200ms var(--sq-ease-standard);
+}
+
+#reading .line i {
+  flex: 1 1 0;
+}
+
+#reading p {
+  position: absolute;
+  inset: calc(50% + 28px) 0 auto;
+  margin: 0;
+  color: var(--sq-text-secondary);
+  font: 400 13px / 20px var(--sq-font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@keyframes reading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #reading,
+  #reading .line {
+    transition: none;
+    animation: none;
+  }
+}

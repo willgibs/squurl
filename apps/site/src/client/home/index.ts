@@ -9,6 +9,7 @@ import { runSaid } from "./said.ts";
 import { whenLoaded } from "./scenes.ts";
 import { runSteps } from "./steps.ts";
 import { runWall } from "./wall.ts";
+import { runYours } from "./yours.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -47,6 +48,7 @@ if (matchMedia(LIVE_QUERY).matches) {
   whenIdle(start);
   for (const button of document.querySelectorAll<HTMLElement>("[data-try]"))
     button.addEventListener("click", () => start().grow(button));
+  runYours($("live"), $("yours"), start);
 }
 runFinder($("find"));
 runSteps($("steps"));
