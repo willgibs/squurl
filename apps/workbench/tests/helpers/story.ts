@@ -75,6 +75,16 @@ export async function atRest(target: Locator): Promise<void> {
     );
 }
 
+/** Waits until the grid's cards stand in their places and those that left are gone. */
+export async function cardsAtRest(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => {
+      const on = (a.effect as KeyframeEffect | null)?.target;
+      return a.playState !== "running" || !on?.closest(".sq-grid, .sq-shell-grid");
+    }),
+  );
+}
+
 /** Where something is once it stands still, as a shelf whose place follows what the others hold. */
 export async function boxAtRest(what: Locator) {
   for (let was = await what.boundingBox(); ; ) {

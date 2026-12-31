@@ -1,7 +1,7 @@
 // The picture-text caption on a card, and the search's words and
 // chips in the command palette.
 import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { cardsAtRest, openStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
 
@@ -242,6 +242,7 @@ test("nothing is asked before the new result has arrived, and no card moves when
   await page.evaluate(() => window.__searchPaletteMock?.release("items.query"));
   await expect.poll(() => matchCalls(page)).toBeGreaterThan(before);
   await expect(page.locator(".sq-grid-card")).toHaveCount(1);
+  await cardsAtRest(page);
   const at = await boxes(page);
   await page.evaluate(() => window.__searchPaletteMock?.release("items.matches"));
   await expect(captioned(page)).toHaveCount(1);
