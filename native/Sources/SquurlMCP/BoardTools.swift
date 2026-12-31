@@ -173,6 +173,8 @@ enum BoardTools {
         ("take", ["id", "takes"], []),
         ("color", ["id", "colors"], ["side", "of"]),
         ("move", ["id", "nodeIds"], ["side", "of"]),
+        ("lift", ["id", "nodeIds"], ["at"]),
+        ("put_back", ["id", "nodeIds"], []),
         ("remove", ["id", "nodeIds"], []),
         ("trash", ["id"], []),
         ("restore", ["id"], []),
@@ -228,7 +230,7 @@ enum BoardTools {
             [
                 "action": Schema.described(
                     Schema.enumeration(actions.map(\.name)),
-                    "create: a new board, empty, from itemIds or from a collectionId (name, layout). rename: name. add: put itemIds beside what is there, or in a frame (layout, gap, frameId). arrange: lay items and colors out in even rows, columns or a grid; nothing else is covered, words on a picture go with it, other words, arrows and frames stay, and colors among items keep their size in a strip under them (nodeIds, layout, order, gap). write: words on the board itself (words). take: say what pictures on it are for (takes), shown as a caption under each. color: swatches (colors, side, of). move: put nodeIds beside something, as they lie together (side, of). remove: take nodeIds off the board. trash, restore: the board itself."
+                    "create: a new board, empty, from itemIds or from a collectionId (name, layout). rename: name. add: put itemIds beside what is there, or in a frame (layout, gap, frameId). arrange: lay items and colors out in even rows, columns or a grid; nothing else is covered, words on a picture go with it, other words, arrows and frames stay, and colors among items keep their size in a strip under them (nodeIds, layout, order, gap). write: words on the board itself (words). take: say what pictures on it are for (takes), shown as a caption under each. color: swatches (colors, side, of). move: put nodeIds beside something, as they lie together (side, of). lift: take the things out of the pictures in nodeIds, so that they stand on the board without their background (at); found on this Mac, and the saved picture stays as it is. put_back: give pictures in nodeIds their background again. remove: take nodeIds off the board. trash, restore: the board itself."
                 ),
                 "id": Schema.described(
                     Schema.contract("BoardID"), "The board. Every action but create needs it."),
@@ -261,6 +263,10 @@ enum BoardTools {
                 "words": Schema.array(words, min: 1, max: 50),
                 "takes": Schema.array(take, min: 1, max: 100),
                 "colors": Schema.array(Schema.contract("HexColor"), min: 1, max: 20),
+                "at": Schema.described(
+                    Schema.contract("PicturePoint"),
+                    "For lift, with one nodeId: only the thing at this point of its picture, from 0 to 1 across and down. Left out: everything that stands out."
+                ),
                 "side": side, "of": of,
             ], required: ["action"]),
         outputSchema: Schema.object(
@@ -348,6 +354,8 @@ enum BoardTools {
                 return try move(args, among: places, from: first)
             }
             return await done("Moved them", result, context)
+        case "lift", "put_back":
+            return try await lift(action == "lift", board, args, context)
         case "remove":
             let ops = args.strings("nodeIds").map { id -> JSON in
                 ["op": "remove", "id": .string(id)]
@@ -385,8 +393,7 @@ enum BoardTools {
     /// The most things a result carries: enough to go on with, not a whole board in every answer.
     static let nodesShown = 100
 
-    private static func done(_ what: String, _ result: JSON, _ context: Context) async -> ToolOutput
-    {
+    static func done(_ what: String, _ result: JSON, _ context: Context) async -> ToolOutput {
         let nodes = result["nodes"]?.array ?? []
         let removed = result["removedIds"]?.array ?? []
         let missing = result["missing"]?.array ?? []
@@ -429,10 +436,18 @@ enum BoardTools {
     private static func place(
         on board: JSON, _ context: Context, _ plan: (BoardPlaces) throws -> [JSON]
     ) async throws -> JSON {
+        try await revise(board, context) { nodes, _ in try plan(BoardPlaces(nodes: nodes)) }
+    }
+
+    /// The same, given the things on the board, and the items shown, as they are.
+    static func revise(
+        _ board: JSON, _ context: Context, _ plan: ([JSON], [JSON]) async throws -> [JSON]
+    ) async throws -> JSON {
         var waits = waits
         while true {
             let found = try await context.call("boards.get", ["id": board])
-            let ops = try plan(BoardPlaces(nodes: found["nodes"]?.array ?? []))
+            let ops = try await plan(
+                found["nodes"]?.array ?? [], found["items"]?.array ?? [])
             guard !ops.isEmpty else { return ["board": found["board"] ?? .null] }
             do {
                 return try await apply(

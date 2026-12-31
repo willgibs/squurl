@@ -303,7 +303,7 @@ import Testing
             "boards.list", "boards.get", "boards.create", "boards.update", "boards.trash",
             "boards.restore", "boards.applyOps", "boards.addItems", "boards.arrange",
             "library.info", "library.colors", "items.query", "items.get", "items.media",
-            "items.similar",
+            "items.similar", "items.subjects",
             "collections.list", "searches.list",
             "tags.list",
             "items.add", "items.update", "collections.addItems", "collections.removeItems",
