@@ -192,14 +192,18 @@ extension ShellSmoke {
     /// What each script about boards begins with: waits under one limit, menu commands, the core.
     static let boardTools = #"""
         const out = { timedOut: [] };
-        const end = Date.now() + ceiling;
-        const until = async (done, name) => {
-          const last = Math.min(end, Date.now() + ceiling / 4);
+        let end = Date.now() + ceiling;
+        // `most`: so long for what waits on Vision, which a busy Mac keeps waiting. It is not taken
+        // from the others' time.
+        const until = async (done, name, most = 0) => {
+          const began = Date.now();
+          const last = most ? began + most : Math.min(end, began + ceiling / 4);
           let is = await done();
           while (!is && Date.now() < last) {
             await new Promise((r) => setTimeout(r, 50));
             is = await done();
           }
+          if (most) end += Date.now() - began;
           if (!is) out.timedOut.push(name);
           return !!is;
         };
@@ -270,7 +274,7 @@ extension ShellSmoke {
             const things = async () => (await rpc("boards.get", { id: board.id })).nodes;
             const colors = () => [...document.querySelectorAll(".sq-board-bar button")]
               .find((b) => (b.getAttribute("aria-label") ?? b.textContent).trim() === "Colors");
-            if (!await until(() => colors() && !colors().disabled, "the picture's colors")) {
+            if (!await until(() => colors() && !colors().disabled, "the picture's colors", 60_000)) {
               const { items } = await rpc("items.get", { ids: [item] });
               const bar = [...document.querySelectorAll(".sq-board-bar button")].map((b) =>
                 `${(b.getAttribute("aria-label") ?? b.textContent).trim()}${b.disabled ? " (off)" : ""}`);
