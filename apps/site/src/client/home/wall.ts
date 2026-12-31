@@ -36,8 +36,9 @@ const TALLEST = 2;
 const CORNER = 10;
 /** Over the columns by time, for the months. */
 const NAMES_HIGH = 32;
-/** How high the line of colors is. */
+/** How high the line of colors is, and how far down: under the words, where it is seen first. */
 const LINE = 5;
+const LINE_AT = 92;
 /** The line comes apart more slowly than an order goes over into another. */
 const PACE = 0.72;
 /** The pictures come over their colors from left to right in this time, in ms. */
@@ -260,13 +261,12 @@ function draw(section: HTMLElement, known: ReturnType<typeof read>): void {
 
   // ---- the line, the wall and the switch
 
-  /** A sliver for each picture, side by side, in the middle. */
+  /** A sliver for each picture, side by side. */
   const line = (): Places => {
     const wide = room.w / count;
     const from = new Float32Array(count * 4);
     // Each a little over the next, or the ground shines through between them.
-    for (let i = 0; i < count; i++)
-      from.set([i * wide, field.clientHeight / 2 - LINE / 2, wide + 0.5, LINE], i * 4);
+    for (let i = 0; i < count; i++) from.set([i * wide, LINE_AT, wide + 0.5, LINE], i * 4);
     return from;
   };
 
@@ -284,7 +284,12 @@ function draw(section: HTMLElement, known: ReturnType<typeof read>): void {
   }
 
   async function turnTo(next: Order): Promise<void> {
-    for (const b of switches) b.setAttribute("aria-pressed", String(b.dataset.order === next));
+    for (const b of switches) {
+      const on = b.dataset.order === next;
+      b.setAttribute("aria-pressed", String(on));
+      // What the app's own rules go by.
+      b.toggleAttribute("data-pressed", on);
+    }
     if (next === order) return;
     order = next;
     canvas.dataset.order = next;

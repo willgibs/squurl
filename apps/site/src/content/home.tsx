@@ -558,11 +558,6 @@ const ASKED: readonly { asks: string; answer: ReactNode }[] = [
     ),
   },
   {
-    asks: "What does it need?",
-    answer:
-      "A Mac with Apple silicon and macOS 26 or later. To save with a right-click, Chrome with Squurl’s extension as well.",
-  },
-  {
     asks: "Is it really free?",
     answer:
       "Yes, with no trial, no account and no advertising. It runs on your Mac alone, so there is no server to pay for.",

@@ -5,7 +5,7 @@ squurl.com is one long page and a few short ones. The page says little and shows
 ## 1. One frame
 
 - Everything lines up with one frame, 1,260 px wide, on a warm white ground: the bar, every panel, every line and the footer. In a narrower window the frame keeps a margin of 60 px, 48 below 1,200, 32 below 960 and 20 on a phone.
-- A section is a hairline, a heading and one wide panel. The space above and below the line is the same all the way down (92 px, 64 on a phone), so the page has one beat.
+- A section is a hairline, a heading and one wide panel. The space above and below the line is the same all the way down (88 px, 64 on a phone), so the page has one beat.
 - One thing leaves the frame: the wall, which is as wide as the window and runs past it at both sides and the foot (§5). There is no second one.
 - Things side by side share the frame in halves, thirds or quarters with 16 or 24 px between them. Nothing sits at a width of its own.
 - The bar is part of the page. Once the first screen has gone, a small one follows with the name and the one button.
