@@ -1,7 +1,7 @@
 // A search somebody keeps (packages/app/src/searches): offered once it has found something, kept with
 // one press, named in place, changed where it was made, and undone like everything else.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
-import { boxAtRest, openStory } from "../helpers/story.ts";
+import { boxAtRest, cardsAtRest, openStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 
@@ -38,6 +38,7 @@ const places = (page: Page, what: string) =>
 test("one press keeps a search: its name stands ready to be written over", async ({ page }) => {
   await open(page, "offered");
   await expect(keep(page)).toBeVisible();
+  await cardsAtRest(page);
   const chipsAt = await places(page, ".sq-shell-search-chip");
   const cardsAt = await places(page, ".sq-shell-grid [role='option']");
   await page.locator(".sq-shell-grid").evaluate((el) => {
@@ -55,7 +56,8 @@ test("one press keeps a search: its name stands ready to be written over", async
   await expect(keep(page)).toHaveCount(0);
   // The chips stand still, and the grid is the same one with its cards in their columns.
   expect(await places(page, ".sq-shell-search-chip")).toEqual(chipsAt);
-  expect(await places(page, ".sq-shell-grid [role='option']")).toEqual(cardsAt);
+  // Those above and below the window are drawn a moment later.
+  await expect.poll(() => places(page, ".sq-shell-grid [role='option']")).toEqual(cardsAt);
   expect(
     await page
       .locator(".sq-shell-grid")

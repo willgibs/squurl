@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { atRest, openStory } from "../helpers/story.ts";
+import { atRest, cardsAtRest, openStory } from "../helpers/story.ts";
 
 // Where things stand by one another: the switcher's words, what opens from a glass capsule, the two
 // edges of a page, and the foot of each page in a window so small that the places stand there.
@@ -80,6 +80,7 @@ test("a page has two edges on each side: the toolbar's, and that of everything e
   await page.getByRole("link", { name: /^Inbox/ }).click();
   const line = page.locator(".sq-shell-view-line");
   await expect(line).toBeVisible();
+  await cardsAtRest(page);
   const cards = await page.locator(".sq-grid-card").evaluateAll((all) => {
     const of = all.map((el) => el.getBoundingClientRect());
     return { left: Math.min(...of.map((b) => b.left)), right: Math.max(...of.map((b) => b.right)) };

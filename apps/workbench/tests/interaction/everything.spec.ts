@@ -124,8 +124,10 @@ test("the switch turns it to another order, a press goes in in that one, and it 
   const alike = listed("likeness");
   await expect
     .poll(async () => {
+      // No key points at anything while they are in the air.
       await alike.press("Home");
-      return thing(page, alike).getAttribute("aria-setsize");
+      const on = thing(page, alike);
+      return (await on.count()) ? on.getAttribute("aria-setsize") : null;
     })
     .toBe(String((await answer(page, "newest")).length));
   await alike.press("ArrowRight");
@@ -353,9 +355,7 @@ test("what is hidden or deleted meanwhile leaves its picture to nobody", async (
     page.evaluate(() =>
       Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
     );
-  const all = await size();
-  // The story's note and its link have none.
-  const drawn = all - 2;
+  const drawn = await size();
   await expect.poll(pictures, { timeout: 20_000 }).toBe(drawn);
   const ids = await page.evaluate(async () => {
     const it = window.__everything;
@@ -387,16 +387,16 @@ test("what is hidden or deleted meanwhile leaves its picture to nobody", async (
   for (const [how, go] of Object.entries(ways)) {
     await go(ids[gone] as string);
     gone++;
-    await expect.poll(size, how).toBe(all - 1);
+    await expect.poll(size, how).toBe(drawn - 1);
     // At that moment, and not only once its place is taken.
-    expect(await pictures(), how).toBe(drawn - gone);
+    expect(await pictures(), how).toBe(drawn - 1);
     await page.evaluate(
       (text) => window.__everything?.client.call("items.add", { inputs: [{ kind: "note", text }] }),
       `Saved after one was ${how}`,
     );
-    await expect.poll(size, how).toBe(all);
-    await page.waitForTimeout(500);
-    expect(await pictures(), how).toBe(drawn - gone);
+    await expect.poll(size, how).toBe(drawn);
+    // The note that came has words of its own there.
+    await expect.poll(pictures, how).toBe(drawn);
   }
 });
 
@@ -595,11 +595,12 @@ test("what stands there follows when the Mac changes between Light and Dark", as
     page.evaluate((s) => {
       document.documentElement.dataset.scheme = s;
     }, to);
-  await expect.poll(light).toBe(100);
+  // The tiles of notes and links keep their colors, as pictures do: the ground is what follows.
+  await expect.poll(light).toBeGreaterThan(55);
   await scheme("dark");
-  await expect.poll(light).toBeLessThan(5);
+  await expect.poll(light).toBeLessThan(45);
   await scheme("light");
-  await expect.poll(light).toBe(100);
+  await expect.poll(light).toBeGreaterThan(55);
 });
 
 test("the picture has what is seen: a search's own lit, nothing hidden, and none without its panel", async ({
@@ -689,18 +690,18 @@ test("a picture that is ready only later comes to its place", async ({ page }) =
     page.evaluate(() =>
       Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
     );
-  // Every one was asked for, but for the note and the link, and had none.
+  // Every one was asked for and had none, but for the note and the link, which show their words.
   const { count } = await grid(page);
   await expect.poll(() => asked.size, { timeout: 20_000 }).toBe(count - 2);
   await page.waitForTimeout(300);
-  expect(await pictures()).toBe(0);
+  expect(await pictures()).toBe(2);
   await page.unroute(late);
   const [one, two] = await answer(page, "by_color");
   await page.evaluate(
     (ids) => window.__everything?.library.mediaReady(ids as never[], ["thumbnail"]),
     [one, two],
   );
-  await expect.poll(pictures).toBe(2);
+  await expect.poll(pictures).toBe(4);
 });
 
 for (const every of [1, 3])
@@ -730,9 +731,10 @@ for (const every of [1, 3])
     });
     await openStory(page, "app-everything--small");
     await button(page).click();
-    // A note or a link has no picture to show, whatever is answered for it.
-    const pictured = await page.evaluate(async () => {
-      const ids: string[] = [];
+    // A note or a link has no picture to show, whatever is answered for it, and stands there in words.
+    const { pictured, words } = await page.evaluate(async () => {
+      const pictured: string[] = [];
+      let words = 0;
       for (let cursor: string | undefined; ; ) {
         const got: { rows: readonly (readonly [string, number, number, unknown])[] } & {
           nextCursor?: string | null;
@@ -740,11 +742,14 @@ for (const every of [1, 3])
           sort: "by_color",
           ...(cursor ? { cursor } : {}),
         })) ?? { rows: [] };
-        for (const [id, w, h] of got.rows) if (w > 0 && h > 0) ids.push(id);
+        for (const [id, w, h] of got.rows) {
+          if (w > 0 && h > 0) pictured.push(id);
+          else words++;
+        }
         if (!got.nextCursor) break;
         cursor = got.nextCursor;
       }
-      return ids;
+      return { pictured, words };
     });
     expect(pictured.length).toBeGreaterThan(1500);
     const wanted = pictured.filter(isGiven).length;
@@ -763,7 +768,7 @@ for (const every of [1, 3])
         }),
         { timeout: 100_000 },
       )
-      .toEqual({ wall: "everything", unasked: 0, pictures: wanted });
+      .toEqual({ wall: "everything", unasked: 0, pictures: wanted + words });
     // Those of the cards in sight are asked for one by one, for they fly there now.
     expect(asked.length).toBeLessThan(250);
   });

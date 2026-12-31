@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { atRest, openStory } from "../helpers/story.ts";
 
 // A window tiled, zoomed or taken to full screen, and a sidebar that goes, change the page's size in
 // one step. The first frame at the new size is laid out for it: nothing in it stands where the old
@@ -221,6 +221,7 @@ for (const [name, story, what] of [
   test(`the new size's first frame has ${name} in place`, async ({ page }) => {
     await openStory(page, story);
     await expect(page.locator(what).first()).toBeVisible();
+    await atRest(page.locator(what).first());
     holds(await seen(page, what, narrower(page)));
     holds(await seen(page, what, wider(page)));
   });
