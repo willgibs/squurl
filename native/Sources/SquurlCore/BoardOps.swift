@@ -93,11 +93,15 @@ enum BoardOps {
                     issue("\(at).node.frameId", "a frame is never in a frame")
                 }
                 check(node.item?.crop, "\(at).node.item.crop")
+                check(node.item?.lift?.from, "\(at).node.item.lift.from")
                 check(node.item?.take, "\(at).node.item.take")
             case .set(let set):
                 if !set.set.namesSomething { issue("\(at).set", "names nothing to change") }
                 if case .set(let crop)? = set.set.item?.crop {
                     check(crop, "\(at).set.item.crop")
+                }
+                if case .set(let lift)? = set.set.item?.lift {
+                    check(lift.from, "\(at).set.item.lift.from")
                 }
                 if case .set(let take)? = set.set.item?.take {
                     check(take, "\(at).set.item.take")
@@ -168,7 +172,8 @@ enum BoardOps {
                 w: hundredth(w), h: hundredth(h),
                 z: input.z ?? inFront(of: draft.top(in: input.frameId)), frameId: input.frameId,
                 item: input.item.map {
-                    API.BoardNodeItem(itemId: $0.itemId, crop: $0.crop, take: $0.take?.kept)
+                    API.BoardNodeItem(
+                        itemId: $0.itemId, crop: $0.crop, lift: $0.lift, take: $0.take?.kept)
                 },
                 text: input.text.map {
                     API.BoardNodeText(
@@ -271,7 +276,8 @@ extension API.BoardNodePatch {
         return same(x.map(hundredth), node.x) && same(y.map(hundredth), node.y)
             && same(w.map(hundredth), node.w) && same(h.map(hundredth), node.h)
             && same(z, node.z) && same(frameId, node.frameId)
-            && same(item?.crop, node.item?.crop) && holds(item?.take, node.item?.take)
+            && same(item?.crop, node.item?.crop) && same(item?.lift, node.item?.lift)
+            && holds(item?.take, node.item?.take)
             && same(text?.text, node.text?.text) && same(text?.face, node.text?.face)
             && same(text?.size, node.text?.size) && same(text?.bold, node.text?.bold)
             && same(text?.align, node.text?.align) && same(text?.muted, node.text?.muted)
@@ -290,6 +296,7 @@ extension API.BoardNodePatch {
         if let z { node.z = z }
         if let item, var now = node.item {
             now.crop = item.crop.applied(to: now.crop)
+            now.lift = item.lift.applied(to: now.lift)
             now.take = item.take.applied(to: now.take)?.kept
             node.item = now
         }

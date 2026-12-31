@@ -1,4 +1,1 @@
-{
-  "mock": [],
-  "swift": ["items.subjects", "items.cutout"]
-}
+{ "mock": [], "swift": [] }

@@ -355,7 +355,8 @@ extension Core {
     private func loops(_ sheet: BoardSheet) async -> (loops: [String: Double], stands: [ItemID]) {
         let locator = MediaLocator(store: store)
         let gone = Set(sheet.missing)
-        let shown = Self.inMovie(sheet.nodes)
+        // A thing that is lifted out of its picture stands still.
+        let shown = Self.inMovie(sheet.nodes.filter { $0.item?.lift == nil })
         let moving = sheet.items.filter {
             ($0.kind == .video || $0.kind == .gif) && shown.contains($0.id)
         }.map(\.id)

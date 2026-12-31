@@ -154,7 +154,7 @@ public final class LibraryHost: OpenedLibrary {
     public var mediaResolver: any MediaResolver {
         LibraryMediaResolver(
             locator: MediaLocator(store: store), library: store.package.root, pages: core.pages,
-            smallPictures: small, opened: openedMedia)
+            smallPictures: small, cutouts: core.cutouts, opened: openedMedia)
     }
 
     @Sendable private func openedMedia(_ id: String) async -> LibraryMediaResolver? {
@@ -262,15 +262,17 @@ public struct LibraryMediaResolver: MediaResolver {
     let library: URL?
     let pages: PageArtist?
     let smallPictures: SmallPictureDesk?
+    let cutouts: CutOutDesk?
     /// Where the media of an item are that is in a collection file somebody looks around in.
     let opened: @Sendable (String) async -> LibraryMediaResolver?
 
     public init(
         locator: MediaLocator, library: URL? = nil, pages: PageArtist? = nil,
-        smallPictures: SmallPictureDesk? = nil,
+        smallPictures: SmallPictureDesk? = nil, cutouts: CutOutDesk? = nil,
         opened: @escaping @Sendable (String) async -> LibraryMediaResolver? = { _ in nil }
     ) {
         self.smallPictures = smallPictures
+        self.cutouts = cutouts
         self.locator = locator
         self.library = library
         self.pages = pages
@@ -288,6 +290,10 @@ public struct LibraryMediaResolver: MediaResolver {
         if ref.isOpened {
             guard ref.isValid else { return nil }
             return await opened(ref.id)?.resolve(Self.own(ref))
+        }
+        if let ask = CutOutAsk(variant: ref.variant) {
+            guard ref.isValid, let id = ItemID(ref.id) else { return nil }
+            return await cutouts?.picture(id, ask)
         }
         guard let file = await stored(ref), !MediaProbe.isNamedSVG(file) else { return nil }
         // The previews are ours, and a video's original is asked for part by part.

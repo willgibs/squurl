@@ -45,6 +45,8 @@ enum Routes {
             Route.make(C.ItemsMedia.self, Handlers.itemsMedia),
             Route.make(C.ItemsImageText.self, Handlers.itemsImageText),
             Route.make(C.ItemsPartColors.self, Handlers.itemsPartColors),
+            Route.make(C.ItemsSubjects.self, CutOutHandlers.subjects),
+            Route.make(C.ItemsCutout.self, CutOutHandlers.cutout),
             Route.make(C.ItemsPages.self, PDFHandlers.pages),
             Route.make(C.ItemsPageText.self, PDFHandlers.pageText),
             Route.make(C.ItemsMatches.self, Handlers.itemsMatches),

@@ -21,7 +21,7 @@ import Testing
                 .read,
                 """
                 library.info library.colors items.query items.get items.media items.sheet items.imageText
-                items.partColors items.pages items.pageText items.matches items.similar items.likePicture items.runs
+                items.partColors items.subjects items.cutout items.pages items.pageText items.matches items.similar items.likePicture items.runs
                 items.stopPictures
                 collections.list collections.fileFacts collections.saveFile tags.list searches.list
                 boards.list boards.get boards.picture boards.pdf boards.movie boards.loops moves.look
