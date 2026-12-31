@@ -36,11 +36,12 @@ interface Scene {
 
 const scenes: Scene[] = [];
 let on: Scene | null = null;
+let held = false;
 
 function judge(): void {
   let best: Scene | null = null;
   let least = Number.POSITIVE_INFINITY;
-  for (const scene of document.hidden ? [] : scenes) {
+  for (const scene of document.hidden || held ? [] : scenes) {
     const { top, bottom, height } = scene.el.getBoundingClientRect();
     const seen = Math.min(bottom, innerHeight) - Math.max(top, 0);
     if (seen <= 0) scene.gone?.();
@@ -62,6 +63,12 @@ function look(): void {
     due = false;
     judge();
   });
+}
+
+/** Something else is all there is to look at: every scene waits. */
+export function hold(all: boolean): void {
+  held = all;
+  look();
 }
 
 /** `play` runs from its start each time the turn comes to `el`. */

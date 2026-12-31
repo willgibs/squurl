@@ -32,7 +32,7 @@ export function SendButton(): ReactElement {
   );
 }
 
-/** Brings the live app into view and hands it over. */
+/** Hands the live app over, as large as the browser's window. */
 function TryButton({ kind }: { kind: "ink" | "plain" }): ReactElement {
   return (
     <button className={`${kind} for-mac scripted`} type="button" data-try>
@@ -126,6 +126,10 @@ function Hero(): ReactElement {
             type="button"
             aria-label="Use the app. Press Escape inside it to leave."
           />
+          <button className="back scripted" type="button" aria-label="Back to Page">
+            Back to Page
+            <kbd>esc</kbd>
+          </button>
         </div>
       </div>
       <p className="note below">
