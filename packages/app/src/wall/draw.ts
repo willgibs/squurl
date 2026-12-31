@@ -217,7 +217,7 @@ export class WallDrawing {
    * is what a search found, null without one.
    */
   lay(
-    wall: Wall,
+    wall: Pick<Wall, "count" | "rects">,
     colors: Uint8Array<ArrayBuffer>,
     cells: Float32Array<ArrayBuffer>,
     sheets: Sheets,
@@ -249,15 +249,22 @@ export class WallDrawing {
 
   /**
    * Everything flies to where it was just laid, from the places it had: x, y, w, h of each. `inAir`
-   * where those are places on a way that is not over. `landed` is called once all are there.
+   * where those are places on a way that is not over. `landed` is called once all are there. `fast`:
+   * so many times as fast as from one order to another.
    */
-  fly(from: Float32Array<ArrayBuffer>, wall: Wall, inAir: boolean, landed: () => void): void {
+  fly(
+    from: Float32Array<ArrayBuffer>,
+    wall: Pick<Wall, "rects" | "box">,
+    inAir: boolean,
+    landed: () => void,
+    fast = 1,
+  ): void {
     this.flight?.landed();
     this.fill(FROM, from, this.gl.STATIC_DRAW);
     const { rects: to, box } = wall;
     // Seen from outside, as the pictures that came are.
     this.canvas.dataset.flies = "";
-    this.flight = { from, to, box, inAir, t: 0, fast: 1, last: 0, took: 0, landed };
+    this.flight = { from, to, box, inAir, t: 0, fast, last: 0, took: 0, landed };
   }
 
   /** Where everything is now, while it flies; null while it stands. */

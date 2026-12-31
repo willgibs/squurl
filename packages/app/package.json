@@ -17,6 +17,7 @@
     "./grid.css": "./src/grid/grid.css",
     "./settings": "./src/shell/Settings.tsx",
     "./parts": "./src/parts.ts",
+    "./wall": "./src/wall/page.ts",
     "./sample": "./sample/host.ts",
     "./sample-art": "./sample/images.ts"
   },
