@@ -4,9 +4,9 @@
 import { LIVE_QUERY } from "../protocol.ts";
 import { runBoard } from "./board.ts";
 import { runFinder } from "./finder.ts";
-import { runLive } from "./live.ts";
+import { type Live, runLive } from "./live.ts";
 import { runSaid } from "./said.ts";
-import { quiet, whenLoaded } from "./scenes.ts";
+import { whenLoaded } from "./scenes.ts";
 import { runSteps } from "./steps.ts";
 import { runWall } from "./wall.ts";
 
@@ -27,7 +27,7 @@ function follow(bar: HTMLElement, stage: Element, room: Element): void {
 }
 
 /** The live app waits until the page has loaded and the browser has nothing better to do. */
-function whenIdle(run: () => void): void {
+function whenIdle(run: () => unknown): void {
   const idle = () => {
     if ("requestIdleCallback" in window) requestIdleCallback(run, { timeout: 2000 });
     else setTimeout(run, 200);
@@ -38,13 +38,15 @@ function whenIdle(run: () => void): void {
 follow($("follow"), document.querySelector(".stage") as Element, $("wall"));
 const everything = runWall($("wall"));
 if (matchMedia(LIVE_QUERY).matches) {
-  const live = $("live");
-  whenIdle(() => runLive(live, everything));
+  let live: Live | undefined;
+  /** Once the browser has a moment, or as soon as somebody asks for it. */
+  const start = () => {
+    live ??= runLive($("live"), everything);
+    return live;
+  };
+  whenIdle(start);
   for (const button of document.querySelectorAll<HTMLElement>("[data-try]"))
-    button.addEventListener("click", () => {
-      live.scrollIntoView({ block: "center", behavior: quiet ? "auto" : "smooth" });
-      live.querySelector<HTMLElement>(".take")?.click();
-    });
+    button.addEventListener("click", () => start().grow(button));
 }
 runFinder($("find"));
 runSteps($("steps"));

@@ -113,14 +113,16 @@ main > section + section {
   margin-top: 28px;
 }
 
+/* It keeps the window's place while that is grown. */
 .stage {
+  height: 720px;
   margin-top: 52px;
   text-align: left;
 }
 
 .window {
   position: relative;
-  height: 720px;
+  height: 100%;
   border-radius: 16px;
   overflow: hidden;
   background: var(--sq-ground);
@@ -210,6 +212,67 @@ main > section + section {
 
 .window[data-yours] .take {
   display: none;
+}
+
+/* Grown, the app is all there is; on its way back it is over the page until it stands in it. */
+.window:is([data-full], [data-shrinks]) {
+  position: fixed;
+  z-index: 40;
+}
+
+.window[data-full] {
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+}
+
+.window[data-full]::after {
+  content: none;
+}
+
+.hero:has([data-full], [data-shrinks]) {
+  z-index: 40;
+}
+
+[data-app] {
+  overflow: hidden;
+}
+
+.back {
+  position: absolute;
+  z-index: 3;
+  right: 20px;
+  bottom: 20px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 14px;
+  border-radius: 18px;
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--bar-edge);
+  font: 500 13px / 20px var(--sq-font-ui);
+  cursor: default;
+}
+
+.back kbd {
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--track);
+  color: var(--soft);
+  font: 500 11px / 20px var(--sq-font-ui);
+}
+
+.window[data-full] .back {
+  display: flex;
+  animation: appear 200ms linear 300ms both;
+}
+
+/* They close it, as anybody would expect of them. */
+.window[data-full] .lights {
+  pointer-events: auto;
 }
 
 .hand {
@@ -1255,6 +1318,7 @@ main > .wall + section {
 
   /* The app's window runs out of the phone's at the right: what is seen has its own size. */
   .stage {
+    height: 400px;
     margin: 36px -20px 0;
     padding-left: 20px;
     overflow-x: clip;
@@ -1262,7 +1326,6 @@ main > .wall + section {
 
   .window {
     width: 520px;
-    height: 400px;
     border-radius: 12px 0 0 12px;
   }
 
